@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk.Razor">
+
+  <PropertyGroup>
+    <!-- Browser builds trim; the trim analyzer turns anything that would break there into a build error. -->
+    <IsTrimmable>true</IsTrimmable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\AstraVisual\AstraVisual.csproj" />
+  </ItemGroup>
+
+</Project>

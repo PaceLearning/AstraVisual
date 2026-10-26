@@ -1,0 +1,35 @@
+<Project>
+
+  <!--
+    A project with a Scripts folder has TypeScript. Each file directly in Scripts is an entry, bundled by esbuild into
+    wwwroot/dist as an ES module; files in its subfolders are modules the entries import. The whole TypeScript tree is
+    type checked before it is bundled, so a type error fails the build like a C# one.
+  -->
+  <PropertyGroup>
+    <HasAstraScripts Condition="Exists('$(MSBuildProjectDirectory)\Scripts')">true</HasAstraScripts>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(HasAstraScripts)' == 'true'">
+    <AstraScript Include="Scripts\**\*.ts" />
+    <AstraScriptEntry Include="Scripts\*.ts" Exclude="Scripts\*.d.ts" />
+    <AstraScriptOutput Include="@(AstraScriptEntry->'wwwroot\dist\%(Filename).js')" />
+  </ItemGroup>
+
+  <Target Name="RestoreAstraScripts" Condition="'$(HasAstraScripts)' == 'true' And !Exists('$(AstraRoot)node_modules')">
+    <Exec Command="npm install" WorkingDirectory="$(AstraRoot)" />
+  </Target>
+
+  <Target Name="BuildAstraScripts" Condition="'$(HasAstraScripts)' == 'true'" DependsOnTargets="RestoreAstraScripts" BeforeTargets="BeforeBuild"
+          Inputs="@(AstraScript);$(AstraRoot)package.json;$(AstraRoot)tsconfig.json;$(AstraRoot)build\scripts.mjs" Outputs="@(AstraScriptOutput)">
+    <Exec Command="node &quot;$(AstraRoot)node_modules\typescript\bin\tsc&quot; --noEmit -p &quot;$(AstraRoot)tsconfig.json&quot;" />
+    <Exec Command="node &quot;$(AstraRoot)build\scripts.mjs&quot; &quot;$(MSBuildProjectDirectory)&quot; $(Configuration)" />
+  </Target>
+
+  <!-- The bundles may not exist when the project is evaluated, so they are added to the static web assets once written. -->
+  <Target Name="IncludeAstraScripts" Condition="'$(HasAstraScripts)' == 'true'" AfterTargets="BuildAstraScripts">
+    <ItemGroup>
+      <Content Include="wwwroot\dist\**" Exclude="@(Content)" />
+    </ItemGroup>
+  </Target>
+
+</Project>

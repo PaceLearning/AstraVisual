@@ -1,0 +1,16 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/AstraVisual/AstraVisual.csproj" />
+    <Project Path="src/AstraVisual.Canvas/AstraVisual.Canvas.csproj" />
+    <Project Path="src/AstraVisual.Flow/AstraVisual.Flow.csproj" />
+    <Project Path="src/AstraVisual.Common/AstraVisual.Common.csproj" />
+    <Project Path="src/AstraVisual.Generators/AstraVisual.Generators.csproj" />
+    <Project Path="src/AstraVisual.Mcp/AstraVisual.Mcp.csproj" />
+  </Folder>
+  <Folder Name="/samples/">
+    <Project Path="samples/AstraVisual.Sample/AstraVisual.Sample.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/AstraVisual.Tests/AstraVisual.Tests.csproj" />
+  </Folder>
+</Solution>

@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Runs on the server beside an MCP host, never in the browser, so it is not marked trimmable. -->
+
+  <ItemGroup>
+    <PackageReference Include="ModelContextProtocol" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\AstraVisual\AstraVisual.csproj" />
+    <ProjectReference Include="..\AstraVisual.Canvas\AstraVisual.Canvas.csproj" />
+    <ProjectReference Include="..\AstraVisual.Flow\AstraVisual.Flow.csproj" />
+  </ItemGroup>
+
+</Project>

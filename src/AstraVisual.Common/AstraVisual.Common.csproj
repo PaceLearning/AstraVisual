@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk.Razor">
+
+  <PropertyGroup>
+    <!-- Browser builds trim; the trim analyzer turns anything that would break there into a build error. -->
+    <IsTrimmable>true</IsTrimmable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\AstraVisual\AstraVisual.csproj" />
+    <ProjectReference Include="..\AstraVisual.Canvas\AstraVisual.Canvas.csproj" />
+    <ProjectReference Include="..\AstraVisual.Flow\AstraVisual.Flow.csproj" />
+    <ProjectReference Include="..\AstraVisual.Generators\AstraVisual.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
+</Project>

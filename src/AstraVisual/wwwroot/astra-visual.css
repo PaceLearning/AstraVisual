@@ -1,0 +1,123 @@
+/* The design tokens every stage and piece reads. A host loads this sheet once, before its own stylesheets: each value
+   reads the host's matching token first and falls back to the library's own colour, so the visuals take the host's
+   theme when it has one. This is the only stylesheet in the library that carries a colour literal.
+
+   The palette tokens answer a document's named colours (Palette in C#): --av-palette-<name> for a stroke and
+   --av-palette-<name>-fill for a fill, each with a light and a dark value. */
+
+:root {
+    --av-fg: var(--pace-fg, #1e1e1e);
+    --av-muted: var(--pace-fg-2, #5f5f5a);
+    --av-paper: var(--pace-bg, #fdfdfb);
+    --av-surface: var(--pace-surface, #ffffff);
+    --av-ink: #1e1e1e;
+    --av-ink-soft: #868e96;
+    --av-dot: #dcdcd6;
+    --av-accent: var(--pace-primary, #6965db);
+    --av-accent-soft: var(--pace-primary-soft, rgba(105, 101, 219, 0.14));
+    --av-sticky-yellow: #fff3bf;
+    --av-sticky-pink: #ffdeeb;
+    --av-sticky-blue: #d0ebff;
+    --av-sticky-green: #d3f9d8;
+    --av-sticky-shadow: 0 1px 2px rgba(0, 0, 0, 0.08), 0 6px 14px rgba(0, 0, 0, 0.08);
+    --av-hand: "Excalifont", "Virgil", "Segoe Print", "Comic Sans MS", cursive;
+    --av-sans: var(--pace-font, system-ui, "Segoe UI", sans-serif);
+    --av-mono: var(--pace-font-mono, ui-monospace, "Cascadia Code", Consolas, monospace);
+
+    --av-palette-ink: var(--av-ink);
+    --av-palette-ink-fill: #dee2e6;
+    --av-palette-gray: #868e96;
+    --av-palette-gray-fill: #e9ecef;
+    --av-palette-red: #e03131;
+    --av-palette-red-fill: #ffc9c9;
+    --av-palette-orange: #e8590c;
+    --av-palette-orange-fill: #ffd8a8;
+    --av-palette-yellow: #f08c00;
+    --av-palette-yellow-fill: #ffec99;
+    --av-palette-green: #2f9e44;
+    --av-palette-green-fill: #b2f2bb;
+    --av-palette-teal: #0c8599;
+    --av-palette-teal-fill: #99e9f2;
+    --av-palette-blue: #1971c2;
+    --av-palette-blue-fill: #a5d8ff;
+    --av-palette-violet: #6741d9;
+    --av-palette-violet-fill: #d0bfff;
+    --av-palette-pink: #c2255c;
+    --av-palette-pink-fill: #fcc2d7;
+}
+
+@media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+        --av-fg: var(--pace-fg, #e9ecef);
+        --av-muted: var(--pace-fg-2, #a3a39e);
+        --av-paper: var(--pace-bg, #121212);
+        --av-surface: var(--pace-surface, #1e1e1e);
+        --av-ink: #e9ecef;
+        --av-ink-soft: #868e96;
+        --av-dot: #2e2e2b;
+        --av-accent: var(--pace-primary, #a8a5ff);
+        --av-accent-soft: var(--pace-primary-soft, rgba(168, 165, 255, 0.16));
+        --av-sticky-yellow: #5c4f1a;
+        --av-sticky-pink: #5c2a3e;
+        --av-sticky-blue: #1f3d5c;
+        --av-sticky-green: #24452b;
+        --av-sticky-shadow: 0 1px 2px rgba(0, 0, 0, 0.5), 0 6px 14px rgba(0, 0, 0, 0.45);
+
+        --av-palette-ink-fill: #2b2b2b;
+        --av-palette-gray: #adb5bd;
+        --av-palette-gray-fill: #343a40;
+        --av-palette-red: #ff8787;
+        --av-palette-red-fill: #5c2626;
+        --av-palette-orange: #ffa94d;
+        --av-palette-orange-fill: #5c3b14;
+        --av-palette-yellow: #ffd43b;
+        --av-palette-yellow-fill: #5c4f1a;
+        --av-palette-green: #69db7c;
+        --av-palette-green-fill: #1f4a28;
+        --av-palette-teal: #3bc9db;
+        --av-palette-teal-fill: #11434a;
+        --av-palette-blue: #74c0fc;
+        --av-palette-blue-fill: #173a5e;
+        --av-palette-violet: #b197fc;
+        --av-palette-violet-fill: #352a5c;
+        --av-palette-pink: #f783ac;
+        --av-palette-pink-fill: #5c2140;
+    }
+}
+
+:root[data-theme="dark"] {
+    --av-fg: var(--pace-fg, #e9ecef);
+    --av-muted: var(--pace-fg-2, #a3a39e);
+    --av-paper: var(--pace-bg, #121212);
+    --av-surface: var(--pace-surface, #1e1e1e);
+    --av-ink: #e9ecef;
+    --av-ink-soft: #868e96;
+    --av-dot: #2e2e2b;
+    --av-accent: var(--pace-primary, #a8a5ff);
+    --av-accent-soft: var(--pace-primary-soft, rgba(168, 165, 255, 0.16));
+    --av-sticky-yellow: #5c4f1a;
+    --av-sticky-pink: #5c2a3e;
+    --av-sticky-blue: #1f3d5c;
+    --av-sticky-green: #24452b;
+    --av-sticky-shadow: 0 1px 2px rgba(0, 0, 0, 0.5), 0 6px 14px rgba(0, 0, 0, 0.45);
+
+    --av-palette-ink-fill: #2b2b2b;
+    --av-palette-gray: #adb5bd;
+    --av-palette-gray-fill: #343a40;
+    --av-palette-red: #ff8787;
+    --av-palette-red-fill: #5c2626;
+    --av-palette-orange: #ffa94d;
+    --av-palette-orange-fill: #5c3b14;
+    --av-palette-yellow: #ffd43b;
+    --av-palette-yellow-fill: #5c4f1a;
+    --av-palette-green: #69db7c;
+    --av-palette-green-fill: #1f4a28;
+    --av-palette-teal: #3bc9db;
+    --av-palette-teal-fill: #11434a;
+    --av-palette-blue: #74c0fc;
+    --av-palette-blue-fill: #173a5e;
+    --av-palette-violet: #b197fc;
+    --av-palette-violet-fill: #352a5c;
+    --av-palette-pink: #f783ac;
+    --av-palette-pink-fill: #5c2140;
+}
