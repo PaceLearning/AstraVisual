@@ -1,3 +1,15 @@
+/* The title sits above the board, outside its box, so it never covers a component placed at the top. */
+.av-figure {
+    margin: 0;
+}
+
+.av-title {
+    margin-bottom: 8px;
+    font-family: var(--av-hand);
+    font-size: 24px;
+    color: var(--av-fg);
+}
+
 /* The board is one box in board units: the canvas fills it underneath, and each component's box sits on top at its
    place. */
 .av-board {

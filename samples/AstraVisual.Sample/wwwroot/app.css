@@ -1,0 +1,8 @@
+/* The sample's page takes the library's tokens, so it follows light and dark mode like the board does. */
+body {
+    margin: 0;
+    padding: 16px;
+    background: var(--av-paper);
+    color: var(--av-fg);
+    font-family: var(--av-sans);
+}

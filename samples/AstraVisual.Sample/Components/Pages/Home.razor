@@ -12,8 +12,12 @@
     {
         <Board Spec="board" />
     }
+    @if (result2 is ReadResult<BoardSpec>.Read { Spec: var board1 })
+    {
+        <Board Spec="board1" />
+    }
 
-    @if (result is ReadResult<BoardSpec>.Failed failed)
+    @if (result2 is ReadResult<BoardSpec>.Failed failed)
     {
         <ul>
             @foreach (var problem in failed.Problems)
@@ -31,6 +35,35 @@
           "title": "Where the app looks",
           "canvas": { "width": 1220, "height": 400 },
           "components": [
+            { 
+                "type": "card", 
+                "id": "browser", 
+                "label": "Browser" 
+            },
+            { "type": "card", "id": "app", "at": { "x": 60, "y": 220 }, "label": "App" },
+            { "type": "card", "id": "cache", "at": { "x": 500, "y": 220 }, "label": "Cache", "detail": "In memory" },
+            { 
+                "type": "card", 
+                "id": "database", 
+                "at": { "x": 940, "y": 220 }, 
+                "size": { "width": 220, "height": 120 }, 
+                "label": "Database", 
+                "detail": "On disk" 
+            }
+          ],
+          "steps": [
+            { "title": "Ask the cache", "camera": ["app", "cache"], "notes": "Memory answers in under a millisecond.", "do": [ { "do": "highlight", "components": ["cache"] } ] },
+            { "title": "Miss, load from disk", "camera": ["cache", "database"] },
+            { "title": "Keep the copy", "camera": ["cache"] }
+          ]
+        }
+        """;
+
+    private const string Json2 = """
+        {
+          "title": "Where the app looks",
+          "canvas": { "width": 1420, "height": 400 },
+          "components": [
             { "type": "card", "id": "browser", "label": "Browser" },
             { "type": "card", "id": "app", "at": { "x": 60, "y": 220 }, "label": "App" },
             { "type": "card", "id": "cache", "at": { "x": 500, "y": 220 }, "label": "Cache", "detail": "In memory" },
@@ -43,14 +76,16 @@
           ]
         }
         """;
-
     private ReadResult<BoardSpec>? result;
+    private ReadResult<BoardSpec>? result2;
 
     /// <inheritdoc/>
     protected override void OnInitialized()
     {
         using var document = JsonDocument.Parse(Json);
-
         result = Checker.Check(document.RootElement);
+
+        using var document2 = JsonDocument.Parse(Json2);
+        result2 = Checker.Check(document2.RootElement);
     }
 }
