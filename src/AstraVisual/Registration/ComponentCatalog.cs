@@ -28,6 +28,12 @@ public sealed class ComponentCatalog
         return _components.GetValueOrDefault(name);
     }
 
+    /// <summary>The registration <paramref name="component"/> was read with, or null when there is none.</summary>
+    public ComponentRegistration? Find(ComponentSpec component)
+    {
+        return _components.Values.FirstOrDefault(registration => registration.Spec == component.GetType());
+    }
+
     /// <summary>
     /// Checks <paramref name="component"/> against the rules of the registration it was read with, giving back what is
     /// wrong at <paramref name="path"/>.

@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 using FluentValidation;
@@ -14,6 +15,17 @@ public abstract record ComponentRegistration
 
     /// <summary>The record the component's JSON is read into.</summary>
     public abstract Type Spec { get; }
+
+    /// <summary>
+    /// The <see cref="ComponentView{TSpec}"/> that draws the component's words; without one, the component is checked but
+    /// not drawn. The annotation keeps the whole view when the app is trimmed, which is what Blazor asks of any component
+    /// it builds from a type.
+    /// </summary>
+    [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)]
+    public Type? View { get; init; }
+
+    /// <summary>The size the component takes on the board when it gives none.</summary>
+    public Size? DefaultSize { get; init; }
 
     /// <summary>Reads <paramref name="json"/> into this type's record, or gives back what is wrong at <paramref name="path"/>.</summary>
     public abstract ReadResult<ComponentSpec> Read(JsonElement json, string path);

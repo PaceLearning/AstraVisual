@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Text.Json.Serialization.Metadata;
 using FluentValidation;
 using Microsoft.Extensions.DependencyInjection;
@@ -37,6 +38,25 @@ public static class RegistrationExtension
             ArgumentNullException.ThrowIfNull(json);
 
             services.AddSingleton<ComponentRegistration>(new ComponentRegistration<TSpec> { Name = name, Json = json, Validator = validator, References = references });
+
+            return services;
+        }
+
+        /// <summary>
+        /// Registers a type of component that is drawn on the board by <typeparamref name="TView"/>, at
+        /// <paramref name="defaultSize"/> when it gives no size, found in JSON by <paramref name="name"/>, read with
+        /// <paramref name="json"/> and, when given, checked with <paramref name="validator"/> and with
+        /// <paramref name="references"/> saying which fields hold component ids.
+        /// </summary>
+        /// <typeparam name="TSpec">The record the component's JSON is read into.</typeparam>
+        /// <typeparam name="TView">The Razor view that draws the component's words.</typeparam>
+        public IServiceCollection AddComponent<TSpec, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] TView>(string name, JsonTypeInfo<TSpec> json, Size defaultSize, IValidator<TSpec>? validator = null, SpecReferences<TSpec>? references = null) where TSpec : ComponentSpec where TView : ComponentView<TSpec>
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(name);
+            ArgumentNullException.ThrowIfNull(json);
+            ArgumentNullException.ThrowIfNull(defaultSize);
+
+            services.AddSingleton<ComponentRegistration>(new ComponentRegistration<TSpec> { Name = name, Json = json, Validator = validator, References = references, View = typeof(TView), DefaultSize = defaultSize });
 
             return services;
         }

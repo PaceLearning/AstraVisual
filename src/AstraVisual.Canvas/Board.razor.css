@@ -1,0 +1,11 @@
+/* The board is one box in board units; each component's box sits in it at its place. */
+.av-board {
+    position: relative;
+    background: var(--av-paper);
+    color: var(--av-fg);
+}
+
+.av-component {
+    position: absolute;
+    box-sizing: border-box;
+}

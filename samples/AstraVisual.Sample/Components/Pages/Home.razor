@@ -1,79 +1,55 @@
 @page "/"
-@inject ComponentCatalog ComponentCatalog
+@using System.Text.Json
+@inject BoardChecker Checker
 
 <PageTitle>AstraVisual sample</PageTitle>
 
 <main>
-    <h1>What the library gives a client so far</h1>
-    <p>
-        The sample derives its own block, a card, from the library's ComponentSpec, and places it with the library's
-        Point and Size. Nothing in the library consumes the blocks yet: no document holds them, no deserializer names
-        them and no stage draws them. This page lists what the sample built, so the gap is visible.
-    </p>
+    <h1>A board read from JSON</h1>
 
-    <h2>Registered components</h2>
-    <ul>
-        @foreach (var component in ComponentCatalog.All)
-        {
-            <li><code>@component.Name</code></li>
-        }
-    </ul>
+    @if (result is ReadResult<BoardSpec>.Read { Spec: var board })
+    {
+        <Board Spec="board" />
+    }
 
-    <h2>Blocks</h2>
-    <table>
-        <thead>
-            <tr><th>id</th><th>label</th><th>detail</th><th>at</th><th>size</th></tr>
-        </thead>
-        <tbody>
-            @foreach (var card in cards)
+    @if (result is ReadResult<BoardSpec>.Failed failed)
+    {
+        <ul>
+            @foreach (var problem in failed.Problems)
             {
-                var size = card.Size ?? CardSpec.DefaultSize;
-                <tr>
-                    <td><code>@card.Id</code></td>
-                    <td>@card.Label</td>
-                    <td>@(card.Detail ?? "")</td>
-                    <td>@(card.At is { } at ? $"{at.X}, {at.Y}" : "laid out")</td>
-                    <td>@size.Width x @size.Height@(card.Size is null ? " (default)" : "")</td>
-                </tr>
+                <li><code>@problem.Path</code>: @problem.Message</li>
             }
-        </tbody>
-    </table>
-
-    <h2>Steps</h2>
-    <ol>
-        @foreach (var step in steps)
-        {
-            <li>
-                <strong>@step.Title</strong>
-                @if (step.Camera is { Count: > 0 } camera)
-                {
-                    <span> camera on @string.Join(", ", camera)</span>
-                }
-                @if (step.Notes is not null)
-                {
-                    <div class="notes">@step.Notes</div>
-                }
-            </li>
-        }
-    </ol>
-    <p class="notes">
-        A step's actions stay empty: the library's action base has no derived type yet, so there is nothing to put in.
-    </p>
+        </ul>
+    }
 </main>
 
 @code {
-    // The same scene as the guide's "where the app looks" example, written as specs instead of JSON.
-    private readonly IReadOnlyList<CardSpec> cards =
-    [
-        new() { Id = "app", At = new Point(60, 220), Label = "App" },
-        new() { Id = "cache", At = new Point(500, 220), Label = "Cache", Detail = "In memory" },
-        new() { Id = "database", At = new Point(940, 220), Size = new Size(220, 120), Label = "Database", Detail = "On disk" },
-    ];
+    // The guide's "where the app looks" scene. The browser gives no place, so the board lays it out.
+    private const string Json = """
+        {
+          "title": "Where the app looks",
+          "canvas": { "width": 1220, "height": 400 },
+          "components": [
+            { "type": "card", "id": "browser", "label": "Browser" },
+            { "type": "card", "id": "app", "at": { "x": 60, "y": 220 }, "label": "App" },
+            { "type": "card", "id": "cache", "at": { "x": 500, "y": 220 }, "label": "Cache", "detail": "In memory" },
+            { "type": "card", "id": "database", "at": { "x": 940, "y": 220 }, "size": { "width": 220, "height": 120 }, "label": "Database", "detail": "On disk" }
+          ],
+          "steps": [
+            { "title": "Ask the cache", "camera": ["app", "cache"], "notes": "Memory answers in under a millisecond.", "do": [ { "do": "highlight", "components": ["cache"] } ] },
+            { "title": "Miss, load from disk", "camera": ["cache", "database"] },
+            { "title": "Keep the copy", "camera": ["cache"] }
+          ]
+        }
+        """;
 
-    private readonly IReadOnlyList<StepSpec> steps =
-    [
-        new() { Title = "Ask the cache", Camera = ["app", "cache"], Notes = "Memory answers in under a millisecond." },
-        new() { Title = "Miss, load from disk", Camera = ["cache", "database"] },
-        new() { Title = "Keep the copy", Camera = ["cache"] },
-    ];
+    private ReadResult<BoardSpec>? result;
+
+    /// <inheritdoc/>
+    protected override void OnInitialized()
+    {
+        using var document = JsonDocument.Parse(Json);
+
+        result = Checker.Check(document.RootElement);
+    }
 }

@@ -1,0 +1,11 @@
+@namespace AstraVisual.Sample
+@inherits ComponentView<CardSpec>
+
+@* The card's words; the board draws its outline. *@
+<div class="card">
+    <strong class="label">@Spec.Label</strong>
+    @if (Spec.Detail is not null)
+    {
+        <span class="detail">@Spec.Detail</span>
+    }
+</div>
