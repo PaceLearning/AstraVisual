@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization.Metadata;
+using FluentValidation;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -11,28 +12,47 @@ public static class RegistrationExtension
 {
     extension(IServiceCollection services)
     {
-        /// <summary>Registers a type of component, found in JSON by <paramref name="name"/> and read with <paramref name="json"/>.</summary>
-        /// <typeparam name="TSpec">The record the component's JSON is read into.</typeparam>
-        public IServiceCollection AddComponent<TSpec>(string name, JsonTypeInfo<TSpec> json) where TSpec : ComponentSpec
+        /// <summary>Registers the catalogs and readers every board needs, whatever pieces the app adds.</summary>
+        public IServiceCollection AddAstraVisual()
         {
-            ArgumentException.ThrowIfNullOrWhiteSpace(name);
-            ArgumentNullException.ThrowIfNull(json);
-
             services.TryAddSingleton<ComponentCatalog>();
-            services.AddSingleton<ComponentRegistration>(new ComponentRegistration<TSpec> { Name = name, Json = json });
+            services.TryAddSingleton<StepActionCatalog>();
+            services.TryAddSingleton<StepReader>();
+            services.TryAddSingleton<BoardReader>();
+            services.TryAddSingleton<BoardValidator>();
+            services.TryAddSingleton<BoardChecker>();
 
             return services;
         }
 
-        /// <summary>Registers a type of step action, found in JSON by <paramref name="name"/> and read with <paramref name="json"/>.</summary>
-        /// <typeparam name="TSpec">The record the action's JSON is read into.</typeparam>
-        public IServiceCollection AddStepAction<TSpec>(string name, JsonTypeInfo<TSpec> json) where TSpec : StepActionSpec
+        /// <summary>
+        /// Registers a type of component, found in JSON by <paramref name="name"/>, read with <paramref name="json"/>
+        /// and, when given, checked with <paramref name="validator"/> and with <paramref name="references"/> saying which
+        /// fields hold component ids.
+        /// </summary>
+        /// <typeparam name="TSpec">The record the component's JSON is read into.</typeparam>
+        public IServiceCollection AddComponent<TSpec>(string name, JsonTypeInfo<TSpec> json, IValidator<TSpec>? validator = null, SpecReferences<TSpec>? references = null) where TSpec : ComponentSpec
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(name);
             ArgumentNullException.ThrowIfNull(json);
 
-            services.TryAddSingleton<StepActionCatalog>();
-            services.AddSingleton<StepActionRegistration>(new StepActionRegistration<TSpec> { Name = name, Json = json });
+            services.AddSingleton<ComponentRegistration>(new ComponentRegistration<TSpec> { Name = name, Json = json, Validator = validator, References = references });
+
+            return services;
+        }
+
+        /// <summary>
+        /// Registers a type of step action, found in JSON by <paramref name="name"/>, read with <paramref name="json"/>
+        /// and, when given, checked with <paramref name="validator"/> and with <paramref name="references"/> saying which
+        /// fields hold component ids.
+        /// </summary>
+        /// <typeparam name="TSpec">The record the action's JSON is read into.</typeparam>
+        public IServiceCollection AddStepAction<TSpec>(string name, JsonTypeInfo<TSpec> json, IValidator<TSpec>? validator = null, SpecReferences<TSpec>? references = null) where TSpec : StepActionSpec
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(name);
+            ArgumentNullException.ThrowIfNull(json);
+
+            services.AddSingleton<StepActionRegistration>(new StepActionRegistration<TSpec> { Name = name, Json = json, Validator = validator, References = references });
 
             return services;
         }

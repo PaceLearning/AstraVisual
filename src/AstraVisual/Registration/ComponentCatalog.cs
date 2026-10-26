@@ -15,9 +15,7 @@ public sealed class ComponentCatalog
         foreach (var component in components)
         {
             if (!_components.TryAdd(component.Name, component))
-            {
                 throw new InvalidOperationException($"Two components are registered as '{component.Name}'. Each component needs its own name.");
-            }
         }
     }
 
@@ -31,35 +29,48 @@ public sealed class ComponentCatalog
     }
 
     /// <summary>
-    /// Reads one component, picking its record by <c>"type"</c>, or adds what is wrong to <paramref name="problems"/>
-    /// at <paramref name="path"/> and returns null.
+    /// Checks <paramref name="component"/> against the rules of the registration it was read with, giving back what is
+    /// wrong at <paramref name="path"/>.
     /// </summary>
-    public ComponentSpec? Read(JsonElement json, string path, ICollection<Problem> problems)
+    public IReadOnlyList<Problem> Validate(ComponentSpec component, string path)
+    {
+        var registration = _components.Values.FirstOrDefault(registration => registration.Spec == component.GetType());
+
+        return registration?.Validate(component, path) ?? [];
+    }
+
+    /// <summary>
+    /// Every component id <paramref name="component"/> points at, found through the registration it was read with, at
+    /// its path inside <paramref name="path"/>.
+    /// </summary>
+    public IReadOnlyList<Reference> FindReferences(ComponentSpec component, string path)
+    {
+        var registration = _components.Values.FirstOrDefault(registration => registration.Spec == component.GetType());
+
+        return registration?.FindReferences(component, path) ?? [];
+    }
+
+    /// <summary>
+    /// Reads one component, picking its record by <c>"type"</c>, or gives back what is wrong at
+    /// <paramref name="path"/>.
+    /// </summary>
+    public ReadResult<ComponentSpec> Read(JsonElement json, string path)
     {
         var types = string.Join(", ", _components.Keys);
 
         if (json.ValueKind != JsonValueKind.Object)
-        {
-            problems.Add(new Problem(path, "A component must be a JSON object."));
-            return null;
-        }
+            return ReadResult<ComponentSpec>.Fail(path, "A component must be a JSON object.");
 
         var typePath = JsonPaths.Property(path, "type");
 
         if (!json.TryGetProperty("type", out var type) || type.ValueKind != JsonValueKind.String)
-        {
-            problems.Add(new Problem(typePath, $"A component needs a \"type\" saying what it is. The types are: {types}."));
-            return null;
-        }
+            return ReadResult<ComponentSpec>.Fail(typePath, $"A component needs a \"type\" saying what it is. The types are: {types}.");
 
         var name = type.GetString()!;
 
         if (Find(name) is not { } registration)
-        {
-            problems.Add(new Problem(typePath, $"There is no component '{name}'. The types are: {types}."));
-            return null;
-        }
+            return ReadResult<ComponentSpec>.Fail(typePath, $"There is no component '{name}'. The types are: {types}.");
 
-        return registration.Read(json, path, problems);
+        return registration.Read(json, path);
     }
 }

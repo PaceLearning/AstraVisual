@@ -4,8 +4,9 @@ using AstraVisual.Sample.Components;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddRazorComponents().AddInteractiveServerComponents();
-builder.Services.AddComponent("card", SampleJson.Default.CardSpec);
-builder.Services.AddStepAction("highlight", SampleJson.Default.HighlightSpec);
+builder.Services.AddAstraVisual();
+builder.Services.AddComponent("card", SampleJson.Default.CardSpec, new CardSpecValidator());
+builder.Services.AddStepAction("highlight", SampleJson.Default.HighlightSpec, new HighlightSpecValidator(), new HighlightSpecReferences());
 
 var app = builder.Build();
 app.UseAntiforgery();
