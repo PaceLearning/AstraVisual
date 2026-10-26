@@ -1,9 +1,13 @@
 @using System.Globalization
+@using System.Text.Json
+@implements IAsyncDisposable
 @inject ComponentCatalog Catalog
+@inject IJSRuntime JS
 
-@* Draws a board that was checked: each component's view in a box at its place and size. Components whose type has no
-   view are left out. *@
+@* Draws a board that was checked: a canvas underneath with each component's outline, and each component's view in a box
+   at its place and size on top. Components whose type has no view are left out. *@
 <div class="av-board" style="@size">
+    <canvas class="av-ink" width="@width" height="@height" @ref="ink"></canvas>
     @foreach (var placement in placements)
     {
         <div class="av-component" data-id="@placement.Id" style="@placement.Style">
@@ -15,12 +19,18 @@
 @code {
     private const double Margin = 40;
     private string size = "";
+    private int width;
+    private int height;
+    private string shapes = "[]";
     private IReadOnlyList<Placement> placements = [];
+    private ElementReference ink;
+    private IJSObjectReference? module;
     [Parameter, EditorRequired]
     public BoardSpec Spec { get; set; } = default!;
     protected override void OnParametersSet()
     {
         var found = new List<Placement>();
+        var outlines = new List<Shape>();
         var next = Margin;
         var right = 0.0;
         var bottom = 0.0;
@@ -48,12 +58,40 @@
             bottom = Math.Max(bottom, at.Y + box.Height);
 
             found.Add(new Placement(component.Id, view, style));
+
+            if (registration.Outline != Outline.None)
+                outlines.Add(new Shape(component.Id, at.X, at.Y, box.Width, box.Height, registration.Outline));
         }
 
         var canvas = Spec.Canvas ?? new Size(right + Margin, bottom + Margin);
 
         size = string.Create(CultureInfo.InvariantCulture, $"width: {canvas.Width}px; height: {canvas.Height}px;");
+        width = (int)Math.Ceiling(canvas.Width);
+        height = (int)Math.Ceiling(canvas.Height);
+        shapes = JsonSerializer.Serialize(outlines, CanvasJson.Default.IReadOnlyListShape);
         placements = found;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./_content/AstraVisual.Canvas/dist/canvas.js");
+
+        await module.InvokeVoidAsync("draw", ink, shapes);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (module is null)
+            return;
+
+        // The circuit may already be gone when a page closes, and then there is nothing left to free.
+        try
+        {
+            await module.DisposeAsync();
+        }
+        catch (JSDisconnectedException)
+        {
+        }
     }
 
     /// <summary>One component's view and the box it sits in.</summary>

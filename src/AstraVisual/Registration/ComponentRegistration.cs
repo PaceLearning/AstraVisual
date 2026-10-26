@@ -27,6 +27,9 @@ public abstract record ComponentRegistration
     /// <summary>The size the component takes on the board when it gives none.</summary>
     public Size? DefaultSize { get; init; }
 
+    /// <summary>The shape the board sketches under the component's view.</summary>
+    public Outline Outline { get; init; } = Outline.Rectangle;
+
     /// <summary>Reads <paramref name="json"/> into this type's record, or gives back what is wrong at <paramref name="path"/>.</summary>
     public abstract ReadResult<ComponentSpec> Read(JsonElement json, string path);
 

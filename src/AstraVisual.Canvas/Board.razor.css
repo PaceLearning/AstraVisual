@@ -1,8 +1,17 @@
-/* The board is one box in board units; each component's box sits in it at its place. */
+/* The board is one box in board units: the canvas fills it underneath, and each component's box sits on top at its
+   place. */
 .av-board {
     position: relative;
     background: var(--av-paper);
     color: var(--av-fg);
+}
+
+.av-ink {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
 }
 
 .av-component {
