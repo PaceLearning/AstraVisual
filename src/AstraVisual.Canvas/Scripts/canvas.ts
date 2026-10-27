@@ -20,6 +20,7 @@ interface Shape {
   width: number;
   height: number;
   outline: "Rectangle" | "Ellipse" | "Diamond";
+  colour: string | null;
 }
 
 interface Area {
@@ -45,12 +46,14 @@ interface LineShape {
   faded: boolean;
   editable: boolean;
   via: Bend | null;
+  colour: string | null;
 }
 
 interface StrokeShape {
   id: string;
   points: StrokePoint[];
   faded: boolean;
+  colour: string | null;
 }
 
 interface StepView {
@@ -90,6 +93,8 @@ interface Painting {
   labels: Map<string, HTMLElement>;
   // What the create tool makes: its outline and default size, or null when the tool doesn't create.
   create: { outline: Outline; width: number; height: number } | null;
+  // The palette name of what the tool makes, which it is drawn in while a person makes it, or null for ink.
+  colour: string | null;
   // The box being dragged out with the create tool, drawn with the outline of what it will create.
   preview: Box | null;
   // The line being drawn with the connect tool, from where it started to the pointer.
@@ -128,6 +133,7 @@ export function draw(
   view: string,
   tool: string | null,
   createJson: string | null,
+  colour: string | null,
   selection: string[],
   editor: Editor | null,
 ): void {
@@ -157,6 +163,7 @@ export function draw(
     offset: null,
     labels: new Map([...frame.querySelectorAll<HTMLElement>(".av-label[data-id]")].map((label) => [label.dataset.id ?? "", label])),
     create: createJson ? (JSON.parse(createJson) as { outline: Outline; width: number; height: number }) : null,
+    colour,
     preview: null,
     linking: null,
     drawing: null,
@@ -191,6 +198,7 @@ function start(frame: HTMLElement, canvas: HTMLCanvasElement): Painting {
     offset: null,
     labels: new Map(),
     create: null,
+    colour: null,
     preview: null,
     linking: null,
     drawing: null,
@@ -394,6 +402,15 @@ function paint(painting: Painting): void {
   const focus = painting.step.focus ? new Set(painting.step.focus) : null;
   const emphasized = new Set(painting.step.emphasized);
   const accent = getComputedStyle(canvas).getPropertyValue("--av-accent").trim() || ink;
+  // Each palette colour is looked up once a paint, so a switch to dark mode shows on the next one.
+  const colours = new Map<string, string>();
+  const colourOf = (name: string | null): string => {
+    if (!name) return ink;
+
+    const found = colours.get(name) ?? (getComputedStyle(canvas).getPropertyValue(`--av-palette-${name}`).trim() || ink);
+    colours.set(name, found);
+    return found;
+  };
   const offset = painting.offset;
   const resizing = painting.resizing;
   const shifted = (id: string | null, x: number, y: number): [number, number] =>
@@ -465,12 +482,12 @@ function paint(painting: Painting): void {
     context.globalAlpha = stroke.faded ? 0.25 : 1;
 
     const [dx, dy] = shifted(stroke.id, 0, 0);
-    paintStroke(stroke.points, dx, dy, emphasized.has(stroke.id) ? accent : ink);
+    paintStroke(stroke.points, dx, dy, emphasized.has(stroke.id) ? accent : colourOf(stroke.colour));
   }
 
   if (painting.drawing) {
     context.globalAlpha = 1;
-    paintStroke(painting.drawing, 0, 0, ink);
+    paintStroke(painting.drawing, 0, 0, colourOf(painting.colour));
   }
 
   for (const shape of painting.shapes) {
@@ -480,7 +497,7 @@ function paint(painting: Painting): void {
     const stands = emphasized.has(shape.id);
     const [x, y] = shifted(shape.id, shape.x, shape.y);
     const box = resizing?.id === shape.id ? resizing.box : { x, y, width: shape.width, height: shape.height };
-    sketch(shape.outline, box.x, box.y, box.width, box.height, { seed: seedOf(shape.id), stroke: stands ? accent : ink, strokeWidth: stands ? 3 : 2, roughness: 1, preserveVertices: true });
+    sketch(shape.outline, box.x, box.y, box.width, box.height, { seed: seedOf(shape.id), stroke: stands ? accent : colourOf(shape.colour), strokeWidth: stands ? 3 : 2, roughness: 1, preserveVertices: true });
   }
 
   // The box being dragged out with the create tool, in the outline of what it will create; a component without an
@@ -490,7 +507,7 @@ function paint(painting: Painting): void {
 
   if (preview && making) {
     context.globalAlpha = 0.7;
-    sketch(making.outline, preview.x, preview.y, preview.width, preview.height, { seed: 1, stroke: ink, strokeWidth: 2, roughness: 1, preserveVertices: true });
+    sketch(making.outline, preview.x, preview.y, preview.width, preview.height, { seed: 1, stroke: colourOf(painting.colour), strokeWidth: 2, roughness: 1, preserveVertices: true });
   }
 
   if (preview && making?.outline === "None") {
@@ -524,7 +541,7 @@ function paint(painting: Painting): void {
     context.globalAlpha = line.faded ? 0.25 : 1;
 
     const stands = emphasized.has(line.id);
-    const options = { seed: seedOf(line.id), stroke: stands ? accent : ink, strokeWidth: stands ? 3 : 2, roughness: 1, preserveVertices: true };
+    const options = { seed: seedOf(line.id), stroke: stands ? accent : colourOf(line.colour), strokeWidth: stands ? 3 : 2, roughness: 1, preserveVertices: true };
     const edited = editing?.id === line.id ? editing : null;
     const from = edited ? endOf(edited.from) : shiftedEnd(line.from);
     const to = edited ? endOf(edited.to) : shiftedEnd(line.to);
@@ -605,7 +622,7 @@ function paint(painting: Painting): void {
     const length = Math.hypot(x2 - x1, y2 - y1);
     const startGap = start ? lineGap : 0;
     const endGap = finish ? lineGap : 0;
-    const options = { seed: 2, stroke: ink, strokeWidth: 2, roughness: 1, preserveVertices: true };
+    const options = { seed: 2, stroke: colourOf(painting.colour), strokeWidth: 2, roughness: 1, preserveVertices: true };
 
     context.globalAlpha = 0.8;
 

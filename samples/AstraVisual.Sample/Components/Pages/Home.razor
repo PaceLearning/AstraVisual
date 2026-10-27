@@ -18,6 +18,15 @@
             <button class="@(tool == card ? "on" : "")" @onclick="() => tool = card">Card</button>
             <button class="@(tool == arrow ? "on" : "")" @onclick="() => tool = arrow">Arrow</button>
             <button class="@(tool == pen ? "on" : "")" @onclick="() => tool = pen">Pen</button>
+            <button class="@(tool == note ? "on" : "")" @onclick="() => tool = note">Note</button>
+            <span class="swatches">
+                @foreach (var swatch in Enum.GetValues<Palette>())
+                {
+                    var name = swatch.ToString().ToLowerInvariant();
+
+                    <button class="swatch @((colour ?? Palette.Ink) == swatch ? "on" : "")" style="background: var(--av-palette-@name)" title="@name" aria-label="@name" @onclick="() => Pick(swatch)"></button>
+                }
+            </span>
         </nav>
         <Board @bind-Spec="board" @bind-Step="step" @bind-Selection="selected" @bind-Tool="tool" />
         <nav class="steps">
@@ -109,12 +118,36 @@
     private BoardTool? tool;
     private IReadOnlyList<string> selected = [];
 
-    // The sample's own tools: a person drags out a new card, draws an arrow between two things, or draws with a pen.
-    private readonly BoardTool card = BoardTool.Create((id, at, size) => new CardSpec { Id = id, At = at, Size = size, Label = "New card" });
-    private readonly BoardTool arrow = BoardTool.Connect((id, from, to) => new ArrowSpec { Id = id, From = from, To = to });
-    private readonly BoardTool pen = BoardTool.Draw((id, points) => new StrokeSpec { Id = id, Points = points });
+    // The colour new things are made in and the last swatch picked, or null for ink.
+    private Palette? colour;
+
+    // The sample's own tools: a person drags out a new card, draws an arrow between two things, draws with a pen, or
+    // puts down a sticky note to write on, each in the colour picked.
+    private readonly BoardTool card;
+    private readonly BoardTool arrow;
+    private readonly BoardTool pen;
+    private readonly BoardTool note;
     private int? step;
     private ReadResult<BoardSpec>? result2;
+
+    public Home()
+    {
+        card = BoardTool.Create((id, at, size) => new CardSpec { Id = id, At = at, Size = size, Label = "New card", Colour = colour });
+        arrow = BoardTool.Connect((id, from, to) => new ArrowSpec { Id = id, From = from, To = to, Colour = colour });
+        pen = BoardTool.Draw((id, points) => new StrokeSpec { Id = id, Points = points, Colour = colour });
+        note = BoardTool.Create((id, at, size) => new NoteSpec { Id = id, At = at, Size = size, Text = "", Colour = colour }, edit: true);
+    }
+
+    // Picking a swatch colours what is made next, and recolours what is selected.
+    private void Pick(Palette swatch)
+    {
+        colour = swatch == Palette.Ink ? null : swatch;
+
+        if (board is null)
+            return;
+
+        board = board with { Components = [.. board.Components.Select(component => selected.Contains(component.Id) ? component with { Colour = colour } : component)] };
+    }
 
     /// <inheritdoc/>
     protected override void OnInitialized()

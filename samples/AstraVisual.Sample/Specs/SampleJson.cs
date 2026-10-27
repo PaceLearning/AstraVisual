@@ -11,4 +11,5 @@ namespace AstraVisual.Sample;
 [JsonSerializable(typeof(ArrowSpec))]
 [JsonSerializable(typeof(PopupSpec))]
 [JsonSerializable(typeof(StrokeSpec))]
+[JsonSerializable(typeof(NoteSpec))]
 internal sealed partial class SampleJson : JsonSerializerContext;

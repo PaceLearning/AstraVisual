@@ -1,0 +1,70 @@
+@namespace AstraVisual.Sample
+@using Microsoft.AspNetCore.Components.Web
+@inherits ComponentView<NoteSpec>
+
+@* The whole note, filled with its colour's fill, since the board draws no outline for it. While the note is edited, its
+   text is a text box filling the note: Enter starts a new line, Ctrl+Enter or clicking elsewhere keeps what was typed,
+   and Escape leaves it. *@
+<div class="note" style="background: var(--av-palette-@(Fill)-fill)">
+    @if (Editing)
+    {
+        <textarea class="text typing" @ref="input" @bind="draft" @bind:event="oninput" @onkeydown="KeyDown" @onblur="Keep" maxlength="200"></textarea>
+    }
+    @if (!Editing)
+    {
+        <p class="text">@Spec.Text</p>
+    }
+</div>
+
+@code {
+    private ElementReference input;
+    private string draft = "";
+    private bool wasEditing;
+    private bool finished;
+
+    // A note without a colour, or in ink, is the usual yellow.
+    private string Fill => Spec.Colour is null or Palette.Ink ? "yellow" : Spec.Colour.Value.ToString().ToLowerInvariant();
+
+    protected override void OnParametersSet()
+    {
+        if (Editing && !wasEditing)
+        {
+            draft = Spec.Text;
+            finished = false;
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        var started = Editing && !wasEditing;
+        wasEditing = Editing;
+
+        if (started)
+            await input.FocusAsync();
+    }
+
+    private async Task KeyDown(KeyboardEventArgs key)
+    {
+        if (key.Key == "Enter" && (key.CtrlKey || key.MetaKey))
+            await Keep();
+
+        if (key.Key == "Escape")
+            await Leave();
+    }
+
+    private async Task Keep()
+    {
+        if (finished)
+            return;
+
+        finished = true;
+        await Change(Spec with { Text = draft.Trim() });
+        await FinishEditing();
+    }
+
+    private async Task Leave()
+    {
+        finished = true;
+        await FinishEditing();
+    }
+}

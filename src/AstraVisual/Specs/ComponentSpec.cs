@@ -12,4 +12,9 @@ public abstract record ComponentSpec
     public Point? At { get; init; }
     /// <summary>How big the component is; without one, the default size of its type.</summary>
     public Size? Size { get; init; }
+    /// <summary>
+    /// The colour the board draws the component's outline, line or stroke in, written in JSON as a name such as
+    /// <c>"red"</c>; without one, the board's ink.
+    /// </summary>
+    public Palette? Colour { get; init; }
 }

@@ -1,0 +1,32 @@
+/* The note fills its box with its colour; the view sets the background, since it depends on the note's colour. */
+.note {
+    height: 100%;
+    box-sizing: border-box;
+    padding: 12px 14px;
+    box-shadow: var(--av-sticky-shadow);
+    color: var(--av-fg);
+    font-family: var(--av-hand);
+    font-size: 18px;
+    line-height: 1.3;
+    overflow: hidden;
+}
+
+.text {
+    margin: 0;
+    white-space: pre-wrap;
+    overflow-wrap: break-word;
+}
+
+/* While the note is edited, its text is a text box filling the note, in the same place and font. */
+.typing {
+    display: block;
+    width: 100%;
+    height: 100%;
+    padding: 0;
+    border: none;
+    outline: none;
+    resize: none;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+}

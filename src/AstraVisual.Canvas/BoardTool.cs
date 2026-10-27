@@ -19,7 +19,8 @@ public abstract record BoardTool
     /// then the size given is null.
     /// </summary>
     /// <param name="Make">Makes the component from its id, its place, and its size.</param>
-    public sealed record CreateTool(Func<string, Point, Size?, ComponentSpec> Make) : BoardTool;
+    /// <param name="Edit">Whether the new component is edited straight away, like a sticky note that starts empty.</param>
+    public sealed record CreateTool(Func<string, Point, Size?, ComponentSpec> Make, bool Edit = false) : BoardTool;
 
     /// <summary>
     /// Dragging from one component or place to another creates a line between them. An end released over a component is
@@ -38,10 +39,13 @@ public abstract record BoardTool
     /// <summary>The tool that selects and moves components.</summary>
     public static BoardTool Select { get; } = new SelectTool();
 
-    /// <summary>A tool that creates the component <paramref name="make"/> makes in a box dragged out on the board.</summary>
-    public static BoardTool Create(Func<string, Point, Size?, ComponentSpec> make)
+    /// <summary>
+    /// A tool that creates the component <paramref name="make"/> makes in a box dragged out on the board, and with
+    /// <paramref name="edit"/>, starts editing it, so a person can type into it straight away.
+    /// </summary>
+    public static BoardTool Create(Func<string, Point, Size?, ComponentSpec> make, bool edit = false)
     {
-        return new CreateTool(make);
+        return new CreateTool(make, edit);
     }
 
     /// <summary>A tool that creates the line <paramref name="make"/> makes between two anchors.</summary>

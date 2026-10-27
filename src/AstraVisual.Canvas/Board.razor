@@ -49,6 +49,7 @@
     private string createName = "component";
     private string connectName = "line";
     private string drawName = "stroke";
+    private string? toolColour;
     private string? editingId;
     private IReadOnlyList<Placement> placements = [];
     private ElementReference frame;
@@ -104,6 +105,7 @@
             foreach (var applied in StepActions.FindEffects(actions[j], $"steps[{Step}].actions[{j}]"))
                 effects[applied.Id] = [.. effects.GetValueOrDefault(applied.Id) ?? [], applied.Effect];
         }
+        Func<ComponentSpec?, string?> colourOf = component => component?.Colour?.ToString().ToLowerInvariant();
         var next = Margin;
         var right = 0.0;
         var bottom = 0.0;
@@ -146,7 +148,7 @@
                 areas[component.Id] = strokeArea;
                 right = Math.Max(right, strokeArea.X + strokeArea.Width);
                 bottom = Math.Max(bottom, strokeArea.Y + strokeArea.Height);
-                painted.Add(new StrokeShape(component.Id, points, strokeFaded));
+                painted.Add(new StrokeShape(component.Id, points, strokeFaded, colourOf(component)));
                 strokeBoxes.Add(new Placement(component.Id, _ => { }, string.Create(CultureInfo.InvariantCulture, $"left: {strokeArea.X}px; top: {strokeArea.Y}px; width: {strokeArea.Width}px; height: {strokeArea.Height}px;"), strokeFaded ? "av-component av-stroke av-faded" : "av-component av-stroke"));
             }
 
@@ -169,7 +171,7 @@
             found.Add(new Placement(component.Id, view, style, faded ? "av-component av-faded" : "av-component"));
 
             if (registration.Outline != Outline.None)
-                outlines.Add(new Shape(component.Id, at.X, at.Y, box.Width, box.Height, registration.Outline));
+                outlines.Add(new Shape(component.Id, at.X, at.Y, box.Width, box.Height, registration.Outline, colourOf(component)));
         }
 
         // An end on a component heads from that component's middle and is cut at its outline; an end at a place is used as
@@ -202,7 +204,7 @@ box.Height / 2, box, outlineOf[id], id),
             areas[component.Id] = new Area(xs.Min(), ys.Min(), xs.Max() - xs.Min(), ys.Max() - ys.Min());
             right = Math.Max(right, xs.Max());
             bottom = Math.Max(bottom, ys.Max());
-            drawn.Add(new LineShape(component.Id, start, end, line.Heads, faded, registration.CanReanchor, line.Via));
+            drawn.Add(new LineShape(component.Id, start, end, line.Heads, faded, registration.CanReanchor, line.Via, colourOf(component)));
 
             if (label is not null)
                 found.Add(new Placement(component.Id, viewOf(component, registration), labelStyle, faded ? "av-component av-label av-faded" : "av-component av-label"));
@@ -291,6 +293,9 @@ CanvasJson.Default.StepView);
 
         drawName = (drawing is null ? null : Catalog.Find(drawing))?.Name ?? "stroke";
 
+        // What the tool makes has a colour, which the script draws it in while a person makes it.
+        toolColour = colourOf(probe ?? joining ?? drawing);
+
         // The app's selection wins when it hands over a new one; otherwise the board keeps what a person selected.
         selected = ReferenceEquals(Selection, lastSelection) ? selected : Selection;
         lastSelection = Selection;
@@ -301,11 +306,12 @@ CanvasJson.Default.StepView);
         module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./_content/AstraVisual.Canvas/dist/canvas.js");
         editor ??= DotNetObjectReference.Create(this);
 
-        await module.InvokeVoidAsync("draw", frame, ink, width, height, shapes, lines, strokes, stepView, Tool switch { BoardTool.SelectTool => "select", BoardTool.CreateTool => "create", BoardTool.ConnectTool => "connect", BoardTool.DrawTool => "draw", _ => null }, createShape, selected, editor);
+        await module.InvokeVoidAsync("draw", frame, ink, width, height, shapes, lines, strokes, stepView, Tool switch { BoardTool.SelectTool => "select", BoardTool.CreateTool => "create", BoardTool.ConnectTool => "connect", BoardTool.DrawTool => "draw", _ => null }, createShape, toolColour, selected, editor);
     }
 
     // Called by the canvas script once a box is dragged out, or a click made, with the create tool. The app's function
     // makes the component with a fresh id, such as card-2, which becomes the selection, and the tool goes back to select.
+    // A tool that edits what it makes, like a sticky note's, starts editing it straight away.
     [JSInvokable]
     public async Task Created(double x, double y, double? width, double? height)
     {
@@ -319,6 +325,7 @@ CanvasJson.Default.StepView);
         var component = make.Make(id, new Point(Math.Round(x), Math.Round(y)), size);
 
         selected = [id];
+        editingId = make.Edit ? id : null;
         await Change(Spec with { Components = [.. Spec.Components, component] });
         await SelectionChanged.InvokeAsync(selected);
         await ToolChanged.InvokeAsync(BoardTool.Select);
