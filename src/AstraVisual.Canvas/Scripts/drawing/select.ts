@@ -95,9 +95,10 @@ export function watchSelect(frame: HTMLElement, handlers: SelectHandlers): () =>
 
     if (boxing && event.pointerId === boxing.pointer) boxing = null;
 
-    if (boxed) handlers.boxing(null);
-
-    if (boxed) handlers.select([...selected, ...handlers.inside(boxed).filter((id) => !selected.includes(id))]);
+    if (boxed) {
+      handlers.boxing(null);
+      handlers.select([...selected, ...handlers.inside(boxed).filter((id) => !selected.includes(id))]);
+    }
 
     if (!drag || event.pointerId !== drag.pointer) return;
 

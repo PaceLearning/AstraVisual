@@ -48,10 +48,10 @@ export function watchResize(frame: HTMLElement, handlers: ResizeHandlers): () =>
     const [x, y] = handlers.toBoard(event.clientX, event.clientY);
     const start = drag.start;
     const across = Math.max(smallest, start.width + (x - drag.startX) * (drag.right ? 1 : -1));
-    const down = Math.max(smallest, start.height + (y - drag.startY) * (drag.bottom ? 1 : -1));
-    const grow = Math.max(across / start.width, down / start.height, smallest / start.width, smallest / start.height);
+    const tall = Math.max(smallest, start.height + (y - drag.startY) * (drag.bottom ? 1 : -1));
+    const grow = Math.max(across / start.width, tall / start.height, smallest / start.width, smallest / start.height);
     const width = event.shiftKey ? start.width * grow : across;
-    const height = event.shiftKey ? start.height * grow : down;
+    const height = event.shiftKey ? start.height * grow : tall;
     const box = { x: drag.right ? start.x : start.x + start.width - width, y: drag.bottom ? start.y : start.y + start.height - height, width, height };
 
     drag.box = box;
