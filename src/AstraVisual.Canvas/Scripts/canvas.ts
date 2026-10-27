@@ -19,9 +19,10 @@ interface Area {
   height: number;
 }
 
-interface CameraView {
+interface StepView {
   area: Area | null;
   focus: string[] | null;
+  emphasized: string[];
 }
 
 interface Painting {
@@ -29,7 +30,7 @@ interface Painting {
   width: number;
   height: number;
   shapes: Shape[];
-  camera: CameraView;
+  step: StepView;
   scale: number;
   placed: boolean;
   stop: () => void;
@@ -53,7 +54,7 @@ export function draw(frame: HTMLElement, canvas: HTMLCanvasElement, width: numbe
     width,
     height,
     shapes: JSON.parse(json) as Shape[],
-    camera: JSON.parse(view) as CameraView,
+    step: JSON.parse(view) as StepView,
     scale: 0,
     placed: known?.placed ?? false,
     stop,
@@ -78,7 +79,7 @@ function fit(canvas: HTMLCanvasElement): void {
 
   const whole = Math.min(1, frameWidth / painting.width);
   const frameHeight = painting.height * whole;
-  const area = painting.camera.area;
+  const area = painting.step.area;
   const framed = area && {
     x: area.x - cameraMargin,
     y: area.y - cameraMargin,
@@ -119,12 +120,16 @@ function paint(canvas: HTMLCanvasElement): void {
   const ink = getComputedStyle(canvas).getPropertyValue("--av-ink").trim() || "#1e1e1e";
   const board = rough.canvas(canvas);
 
-  const focus = painting.camera.focus ? new Set(painting.camera.focus) : null;
+  const focus = painting.step.focus ? new Set(painting.step.focus) : null;
+  const emphasized = new Set(painting.step.emphasized);
+  const accent = getComputedStyle(canvas).getPropertyValue("--av-accent").trim() || ink;
 
   for (const shape of painting.shapes) {
     context.globalAlpha = focus && !focus.has(shape.id) ? 0.25 : 1;
 
-    const options = { seed: seedOf(shape.id), stroke: ink, strokeWidth: 2, roughness: 1, preserveVertices: true };
+    // An emphasized outline keeps its seed, so it wobbles the same way, only in the accent colour and thicker.
+    const stands = emphasized.has(shape.id);
+    const options = { seed: seedOf(shape.id), stroke: stands ? accent : ink, strokeWidth: stands ? 3 : 2, roughness: 1, preserveVertices: true };
     const { x, y, width, height } = shape;
     const middleX = x + width / 2;
     const middleY = y + height / 2;

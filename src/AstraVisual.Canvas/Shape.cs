@@ -17,16 +17,17 @@ internal sealed record Shape(string Id, double X, double Y, double Width, double
 internal sealed record Area(double X, double Y, double Width, double Height);
 
 /// <summary>
-/// What the camera shows for the current step, sent to the browser as JSON.
+/// What the current step looks like on the canvas, sent to the browser as JSON.
 /// </summary>
 /// <param name="Area">The area around the step's camera components, or null to show the whole board.</param>
 /// <param name="Focus">The ids of the components in focus, or null when every component is.</param>
-internal sealed record CameraView(Area? Area, IReadOnlyList<string>? Focus);
+/// <param name="Emphasized">The ids of the components the step emphasizes, whose outlines stand out.</param>
+internal sealed record StepView(Area? Area, IReadOnlyList<string>? Focus, IReadOnlyList<string> Emphasized);
 
 /// <summary>
 /// The source generated JSON information for what the board sends to the browser, so nothing is found by reflection.
 /// </summary>
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, UseStringEnumConverter = true)]
 [JsonSerializable(typeof(IReadOnlyList<Shape>))]
-[JsonSerializable(typeof(CameraView))]
+[JsonSerializable(typeof(StepView))]
 internal sealed partial class CanvasJson : JsonSerializerContext;

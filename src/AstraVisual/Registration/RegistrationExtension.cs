@@ -7,21 +7,35 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 namespace AstraVisual;
 
 /// <summary>
-/// Registers the components and step actions an app can put on a board.
+/// Registers the components, step actions and effects an app can put on a board.
 /// </summary>
 public static class RegistrationExtension
 {
     extension(IServiceCollection services)
     {
-        /// <summary>Registers the catalogs and readers every board needs, whatever pieces the app adds.</summary>
+        /// <summary>
+        /// Registers the catalogs and readers every board needs, whatever pieces the app adds, and the effects the
+        /// library ships, like <see cref="Emphasize"/>.
+        /// </summary>
         public IServiceCollection AddAstraVisual()
         {
             services.TryAddSingleton<ComponentCatalog>();
             services.TryAddSingleton<StepActionCatalog>();
+            services.TryAddSingleton<EffectCatalog>();
             services.TryAddSingleton<StepReader>();
             services.TryAddSingleton<BoardReader>();
             services.TryAddSingleton<BoardValidator>();
             services.TryAddSingleton<BoardChecker>();
+            services.AddEffect<Emphasize>();
+
+            return services;
+        }
+
+        /// <summary>Registers a type of effect, so steps can apply it and component views can react to it.</summary>
+        /// <typeparam name="TEffect">The record of the effect.</typeparam>
+        public IServiceCollection AddEffect<TEffect>() where TEffect : Effect
+        {
+            services.TryAddEnumerable(ServiceDescriptor.Singleton<EffectRegistration, EffectRegistration<TEffect>>());
 
             return services;
         }
@@ -64,15 +78,15 @@ public static class RegistrationExtension
         /// <summary>
         /// Registers a type of step action, found in JSON by <paramref name="name"/>, read with <paramref name="json"/>
         /// and, when given, checked with <paramref name="validator"/> and with <paramref name="references"/> saying which
-        /// fields hold component ids.
+        /// fields hold component ids, applying the effects <paramref name="effects"/> says while its step plays.
         /// </summary>
         /// <typeparam name="TSpec">The record the action's JSON is read into.</typeparam>
-        public IServiceCollection AddStepAction<TSpec>(string name, JsonTypeInfo<TSpec> json, IValidator<TSpec>? validator = null, SpecReferences<TSpec>? references = null) where TSpec : StepActionSpec
+        public IServiceCollection AddStepAction<TSpec>(string name, JsonTypeInfo<TSpec> json, IValidator<TSpec>? validator = null, SpecReferences<TSpec>? references = null, StepEffects<TSpec>? effects = null) where TSpec : StepActionSpec
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(name);
             ArgumentNullException.ThrowIfNull(json);
 
-            services.AddSingleton<StepActionRegistration>(new StepActionRegistration<TSpec> { Name = name, Json = json, Validator = validator, References = references });
+            services.AddSingleton<StepActionRegistration>(new StepActionRegistration<TSpec> { Name = name, Json = json, Validator = validator, References = references, Effects = effects });
 
             return services;
         }

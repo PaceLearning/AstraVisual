@@ -1,8 +1,9 @@
 @namespace AstraVisual.Sample
 @inherits ComponentView<CardSpec>
+@implements IReactsToEffect<Emphasize>
 
-@* The card's words; the board draws its outline. *@
-<div class="card">
+@* The card's words; the board draws its outline, and draws it in the accent colour while the card is emphasized. *@
+<div class="card @(IsEffectActive<Emphasize>() ? "emphasized" : "")">
     <strong class="label">@Spec.Label</strong>
     @if (Spec.Detail is not null)
     {

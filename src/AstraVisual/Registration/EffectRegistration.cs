@@ -1,0 +1,40 @@
+using Microsoft.AspNetCore.Components;
+
+namespace AstraVisual;
+
+/// <summary>
+/// One type of effect the library or an app has registered, found by the effect's type.
+/// </summary>
+public abstract record EffectRegistration
+{
+    /// <summary>The record of the effect.</summary>
+    public abstract Type Effect { get; }
+    /// <summary>Whether a component view of type <paramref name="view"/> reacts to this effect.</summary>
+    public abstract bool IsSupportedBy(Type view);
+    /// <summary>Tells <paramref name="view"/> that <paramref name="effect"/> just started on it, when it reacts to it.</summary>
+    public abstract void Start(Effect effect, IComponent view);
+}
+
+/// <summary>
+/// The registration of one type of effect, which knows the effect's type, so it can check and call
+/// <see cref="IReactsToEffect{TEffect}"/> without reflection.
+/// </summary>
+/// <typeparam name="TEffect">The record of the effect.</typeparam>
+public sealed record EffectRegistration<TEffect> : EffectRegistration where TEffect : Effect
+{
+    /// <inheritdoc/>
+    public override Type Effect => typeof(TEffect);
+
+    /// <inheritdoc/>
+    public override bool IsSupportedBy(Type view)
+    {
+        return typeof(IReactsToEffect<TEffect>).IsAssignableFrom(view);
+    }
+
+    /// <inheritdoc/>
+    public override void Start(Effect effect, IComponent view)
+    {
+        if (effect is TEffect typed && view is IReactsToEffect<TEffect> reacts)
+            reacts.OnEffect(typed);
+    }
+}

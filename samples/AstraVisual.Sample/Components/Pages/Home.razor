@@ -78,7 +78,15 @@
             { "type": "card", "id": "database", "at": { "x": 940, "y": 220 }, "size": { "width": 220, "height": 120 }, "label": "Database", "detail": "On disk" }
           ],
           "steps": [
-            { "title": "Ask the cache", "camera": ["app", "cache"], "notes": "Memory answers in under a millisecond.", "do": [ { "do": "highlight", "components": ["cache"] } ] },
+            { 
+                "title": "Ask the cache", 
+                "camera": ["app", "cache"], 
+                "notes": "Memory answers in under a millisecond.", 
+                "do": 
+                    [ 
+                        { "do": "highlight", "components": ["cache"] } 
+                    ] 
+                },
             { "title": "Miss, load from disk", "camera": ["cache", "database"] },
             { "title": "Keep the copy", "camera": ["cache"] },
             { "title": "Whole app", "camera": ["cache", "database", "App"] }

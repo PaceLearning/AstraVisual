@@ -34,6 +34,18 @@ public sealed class ComponentCatalog
         return _components.Values.FirstOrDefault(registration => registration.Spec == component.GetType());
     }
 
+    /// <summary>Every component whose view reacts to <typeparamref name="TEffect"/>.</summary>
+    public IReadOnlyList<ComponentRegistration> Supporting<TEffect>() where TEffect : Effect
+    {
+        return Supporting(new EffectRegistration<TEffect>());
+    }
+
+    /// <summary>Every component whose view reacts to the effect <paramref name="effect"/> registers.</summary>
+    public IReadOnlyList<ComponentRegistration> Supporting(EffectRegistration effect)
+    {
+        return [.. _components.Values.Where(registration => registration.View is { } view && effect.IsSupportedBy(view))];
+    }
+
     /// <summary>
     /// Checks <paramref name="component"/> against the rules of the registration it was read with, giving back what is
     /// wrong at <paramref name="path"/>.

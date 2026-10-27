@@ -23,6 +23,9 @@ public abstract record StepActionRegistration
 
     /// <summary>Every component id <paramref name="spec"/> points at, at its path inside <paramref name="path"/>.</summary>
     public abstract IReadOnlyList<Reference> FindReferences(StepActionSpec spec, string path);
+
+    /// <summary>Every effect <paramref name="spec"/> applies, with each target's path inside <paramref name="path"/>.</summary>
+    public abstract IReadOnlyList<AppliedEffect> FindEffects(StepActionSpec spec, string path);
 }
 
 /// <summary>
@@ -39,6 +42,9 @@ public sealed record StepActionRegistration<TSpec> : StepActionRegistration wher
 
     /// <summary>The fields that hold component ids, such as a highlight's <c>components</c>; without them, the action points at nothing.</summary>
     public SpecReferences<TSpec>? References { get; init; }
+
+    /// <summary>The effects the action applies, such as a highlight emphasizing its components; without them, it applies none.</summary>
+    public StepEffects<TSpec>? Effects { get; init; }
 
     /// <inheritdoc/>
     public override Type Spec => typeof(TSpec);
@@ -72,5 +78,14 @@ public sealed record StepActionRegistration<TSpec> : StepActionRegistration wher
             return [];
 
         return [.. References.Find(typed).Select(reference => reference with { Path = JsonPaths.Property(path, reference.Path) })];
+    }
+
+    /// <inheritdoc/>
+    public override IReadOnlyList<AppliedEffect> FindEffects(StepActionSpec spec, string path)
+    {
+        if (Effects is null || spec is not TSpec typed)
+            return [];
+
+        return [.. Effects.Find(typed).Select(applied => applied with { Path = JsonPaths.Property(path, applied.Path) })];
     }
 }

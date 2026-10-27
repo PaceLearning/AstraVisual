@@ -8,7 +8,6 @@ namespace AstraVisual;
 public sealed class StepActionCatalog
 {
     private readonly Dictionary<string, StepActionRegistration> _stepActions = new(StringComparer.Ordinal);
-
     /// <summary>Builds the catalog, refusing two step actions with the same name.</summary>
     public StepActionCatalog(IEnumerable<StepActionRegistration> stepActions)
     {
@@ -48,6 +47,17 @@ public sealed class StepActionCatalog
         var registration = _stepActions.Values.FirstOrDefault(registration => registration.Spec == stepAction.GetType());
 
         return registration?.FindReferences(stepAction, path) ?? [];
+    }
+
+    /// <summary>
+    /// Every effect <paramref name="stepAction"/> applies, found through the registration it was read with, with each
+    /// target's path inside <paramref name="path"/>.
+    /// </summary>
+    public IReadOnlyList<AppliedEffect> FindEffects(StepActionSpec stepAction, string path)
+    {
+        var registration = _stepActions.Values.FirstOrDefault(registration => registration.Spec == stepAction.GetType());
+
+        return registration?.FindEffects(stepAction, path) ?? [];
     }
 
     /// <summary>
