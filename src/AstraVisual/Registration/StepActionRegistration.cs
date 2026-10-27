@@ -30,6 +30,12 @@ public abstract record StepActionRegistration
     /// <summary>Reads <paramref name="json"/> into this type's record, or gives back what is wrong at <paramref name="path"/>.</summary>
     public abstract ReadResult<StepActionSpec> Read(JsonElement json, string path);
 
+    /// <summary>
+    /// Writes <paramref name="spec"/> as the JSON <see cref="Read"/> reads, without its name in JSON, or null when it isn't
+    /// of this registration's type.
+    /// </summary>
+    public abstract JsonElement? Write(StepActionSpec spec);
+
     /// <summary>Checks <paramref name="spec"/> against this type's own rules, giving back what is wrong at <paramref name="path"/>.</summary>
     public abstract IReadOnlyList<Problem> Validate(StepActionSpec spec, string path);
 
@@ -88,6 +94,12 @@ public sealed record StepActionRegistration<TSpec> : StepActionRegistration wher
         {
             return ReadResult<StepActionSpec>.Fail(JsonPaths.Join(path, exception.Path), exception.Message);
         }
+    }
+
+    /// <inheritdoc/>
+    public override JsonElement? Write(StepActionSpec spec)
+    {
+        return spec is TSpec typed ? JsonSerializer.SerializeToElement(typed, Json) : null;
     }
 
     /// <inheritdoc/>

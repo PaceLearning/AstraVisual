@@ -24,6 +24,7 @@ public static class RegistrationExtension
             services.TryAddSingleton<EffectCatalog>();
             services.TryAddSingleton<StepReader>();
             services.TryAddSingleton<BoardReader>();
+            services.TryAddSingleton<BoardWriter>();
             services.TryAddSingleton<BoardValidator>();
             services.TryAddSingleton<BoardChecker>();
             services.TryAddSingleton<BoardDeleter>();
