@@ -9,12 +9,12 @@ public sealed class BoardCopier(ComponentCatalog componentsCatalog)
 {
     /// <summary>
     /// Copies of <paramref name="components"/> to go on <paramref name="board"/>, each with a fresh id named after its
-    /// registration and the first number free on the board, such as <c>card-2</c>, and moved by <paramref name="offset"/>.
-    /// A box moves its place and a stroke its points. A line end on a component that is copied too goes on that copy; an
-    /// end on any other component stays on it, and an end at a place moves with the bend and the points of a curve. A copy that would point at a
-    /// component no longer on the board loses that id, or is left out when it can't do without it, and so is a line or
-    /// stroke that can't be moved, or a component with no registration. The board given is left as it is, and the copies
-    /// are only given back, for the caller to add.
+    /// registration and the first number free on the board, such as <c>card-2</c>, and moved by <paramref
+    /// name="offset"/>. A box moves its place and a stroke its points. A line end on a component that is copied too
+    /// goes on that copy; an end on any other component stays on it, and an end at a place moves with the bend and the
+    /// points of a curve. A copy that would point at a component no longer on the board loses that id, or is left out
+    /// when it can't do without it, and so is a line or stroke that can't be moved, or a component with no
+    /// registration. The board given is left as it is, and the copies are only given back, for the caller to add.
     /// </summary>
     public IReadOnlyList<ComponentSpec> Copy(BoardSpec board, IEnumerable<ComponentSpec> components, Point offset)
     {

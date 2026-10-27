@@ -13,11 +13,9 @@ public sealed class EffectCatalog
     /// </summary>
     public EffectCatalog(IEnumerable<EffectRegistration> effects)
     {
-        foreach (var effect in effects)
-        {
-            if (!_effects.TryAdd(effect.Effect, effect) && effect.Checks && !_effects[effect.Effect].Checks)
-                _effects[effect.Effect] = effect;
-        }
+        // Each effect is weighed against the one already kept for its type, as the loop goes.
+        foreach (var effect in effects.Where(effect => !_effects.TryGetValue(effect.Effect, out var earlier) || (effect.Checks && !earlier.Checks)))
+            _effects[effect.Effect] = effect;
     }
 
     /// <summary>Every registered effect.</summary>

@@ -4,15 +4,15 @@ using FluentValidation.Results;
 namespace AstraVisual;
 
 /// <summary>
-/// Checks a board that was read fine against the rules the core knows on its own: component ids are unique, cameras
-/// and the fields an app marked as references point at components on the board, every effect a step applies is
-/// registered and lands on a component that reacts to it, on any component when the board carries it out, or on any
-/// line when the canvas carries it out on lines, nothing moves a line, a line's flow has a speed the canvas can play and
-/// its retarget points at an anchor it can reach, a part anchor such as <c>"cell#nucleus"</c> names a part its
-/// component has when the component's type says which parts it has, an effect passes its own check against the component
-/// it lands on, a camera rectangle has a size, a canvas has a size, and a step's hold and its actions' after and keep are
-/// ones the board can play, and an action's side is on one whose view is anchored on a component. Failures are at the same paths as reading problems, such as
-/// <c>components[4].id</c>.
+/// Checks a board that was read fine against the rules the core knows on its own: component ids are unique, cameras and
+/// the fields an app marked as references point at components on the board, every effect a step applies is registered
+/// and lands on a component that reacts to it, on any component when the board carries it out, or on any line when the
+/// canvas carries it out on lines, nothing moves a line, a line's flow has a speed the canvas can play and its retarget
+/// points at an anchor it can reach, a part anchor such as <c>"cell#nucleus"</c> names a part its component has when
+/// the component's type says which parts it has, an effect passes its own check against the component it lands on, a
+/// camera rectangle has a size, a canvas has a size, and a step's hold and its actions' after and keep are ones the
+/// board can play, and an action's side is on one whose view is anchored on a component. Failures are at the same paths
+/// as reading problems, such as <c>components[4].id</c>.
 /// </summary>
 public sealed class BoardValidator : AbstractValidator<BoardSpec>
 {
@@ -105,10 +105,10 @@ public sealed class BoardValidator : AbstractValidator<BoardSpec>
     /// Adds a failure for each repeated component id or one with a <c>#</c>, which marks a part, for each camera id or
     /// reference in a component or step action that is not on the board, for each part anchor to a part its component
     /// doesn't have, for each camera rectangle without a width and height above 0, for each effect that fails its own
-    /// check against the component it lands on, for each effect a step applies that isn't registered or lands on a component that doesn't
-    /// react to it, for each <see cref="MoveTo"/> on a line, which has no place of its own to move, for each
-    /// <see cref="Flowing"/> whose speed is outside 10 to 1000, and for each <see cref="Retarget"/> to a component that isn't
-    /// on the board, to the line itself, or to the component the line starts on.
+    /// check against the component it lands on, for each effect a step applies that isn't registered or lands on a
+    /// component that doesn't react to it, for each <see cref="MoveTo"/> on a line, which has no place of its own to
+    /// move, for each <see cref="Flowing"/> whose speed is outside 10 to 1000, and for each <see cref="Retarget"/> to a
+    /// component that isn't on the board, to the line itself, or to the component the line starts on.
     /// </summary>
     private void CheckIds(BoardSpec board, ValidationContext<BoardSpec> context)
     {
@@ -181,12 +181,10 @@ public sealed class BoardValidator : AbstractValidator<BoardSpec>
                     context.AddFailure(new ValidationFailure($"steps[{i}].camera[{j}]", problem));
             }
 
-            // Rectangles come after the ids, the way the board writes the camera back.
-            for (var j = 0; j < areas.Count; j++)
-            {
-                if (!(areas[j].Width > 0 && areas[j].Height > 0))
-                    context.AddFailure(new ValidationFailure($"steps[{i}].camera[{camera.Count + j}]", $"A camera rectangle needs a width and a height above 0, in board units, not {areas[j].Width} by {areas[j].Height}."));
-            }
+            // Rectangles come after the ids, the way the board writes the camera back. Reading already refuses one read
+            // from JSON at its own place, so this only catches a board built in code.
+            foreach (var (area, j) in areas.Select((area, j) => (area, j)).Where(each => !(each.area.Width > 0 && each.area.Height > 0)))
+                context.AddFailure(new ValidationFailure($"steps[{i}].camera[{camera.Count + j}]", $"A camera rectangle needs a width and a height above 0, in board units, not {area.Width} by {area.Height}."));
 
             for (var j = 0; j < actions.Count; j++)
             {

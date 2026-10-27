@@ -58,6 +58,9 @@ public sealed class StepReader(StepActionCatalog stepActions)
                 if (entry.ValueKind == JsonValueKind.Object && !(hasX && hasY && hasWidth && hasHeight))
                     problems.Add(new Problem(entryPath, "A camera rectangle needs an x, a y, a width and a height, each a number in board units, such as { \"x\": 100, \"y\": 80, \"width\": 300, \"height\": 200 }."));
 
+                if (entry.ValueKind == JsonValueKind.Object && hasX && hasY && hasWidth && hasHeight && !(width > 0 && height > 0))
+                    problems.Add(new Problem(entryPath, $"A camera rectangle needs a width and a height above 0, in board units, not {width} by {height}."));
+
                 if (entry.ValueKind == JsonValueKind.Object && hasX && hasY && hasWidth && hasHeight)
                     cameraAreas.Add(new Box(x, y, width, height));
 

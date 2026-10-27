@@ -18,13 +18,13 @@ public sealed class BoardGeometry(ComponentCatalog components)
     private readonly ComponentCatalog _components = components;
 
     /// <summary>
-    /// Where each component of <paramref name="board"/> sits and how big the canvas is. A box is placed at its <c>at</c>
-    /// and sized by its size or its type's default size, and a box without <c>at</c> where the board lays it out, in a row
-    /// along the top. A stroke takes the box around its points, padded by 6. A line takes the box around the middles of
-    /// the components it joins, or its ends at a place, and its bend or every point of its curve, with those points as
-    /// its path, and its label is centred on its bend, on the middle point of its curve, or on its middle. Boxes and strokes come first, in the board's order, then lines. A component the
-    /// board doesn't draw is left out, and the canvas is the board's own or, without one, the size that fits everything
-    /// with a margin of 40.
+    /// Where each component of <paramref name="board"/> sits and how big the canvas is. A box is placed at its
+    /// <c>at</c> and sized by its size or its type's default size, and a box without <c>at</c> where the board lays it
+    /// out, in a row along the top. A stroke takes the box around its points, padded by 6. A line takes the box around
+    /// the middles of the components it joins, or its ends at a place, and its bend or every point of its curve, with
+    /// those points as its path, and its label is centred on its bend, on the middle point of its curve, or on its
+    /// middle. Boxes and strokes come first, in the board's order, then lines. A component the board doesn't draw is
+    /// left out, and the canvas is the board's own or, without one, the size that fits everything with a margin of 40.
     /// </summary>
     public BoardLayout Measure(BoardSpec board)
     {
@@ -32,14 +32,14 @@ public sealed class BoardGeometry(ComponentCatalog components)
     }
 
     /// <summary>
-    /// Where each component of <paramref name="board"/> sits while <paramref name="effects"/> are on, such as the effects
-    /// <see cref="StepActionCatalog.FindEffects(BoardSpec, int, int)"/> finds for a step, and how big the canvas is. It
-    /// measures the way <see cref="Measure(BoardSpec)"/> does, except that a component under <see cref="Hidden"/> is left
-    /// out, and so is a line anchored on one, a box or stroke under <see cref="MoveTo"/> sits with its top left at the
-    /// place it moves to, with the lines anchored on it following, and a line under <see cref="Retarget"/> ends at its new
-    /// anchor. A hidden box still takes its turn in the row the
-    /// board lays out, and a canvas the board doesn't give fits every box and stroke at its own place, hidden or not, and
-    /// at the place it moves to, so the board keeps its size from step to step.
+    /// Where each component of <paramref name="board"/> sits while <paramref name="effects"/> are on, such as the
+    /// effects <see cref="StepActionCatalog.FindEffects(BoardSpec, int, int)"/> finds for a step, and how big the
+    /// canvas is. It measures the way <see cref="Measure(BoardSpec)"/> does, except that a component under <see
+    /// cref="Hidden"/> is left out, and so is a line anchored on one, a box or stroke under <see cref="MoveTo"/> sits
+    /// with its top left at the place it moves to, with the lines anchored on it following, and a line under <see
+    /// cref="Retarget"/> ends at its new anchor. A hidden box still takes its turn in the row the board lays out, and a
+    /// canvas the board doesn't give fits every box and stroke at its own place, hidden or not, and at the place it
+    /// moves to, so the board keeps its size from step to step.
     /// </summary>
     public BoardLayout Measure(BoardSpec board, IReadOnlyList<AppliedEffect> effects)
     {

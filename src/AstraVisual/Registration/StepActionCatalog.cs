@@ -68,12 +68,13 @@ public sealed class StepActionCatalog
 
     /// <summary>
     /// Every effect on <paramref name="board"/> while step <paramref name="step"/> plays, once it has played for
-    /// <paramref name="elapsed"/> milliseconds. It folds over the steps before it: the effects of an action with
-    /// <c>"keep"</c> stay on, and any later action that applies the same type of effect to the same component replaces
-    /// them, kept or not. Those kept effects are on from the start of the step, marked <see cref="AppliedEffect.Kept"/>.
-    /// Then each of the step's own actions whose <c>"after"</c> has passed applies its effects, each replacing a kept one
-    /// of its type on its component. The effects depend only on the board, the step and the time, so jumping straight to a
-    /// step gives the same effects as playing up to it. A step that isn't on the board has none.
+    /// <paramref name="elapsed"/> milliseconds. It folds over the steps before it, taking each step's actions in the order
+    /// they start, by <c>"after"</c> and then by place: the effects of an action with <c>"keep"</c> stay on, and any later
+    /// action that applies the same type of effect to the same component replaces them, kept or not. Those kept effects
+    /// are on from the start of the step, marked <see cref="AppliedEffect.Kept"/>. Then each of the step's own actions
+    /// whose <c>"after"</c> has passed applies its effects, in the order they start, each replacing a kept one of its type
+    /// on its component. The effects depend only on the board, the step and the time, so jumping straight to a step gives
+    /// the same effects as playing up to it. A step that isn't on the board has none.
     /// </summary>
     public IReadOnlyList<AppliedEffect> FindEffects(BoardSpec board, int step, int elapsed)
     {
@@ -82,25 +83,19 @@ public sealed class StepActionCatalog
         if (step < 0 || step >= steps.Count)
             return [];
 
+        // A step's actions with what each applies, in the order they start.
+        Func<int, IEnumerable<(StepActionSpec Action, IReadOnlyList<AppliedEffect> Applied)>> started = i => (steps[i].Actions ?? [])
+            .Select((action, j) => (Action: action, Applied: FindEffects(action, $"steps[{i}].actions[{j}]")))
+            .OrderBy(each => each.Action.After ?? 0);
+        Func<AppliedEffect, IReadOnlyList<AppliedEffect>, bool> replaced = (earlier, later) => later.Any(each => each.Id == earlier.Id && each.Effect.GetType() == earlier.Effect.GetType());
         IReadOnlyList<AppliedEffect> kept = [];
 
-        for (var i = 0; i < step; i++)
-        {
-            var actions = steps[i].Actions ?? [];
+        foreach (var (action, applied) in Enumerable.Range(0, step).SelectMany(started))
+            kept = [.. kept.Where(earlier => !replaced(earlier, applied)), .. action.Keep == true ? applied.Select(each => each with { Kept = true }) : []];
 
-            for (var j = 0; j < actions.Count; j++)
-            {
-                var applied = FindEffects(actions[j], $"steps[{i}].actions[{j}]");
-                var keeps = actions[j].Keep == true ? applied.Select(each => each with { Kept = true }) : [];
+        IReadOnlyList<AppliedEffect> own = [.. started(step).Where(each => (each.Action.After ?? 0) <= elapsed).SelectMany(each => each.Applied)];
 
-                kept = [.. kept.Where(earlier => !applied.Any(later => later.Id == earlier.Id && later.Effect.GetType() == earlier.Effect.GetType())), .. keeps];
-            }
-        }
-
-        var own = steps[step].Actions ?? [];
-        var started = own.SelectMany((action, j) => (action.After ?? 0) <= elapsed ? FindEffects(action, $"steps[{step}].actions[{j}]") : []).ToList();
-
-        return [.. kept.Where(earlier => !started.Any(later => later.Id == earlier.Id && later.Effect.GetType() == earlier.Effect.GetType())), .. started];
+        return [.. kept.Where(earlier => !replaced(earlier, own)), .. own];
     }
 
     /// <summary>

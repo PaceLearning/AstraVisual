@@ -16,18 +16,10 @@
    effects that step applies to it, and each of the step's actions that has a view shows beside what it is anchored on.
    A person can pan the board with the wheel or by dragging and zoom it with Ctrl+wheel; that only changes the view, never
    the spec, and goes away when the step changes. With Fill, the board takes the height its container gives it instead
-   of the height its width allows, and sits in the middle of it. Effects kept by earlier steps stay on from the start of
-   a step; each of the step's own actions starts once the step has played for its after; and a step with a hold moves on
-   to the next step by itself, unless the board is paused or the person presses, scrolls or types on it first. A
-   component under Hidden isn't drawn at all, nor are the lines and views anchored on it, and the camera leaves it out; a
-   component under MoveTo is drawn at the place it moves to, and the canvas script slides it there. A line under Flowing
-   has dots travelling along it, one under Dashed is drawn dashed, and one under Retarget ends at its new anchor, which
-   the canvas script slides its end to. A line may curve through several points as well as bend through one. An anchor on
-   a part, such as "cell#nucleus", puts a step action's view beside the element the component's view marks with a
-   matching data-part, and ends a line at it, once the canvas script measures it; a camera may name parts and
-   rectangles as well as components, and fits them all. A step action's own side wins over the side its type was
-   registered with, and the side auto is worked out here, by BoardGeometry, from where everything else sits. A component
-   whose outline is Path is sketched along the SVG path its registration gives, stretched to its box. *@
+   of the height its width allows, and sits in the middle of it. Effects kept by earlier steps are on from the start of a
+   step, each action starts once the step has played for its after, and a step with a hold moves on by itself unless
+   the board is paused or touched first. The effects the board carries out itself, Hidden, MoveTo and the line effects,
+   are applied here and in the canvas script. *@
 <figure class="@(Fill ? "av-figure av-filling" : "av-figure")">
     @if (Spec.Title is not null)
     {
@@ -214,12 +206,12 @@
             builder.OpenComponent(0, registration.View!);
             builder.AddComponentParameter(1, nameof(ComponentView<>.Spec), component);
             builder.AddComponentParameter(2, nameof(ComponentView<>.Effects), (IReadOnlyList<Effect>)[.. effects[component.Id]]);
-            builder.AddComponentParameter(7, nameof(ComponentView<>.KeptEffects), (IReadOnlyList<Effect>)[.. kept[component.Id]]);
-            builder.AddComponentParameter(3, nameof(ComponentView<>.Step), Step);
-            builder.AddComponentParameter(4, nameof(ComponentView<>.Editing), component.Id == editingId);
-            builder.AddComponentParameter(5, nameof(ComponentView<>.Changed), EventCallback.Factory.Create<ComponentSpec>(this, async changed =>
+            builder.AddComponentParameter(3, nameof(ComponentView<>.KeptEffects), (IReadOnlyList<Effect>)[.. kept[component.Id]]);
+            builder.AddComponentParameter(4, nameof(ComponentView<>.Step), Step);
+            builder.AddComponentParameter(5, nameof(ComponentView<>.Editing), component.Id == editingId);
+            builder.AddComponentParameter(6, nameof(ComponentView<>.Changed), EventCallback.Factory.Create<ComponentSpec>(this, async changed =>
                 await Change(Spec with { Components = [.. Spec.Components.Select(each => each.Id == component.Id ? changed : each)] })));
-            builder.AddComponentParameter(6, nameof(ComponentView<>.EditingDone), EventCallback.Factory.Create(this, () => editingId = null));
+            builder.AddComponentParameter(7, nameof(ComponentView<>.EditingDone), EventCallback.Factory.Create(this, () => editingId = null));
             builder.CloseComponent();
         };
 
