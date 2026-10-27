@@ -1,5 +1,6 @@
 /* The note fills its box with its colour; the view sets the background, since it depends on the note's colour. */
 .note {
+    position: relative;
     height: 100%;
     box-sizing: border-box;
     padding: 12px 14px;
@@ -9,6 +10,62 @@
     font-size: 18px;
     line-height: 1.3;
     overflow: hidden;
+}
+
+/* The close button shows in the corner while the pointer is over the note. */
+.close {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--av-muted);
+    cursor: pointer;
+    opacity: 0;
+    transition: opacity 0.15s ease;
+}
+
+.note:hover .close {
+    opacity: 1;
+}
+
+.close:hover {
+    background: var(--av-accent-soft);
+    color: var(--av-fg);
+}
+
+.close svg {
+    width: 14px;
+    height: 14px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2.2;
+    stroke-linecap: round;
+}
+
+/* A closed note is a tab in its colour with its first words, cut short; pressing it opens the note. */
+.tab {
+    display: block;
+    width: 100%;
+    height: 100%;
+    box-sizing: border-box;
+    padding: 0 12px;
+    border: none;
+    box-shadow: var(--av-sticky-shadow);
+    color: var(--av-fg);
+    font-family: var(--av-hand);
+    font-size: 16px;
+    text-align: left;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    cursor: pointer;
 }
 
 .text {

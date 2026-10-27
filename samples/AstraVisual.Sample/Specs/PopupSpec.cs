@@ -5,8 +5,8 @@ namespace AstraVisual.Sample;
 /// </summary>
 public sealed record PopupSpec : StepActionSpec
 {
-    /// <summary>The size of the note, in board units.</summary>
-    public static readonly Size DefaultSize = new(220, 80);
+    /// <summary>The most a popup grows to, in board units; it takes the size its text needs up to this.</summary>
+    public static readonly Size DefaultSize = new(240, 100);
 
     /// <summary>Where the popup shows: beside a component, such as "cache", or at a place.</summary>
     public required Anchor At { get; init; }

@@ -4,17 +4,27 @@
 
 @* The whole note, filled with its colour's fill, since the board draws no outline for it. While the note is edited, its
    text is a text box filling the note: Enter starts a new line, Ctrl+Enter or clicking elsewhere keeps what was typed,
-   and Escape leaves it. *@
-<div class="note" style="background: var(--av-palette-@(Fill)-fill)">
-    @if (Editing)
-    {
-        <textarea class="text typing" @ref="input" @bind="draft" @bind:event="oninput" @onkeydown="KeyDown" @onblur="Keep" maxlength="200"></textarea>
-    }
-    @if (!Editing)
-    {
-        <p class="text">@Spec.Text</p>
-    }
-</div>
+   and Escape leaves it. Its close button folds it down to a tab showing its first words, which opens it again. *@
+@if (Spec.Closed)
+{
+    <button class="tab" style="background: var(--av-palette-@(Fill)-fill)" title="Open the note" @onclick="Open">@Spec.Text</button>
+}
+@if (!Spec.Closed)
+{
+    <div class="note" style="background: var(--av-palette-@(Fill)-fill)">
+        <button class="close" title="Close the note" aria-label="Close the note" @onclick="Close">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+        </button>
+        @if (Editing)
+        {
+            <textarea class="text typing" @ref="input" @bind="draft" @bind:event="oninput" @onkeydown="KeyDown" @onblur="Keep" maxlength="200"></textarea>
+        }
+        @if (!Editing)
+        {
+            <p class="text">@Spec.Text</p>
+        }
+    </div>
+}
 
 @code {
     private ElementReference input;
@@ -60,6 +70,17 @@
         finished = true;
         await Change(Spec with { Text = draft.Trim() });
         await FinishEditing();
+    }
+
+    // Closing keeps the note's size to open back to, and makes its box the tab's, so arrows meet the tab.
+    private async Task Close()
+    {
+        await Change(Spec with { Closed = true, OpenSize = Spec.Size ?? NoteSpec.DefaultSize, Size = NoteSpec.TabSize });
+    }
+
+    private async Task Open()
+    {
+        await Change(Spec with { Closed = false, Size = Spec.OpenSize, OpenSize = null });
     }
 
     private async Task Leave()
