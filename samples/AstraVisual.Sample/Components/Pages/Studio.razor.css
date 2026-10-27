@@ -1,0 +1,213 @@
+/* The app fills the window over a dotted background, like Excalidraw's, and the board sits on it as a sheet. */
+.studio {
+    --studio-edge: color-mix(in srgb, var(--av-fg) 12%, transparent);
+    --studio-shadow: 0 1px 2px color-mix(in srgb, var(--av-fg) 8%, transparent), 0 8px 24px color-mix(in srgb, var(--av-fg) 8%, transparent);
+    position: fixed;
+    inset: 0;
+    overflow: hidden;
+    background-color: var(--av-paper);
+    background-image: radial-gradient(var(--av-dot) 1px, transparent 1px);
+    background-size: 22px 22px;
+    color: var(--av-fg);
+    font-family: var(--av-sans);
+}
+
+.stage {
+    position: absolute;
+    inset: 76px 32px 84px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.stage ::deep .av-figure {
+    width: min(100%, 1400px);
+}
+
+/* The title shows in the corner instead, next to the app's name. */
+.stage ::deep .av-title {
+    display: none;
+}
+
+.stage ::deep .av-frame {
+    border: 1px solid var(--studio-edge);
+    border-radius: 14px;
+    box-shadow: var(--studio-shadow);
+}
+
+/* Everything else floats over the board on small panels. */
+.panel {
+    position: absolute;
+    box-sizing: border-box;
+    border: 1px solid var(--studio-edge);
+    border-radius: 12px;
+    background: var(--av-surface);
+    box-shadow: var(--studio-shadow);
+}
+
+.brand {
+    top: 16px;
+    left: 16px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    height: 48px;
+    padding: 0 8px 0 14px;
+    font-size: 15px;
+}
+
+.logo {
+    width: 22px;
+    height: 22px;
+    fill: none;
+    stroke: var(--av-accent);
+    stroke-width: 2;
+    stroke-linecap: round;
+}
+
+.logo circle {
+    fill: var(--av-accent);
+    stroke: none;
+}
+
+.title {
+    padding-left: 10px;
+    border-left: 1px solid var(--studio-edge);
+    color: var(--av-muted);
+    font-family: var(--av-hand);
+    font-size: 18px;
+}
+
+.reset {
+    height: 32px;
+    padding: 0 12px;
+    border: none;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--av-muted);
+    font: inherit;
+    font-size: 13px;
+    cursor: pointer;
+}
+
+.reset:hover {
+    background: var(--av-accent-soft);
+    color: var(--av-accent);
+}
+
+.toolbar {
+    top: 16px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    height: 48px;
+    padding: 0 6px;
+}
+
+.tool {
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    border: none;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--av-fg);
+    cursor: pointer;
+}
+
+.tool svg {
+    width: 19px;
+    height: 19px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.tool:hover:not(:disabled) {
+    background: var(--av-accent-soft);
+}
+
+.tool.on {
+    background: var(--av-accent-soft);
+    color: var(--av-accent);
+}
+
+.tool:disabled {
+    color: var(--av-ink-soft);
+    cursor: default;
+}
+
+.divider {
+    width: 1px;
+    height: 24px;
+    margin: 0 6px;
+    background: var(--studio-edge);
+}
+
+.swatch {
+    width: 20px;
+    height: 20px;
+    margin: 0 1px;
+    padding: 0;
+    border: 2px solid var(--av-surface);
+    border-radius: 50%;
+    cursor: pointer;
+}
+
+.swatch.on {
+    box-shadow: 0 0 0 2px var(--av-accent);
+}
+
+.hint {
+    position: absolute;
+    bottom: 30px;
+    left: 50%;
+    transform: translateX(-50%);
+    margin: 0;
+    color: var(--av-muted);
+    font-size: 13px;
+    white-space: nowrap;
+    pointer-events: none;
+}
+
+.steps {
+    right: 16px;
+    bottom: 16px;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    height: 48px;
+    padding: 0 6px;
+}
+
+.where {
+    display: flex;
+    flex-direction: column;
+    min-width: 170px;
+    padding: 0 6px;
+    font-size: 14px;
+    line-height: 1.25;
+    text-align: center;
+}
+
+.where small {
+    color: var(--av-muted);
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+}
+
+.problems {
+    left: 16px;
+    bottom: 16px;
+    max-width: 520px;
+    margin: 0;
+    padding: 12px 16px 12px 32px;
+    font-size: 13px;
+}
