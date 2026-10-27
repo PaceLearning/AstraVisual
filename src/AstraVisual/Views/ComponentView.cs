@@ -21,8 +21,36 @@ public abstract class ComponentView<TSpec> : ComponentBase where TSpec : Compone
     [Parameter]
     public int? Step { get; set; }
 
+    /// <summary>
+    /// Whether a person is editing this component, after double-clicking it with the select tool. A view that can be
+    /// edited shows its fields as inputs while this is on, hands back the changed component with <see cref="Change"/>,
+    /// and ends with <see cref="FinishEditing"/>; a view that can't be edited ignores it.
+    /// </summary>
+    [Parameter]
+    public bool Editing { get; set; }
+
+    /// <summary>Set by the board: takes the changed component. Views call <see cref="Change"/> instead.</summary>
+    [Parameter]
+    public EventCallback<ComponentSpec> Changed { get; set; }
+
+    /// <summary>Set by the board: ends editing. Views call <see cref="FinishEditing"/> instead.</summary>
+    [Parameter]
+    public EventCallback EditingDone { get; set; }
+
     [Inject]
     private EffectCatalog EffectCatalog { get; set; } = default!;
+
+    /// <summary>Hands the board a changed copy of this component, such as <c>Spec with { Label = typed }</c>.</summary>
+    protected Task Change(TSpec spec)
+    {
+        return Changed.InvokeAsync(spec);
+    }
+
+    /// <summary>Ends editing this component.</summary>
+    protected Task FinishEditing()
+    {
+        return EditingDone.InvokeAsync();
+    }
 
     /// <summary>Whether <typeparamref name="TEffect"/> is on this component in the step that is playing.</summary>
     protected bool IsEffectActive<TEffect>() where TEffect : Effect

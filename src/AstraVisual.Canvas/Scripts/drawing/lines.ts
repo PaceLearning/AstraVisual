@@ -82,7 +82,8 @@ export function watchLines(frame: HTMLElement, handlers: LineHandlers): () => vo
     const lines = handlers.lines();
     const selected = handlers.selection();
 
-    if (!handlers.canEdit()) return;
+    // A label being edited takes its own presses, for typing and selecting text.
+    if (!handlers.canEdit() || target?.closest(".av-editing")) return;
 
     // A handle of a selected line comes first, then a label, then the line itself, unless the press is on a component.
     const handle = [...lines].map(([id, line]) => ({ id, line }))

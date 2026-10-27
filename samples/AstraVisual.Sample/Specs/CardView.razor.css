@@ -16,6 +16,18 @@
     font-weight: normal;
 }
 
+/* While the card is edited, its label is a text box in the same place and font. */
+.typing {
+    width: 90%;
+    border: none;
+    border-bottom: 1.5px dashed var(--av-accent);
+    outline: none;
+    background: transparent;
+    color: inherit;
+    font-family: inherit;
+    text-align: center;
+}
+
 .detail {
     font-size: 14px;
     color: var(--av-muted);

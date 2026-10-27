@@ -69,6 +69,35 @@
     visibility: hidden;
 }
 
+/* While a component is edited, its text can be selected and typed into as usual. */
+.av-editing {
+    user-select: text;
+    cursor: auto;
+}
+
+.av-selecting .av-editing {
+    cursor: auto;
+}
+
+/* The middle handle of a selected line sits above everything else on the board, so it can be grabbed over a label. */
+.av-handles {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+}
+
+.av-handles ::deep .av-handle {
+    position: absolute;
+    width: 10px;
+    height: 10px;
+    margin: -6px 0 0 -6px;
+    border: 1.5px solid var(--av-accent);
+    border-radius: 50%;
+    background: var(--av-paper);
+    pointer-events: auto;
+    cursor: grab;
+}
+
 /* A step action's view fades in when its step starts. */
 .av-action {
     animation: av-appear 0.3s ease;

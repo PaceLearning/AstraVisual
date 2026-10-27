@@ -1,9 +1,66 @@
 @namespace AstraVisual.Sample
+@using Microsoft.AspNetCore.Components.Web
 @inherits ComponentView<ArrowSpec>
 @implements IReactsToEffect<Emphasize>
 
-@* The arrow's label, sitting on the line; the board draws the line itself. *@
-@if (Spec.Label is not null)
+@* The arrow's label, sitting on the line; the board draws the line itself. While the arrow is edited, its label is a
+   text box: Enter or clicking elsewhere keeps what was typed, Escape leaves it, and an empty box takes the label away. *@
+@if (Editing)
+{
+    <input class="label typing" @ref="input" @bind="draft" @bind:event="oninput" @onkeydown="KeyDown" @onblur="Keep" maxlength="30" />
+}
+@if (!Editing && Spec.Label is not null)
 {
     <span class="label @(IsEffectActive<Emphasize>() ? "emphasized" : "")">@Spec.Label</span>
+}
+
+@code {
+    private ElementReference input;
+    private string draft = "";
+    private bool wasEditing;
+    private bool finished;
+
+    protected override void OnParametersSet()
+    {
+        // Editing starts from the label as it is, or an empty box for an arrow without one.
+        if (Editing && !wasEditing)
+        {
+            draft = Spec.Label ?? "";
+            finished = false;
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        var started = Editing && !wasEditing;
+        wasEditing = Editing;
+
+        if (started)
+            await input.FocusAsync();
+    }
+
+    private async Task KeyDown(KeyboardEventArgs key)
+    {
+        if (key.Key == "Enter")
+            await Keep();
+
+        if (key.Key == "Escape")
+            await Leave();
+    }
+
+    private async Task Keep()
+    {
+        if (finished)
+            return;
+
+        finished = true;
+        await Change(Spec with { Label = string.IsNullOrWhiteSpace(draft) ? null : draft.Trim() });
+        await FinishEditing();
+    }
+
+    private async Task Leave()
+    {
+        finished = true;
+        await FinishEditing();
+    }
 }

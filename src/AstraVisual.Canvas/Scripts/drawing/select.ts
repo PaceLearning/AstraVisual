@@ -29,6 +29,9 @@ export function watchSelect(frame: HTMLElement, handlers: SelectHandlers): () =>
   };
 
   const down = (event: PointerEvent): void => {
+    // A component being edited takes its own presses, for typing and selecting text.
+    if ((event.target as Element | null)?.closest(".av-editing")) return;
+
     const element = (event.target as Element | null)?.closest<HTMLElement>(".av-component[data-id]");
     const id = element?.dataset.id ?? null;
     const selected = handlers.selection();

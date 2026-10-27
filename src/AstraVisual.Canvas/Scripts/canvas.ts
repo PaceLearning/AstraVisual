@@ -2,6 +2,7 @@ import rough from "roughjs";
 import { watchDisplay } from "./drawing/display";
 import { watchConnect, type ConnectEnd } from "./drawing/connect";
 import { watchCreate } from "./drawing/create";
+import { watchEdit } from "./drawing/edit";
 import { arrowhead, edgePoint, type Box, type Outline } from "./drawing/edges";
 import { watchFit } from "./drawing/fit";
 import { watchLines, type Bend, type DrawnLine, type LineEdit } from "./drawing/lines";
@@ -187,6 +188,12 @@ function start(frame: HTMLElement, canvas: HTMLCanvasElement): Painting {
   const stopDisplay = watchDisplay(() => paint(painting));
   const stopFit = watchFit(frame, () => fit(painting));
 
+  // Editing listens first, so a press that stops editing is seen before lines and the select tool act on it.
+  const stopEdit = watchEdit(frame, {
+    canEdit: () => painting.tool === "select",
+    edit: (id) => void painting.editor?.invokeMethodAsync("Edit", id),
+  });
+
   // Lines listen before the select tool, so a press on a line is the line's, and anything else is left to selecting.
   const stopLines = watchLines(frame, {
     canEdit: () => painting.tool === "select",
@@ -239,6 +246,7 @@ function start(frame: HTMLElement, canvas: HTMLCanvasElement): Painting {
   painting.stop = () => {
     stopDisplay();
     stopFit();
+    stopEdit();
     stopLines();
     stopSelect();
     stopCreate();
@@ -489,7 +497,9 @@ function paint(painting: Painting): void {
   }
 
   // A dashed accent box around each selected component, and around a component an end being dragged will attach to.
-  const selected = new Set(painting.selection);
+  // While something is being edited, no selection marks show, so only what is typed into is left.
+  const typing = boardElement?.querySelector(".av-editing") != null;
+  const selected = new Set(typing ? [] : painting.selection);
   const attaching = [editing?.from.id, editing?.to.id].map((id) => boxOf(id ?? null)).filter((found) => found !== null);
   context.globalAlpha = 1;
   context.strokeStyle = accent;
@@ -509,13 +519,26 @@ function paint(painting: Painting): void {
 
   context.setLineDash([]);
 
-  // A selected line shows a round handle at each end, and one in its middle that bends it, when the line can be changed.
+  // A selected line shows a round handle at each end, drawn here, and one in its middle that bends it, when the line can
+  // be changed. The middle one is a page element above the labels, since the label sits on the middle of the line.
+  const handles = boardElement?.querySelector<HTMLElement>(".av-handles");
   context.fillStyle = getComputedStyle(canvas).getPropertyValue("--av-paper").trim() || "#ffffff";
+  handles?.replaceChildren();
 
   for (const [id, line] of painting.drawn) {
     if (!selected.has(id)) continue;
 
-    for (const [x, y] of [[line.startX, line.startY], [line.endX, line.endY], ...(line.editable ? [[line.middleX, line.middleY]] : [])]) {
+    const middle = line.editable ? document.createElement("div") : null;
+
+    if (middle) {
+      middle.className = "av-handle";
+      middle.dataset.line = id;
+      middle.style.left = `${line.middleX}px`;
+      middle.style.top = `${line.middleY}px`;
+      handles?.append(middle);
+    }
+
+    for (const [x, y] of [[line.startX, line.startY], [line.endX, line.endY]]) {
       context.beginPath();
       context.arc(x ?? 0, y ?? 0, 5, 0, Math.PI * 2);
       context.fill();

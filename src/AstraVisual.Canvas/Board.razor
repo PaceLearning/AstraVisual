@@ -20,10 +20,13 @@
             <canvas class="av-ink" @ref="ink"></canvas>
             @foreach (var placement in placements)
             {
-                <div class="@placement.Class" data-id="@placement.Id" data-anchor="@placement.Anchor" style="@placement.Style">
+                <div class="@(placement.Id == editingId ? placement.Class + " av-editing" : placement.Class)" data-id="@placement.Id" data-anchor="@placement.Anchor" style="@placement.Style">
                     @placement.View
                 </div>
             }
+            @* The canvas script puts the middle handle of each selected line here, above the labels, so it can be grabbed
+               even where a label covers the line. Blazor renders nothing inside it. *@
+            <div class="av-handles"></div>
         </div>
     </div>
 </figure>
@@ -40,6 +43,7 @@
     private string? createShape;
     private string createName = "component";
     private string connectName = "line";
+    private string? editingId;
     private IReadOnlyList<Placement> placements = [];
     private ElementReference frame;
     private ElementReference ink;
@@ -101,6 +105,10 @@
             builder.AddComponentParameter(2, nameof(ComponentView<>.Effects),
 (IReadOnlyList<Effect>)(effects.GetValueOrDefault(component.Id) ?? []));
             builder.AddComponentParameter(3, nameof(ComponentView<>.Step), Step);
+            builder.AddComponentParameter(4, nameof(ComponentView<>.Editing), component.Id == editingId);
+            builder.AddComponentParameter(5, nameof(ComponentView<>.Changed), EventCallback.Factory.Create<ComponentSpec>(this, async changed =>
+                await SpecChanged.InvokeAsync(Spec with { Components = [.. Spec.Components.Select(each => each.Id == component.Id ? changed : each)] })));
+            builder.AddComponentParameter(6, nameof(ComponentView<>.EditingDone), EventCallback.Factory.Create(this, () => editingId = null));
             builder.CloseComponent();
         };
 
@@ -321,6 +329,15 @@ CanvasJson.Default.StepView);
             return;
 
         await SpecChanged.InvokeAsync(Spec with { Components = [.. Spec.Components.Select(component => ReferenceEquals(component, line) ? moved : component)] });
+        StateHasChanged();
+    }
+
+    // Called by the canvas script when a person double-clicks a component or a line's label with the select tool, to edit
+    // it, and with null when they press somewhere else, to stop.
+    [JSInvokable]
+    public void Edit(string? id)
+    {
+        editingId = id;
         StateHasChanged();
     }
 

@@ -11,3 +11,13 @@
 .emphasized {
     color: var(--av-accent);
 }
+
+/* While the label is edited it is a text box that fills its spot on the line. */
+.typing {
+    width: 100%;
+    box-sizing: border-box;
+    border: none;
+    border-bottom: 1.5px dashed var(--av-accent);
+    outline: none;
+    text-align: center;
+}
