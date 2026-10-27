@@ -1,8 +1,12 @@
+import type { Box } from "./edges";
+
 export interface SelectHandlers {
   // Whether the board's tool selects and moves right now.
   canSelect(): boolean;
   // How many screen pixels one board unit takes, so a drag can be turned into board units.
   scale(): number;
+  // Where a point on the screen is on the board, in board units.
+  toBoard(clientX: number, clientY: number): [number, number];
   // The ids selected right now.
   selection(): string[];
   // Called when the selection changes.
@@ -11,16 +15,22 @@ export interface SelectHandlers {
   moving(ids: string[], dx: number, dy: number): void;
   // Called once when a drag ends, with how far the selected components moved, in board units.
   moved(ids: string[], dx: number, dy: number): void;
+  // Called while a box is dragged out on empty board with the box so far, and with null when the drag ends.
+  boxing(box: Box | null): void;
+  // The ids of the components lying wholly inside a box on the board.
+  inside(box: Box): string[];
 }
 
 // The boxes that can be dragged: components, not line labels or step action views.
 const movable = ".av-component:not(.av-label):not(.av-action)";
 
 // Clicking a component selects it and Shift adds or removes it; clicking empty board clears the selection. Dragging
-// moves every selected box: they follow the pointer at once, and the board is told only when the drag ends. Returns a
-// function that stops listening.
+// moves every selected box: they follow the pointer at once, and the board is told only when the drag ends. Dragging on
+// empty board draws a box instead, which selects what lies wholly inside it, added to the selection with Shift. Returns
+// a function that stops listening.
 export function watchSelect(frame: HTMLElement, handlers: SelectHandlers): () => void {
   let drag: { ids: string[]; elements: HTMLElement[]; clicked: string; pointer: number; startX: number; startY: number; moved: boolean } | null = null;
+  let boxing: { pointer: number; x: number; y: number; box: Box | null } | null = null;
 
   const distance = (event: PointerEvent): [number, number] => {
     const scale = handlers.scale();
@@ -39,9 +49,14 @@ export function watchSelect(frame: HTMLElement, handlers: SelectHandlers): () =>
 
     if (!handlers.canSelect()) return;
 
-    // Empty board clears the selection, unless Shift is held to keep it.
+    // Empty board clears the selection, unless Shift is held to keep it, and starts a box.
     if (id === null) {
+      const [x, y] = handlers.toBoard(event.clientX, event.clientY);
+
       if (!event.shiftKey && selected.length > 0) handlers.select([]);
+      boxing = { pointer: event.pointerId, x, y, box: null };
+      frame.setPointerCapture(event.pointerId);
+      event.preventDefault();
       return;
     }
 
@@ -57,6 +72,13 @@ export function watchSelect(frame: HTMLElement, handlers: SelectHandlers): () =>
   };
 
   const move = (event: PointerEvent): void => {
+    const [x, y] = handlers.toBoard(event.clientX, event.clientY);
+
+    if (boxing && event.pointerId === boxing.pointer) {
+      boxing.box = { x: Math.min(boxing.x, x), y: Math.min(boxing.y, y), width: Math.abs(x - boxing.x), height: Math.abs(y - boxing.y) };
+      handlers.boxing(boxing.box);
+    }
+
     if (!drag || event.pointerId !== drag.pointer || drag.ids.length === 0) return;
 
     const [dx, dy] = distance(event);
@@ -68,6 +90,15 @@ export function watchSelect(frame: HTMLElement, handlers: SelectHandlers): () =>
   };
 
   const up = (event: PointerEvent): void => {
+    const boxed = boxing && event.pointerId === boxing.pointer ? boxing.box : null;
+    const selected = handlers.selection();
+
+    if (boxing && event.pointerId === boxing.pointer) boxing = null;
+
+    if (boxed) handlers.boxing(null);
+
+    if (boxed) handlers.select([...selected, ...handlers.inside(boxed).filter((id) => !selected.includes(id))]);
+
     if (!drag || event.pointerId !== drag.pointer) return;
 
     const [dx, dy] = distance(event);

@@ -98,6 +98,24 @@
     cursor: grab;
 }
 
+/* The corner handles of a single selected box, which resize it. */
+.av-handles ::deep .av-resize {
+    position: absolute;
+    width: 8px;
+    height: 8px;
+    margin: -5px 0 0 -5px;
+    border: 1.5px solid var(--av-accent);
+    border-radius: 2px;
+    background: var(--av-paper);
+    pointer-events: auto;
+    cursor: nwse-resize;
+}
+
+.av-handles ::deep .av-resize[data-corner="ne"],
+.av-handles ::deep .av-resize[data-corner="sw"] {
+    cursor: nesw-resize;
+}
+
 /* A stroke is painted on the canvas; its box is only there to select and move it, so it shows nothing itself. */
 .av-stroke {
     background: transparent;

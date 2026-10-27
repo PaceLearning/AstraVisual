@@ -9,6 +9,7 @@ import { arrowhead, edgePoint, type Box, type Outline } from "./drawing/edges";
 import { watchFit } from "./drawing/fit";
 import { watchKeys } from "./drawing/keys";
 import { watchLines, type Bend, type DrawnLine, type LineEdit } from "./drawing/lines";
+import { watchResize } from "./drawing/resize";
 import { seedOf } from "./drawing/seed";
 import { watchSelect } from "./drawing/select";
 
@@ -99,6 +100,10 @@ interface Painting {
   drawing: StrokePoint[] | null;
   // A line whose ends or bend are being dragged, drawn with them until the board has them.
   editing: ({ id: string } & LineEdit) | null;
+  // The box being dragged out on empty board with the select tool, which selects what lies inside it.
+  boxing: Box | null;
+  // A box whose corner handle is being dragged, with its size so far, so its outline and lines follow it.
+  resizing: { id: string; box: Box } | null;
   editor: Editor | null;
   stop: () => void;
 }
@@ -131,6 +136,13 @@ export function draw(
   // A drag moved boxes ahead of the board; now the board has drawn them where they belong.
   for (const element of frame.querySelectorAll<HTMLElement>(".av-component")) element.style.translate = "";
 
+  // A resize changed a box ahead of the board too. The board replaced its style if it took the new size; if the mark
+  // the resize left is still there, the board kept the old size, so the box goes back to it.
+  for (const element of frame.querySelectorAll<HTMLElement>(".av-component[data-resized-from]")) {
+    if (element.style.getPropertyValue("--av-resized")) element.style.cssText = element.dataset.resizedFrom ?? "";
+    delete element.dataset.resizedFrom;
+  }
+
   // A scale of 0 never matches, so the first fit after new shapes always paints.
   Object.assign(painting, {
     width,
@@ -149,6 +161,8 @@ export function draw(
     linking: null,
     drawing: null,
     editing: null,
+    boxing: null,
+    resizing: null,
     editor,
   });
   fit(painting);
@@ -182,6 +196,8 @@ function start(frame: HTMLElement, canvas: HTMLCanvasElement): Painting {
     drawing: null,
     drawn: new Map(),
     editing: null,
+    boxing: null,
+    resizing: null,
     editor: null,
     stop: () => {},
   };
@@ -230,9 +246,20 @@ function start(frame: HTMLElement, canvas: HTMLCanvasElement): Painting {
     },
     reanchored: (id, { from, to, via }) => void painting.editor?.invokeMethodAsync("Reanchored", id, from.id, from.x, from.y, to.id, to.x, to.y, via?.x ?? null, via?.y ?? null),
   });
+  // Resizing listens before the select tool too, so a press on a corner handle doesn't also move the box.
+  const stopResize = watchResize(frame, {
+    canResize: () => painting.tool === "select",
+    toBoard,
+    resizing: (id, box) => {
+      painting.resizing = { id, box };
+      paint(painting);
+    },
+    resized: (id, box) => void painting.editor?.invokeMethodAsync("Resized", id, box.x, box.y, box.width, box.height),
+  });
   const stopSelect = watchSelect(frame, {
     canSelect: () => painting.tool === "select",
     scale: () => painting.scale || 1,
+    toBoard,
     selection: () => painting.selection,
     select,
     moving: (ids, dx, dy) => {
@@ -240,6 +267,19 @@ function start(frame: HTMLElement, canvas: HTMLCanvasElement): Painting {
       paint(painting);
     },
     moved: (ids, dx, dy) => void painting.editor?.invokeMethodAsync("Moved", ids, dx, dy),
+    boxing: (box) => {
+      painting.boxing = box;
+      paint(painting);
+    },
+    // Boxes count by their whole box, lines by where their two ends were drawn.
+    inside: (box) => {
+      const holds = (x: number, y: number): boolean => x >= box.x && y >= box.y && x <= box.x + box.width && y <= box.y + box.height;
+      const boxes = [...frame.querySelectorAll<HTMLElement>(".av-component[data-id]:not(.av-label):not(.av-action)")]
+        .filter((element) => holds(element.offsetLeft, element.offsetTop) && holds(element.offsetLeft + element.offsetWidth, element.offsetTop + element.offsetHeight));
+      const lines = [...painting.drawn].filter(([, line]) => holds(line.startX, line.startY) && holds(line.endX, line.endY));
+
+      return [...boxes.map((element) => element.dataset.id ?? ""), ...lines.map(([id]) => id)];
+    },
   });
   const stopCreate = watchCreate(frame, {
     shape: () => painting.create,
@@ -287,6 +327,7 @@ function start(frame: HTMLElement, canvas: HTMLCanvasElement): Painting {
     stopFit();
     stopEdit();
     stopLines();
+    stopResize();
     stopSelect();
     stopCreate();
     stopConnect();
@@ -354,9 +395,13 @@ function paint(painting: Painting): void {
   const emphasized = new Set(painting.step.emphasized);
   const accent = getComputedStyle(canvas).getPropertyValue("--av-accent").trim() || ink;
   const offset = painting.offset;
+  const resizing = painting.resizing;
   const shifted = (id: string | null, x: number, y: number): [number, number] =>
     offset && id !== null && offset.ids.has(id) ? [x + offset.dx, y + offset.dy] : [x, y];
   const shiftedEnd = (end: LineEnd): LineEnd => {
+    // An end on a box being resized heads from the middle of its new box.
+    if (resizing && end.id === resizing.id) return { ...end, x: resizing.box.x + resizing.box.width / 2, y: resizing.box.y + resizing.box.height / 2, box: resizing.box };
+
     const [x, y] = shifted(end.id, end.x, end.y);
     const [boxX, boxY] = end.box ? shifted(end.id, end.box.x, end.box.y) : [0, 0];
 
@@ -434,7 +479,8 @@ function paint(painting: Painting): void {
     // An emphasized outline keeps its seed, so it wobbles the same way, only in the accent colour and thicker.
     const stands = emphasized.has(shape.id);
     const [x, y] = shifted(shape.id, shape.x, shape.y);
-    sketch(shape.outline, x, y, shape.width, shape.height, { seed: seedOf(shape.id), stroke: stands ? accent : ink, strokeWidth: stands ? 3 : 2, roughness: 1, preserveVertices: true });
+    const box = resizing?.id === shape.id ? resizing.box : { x, y, width: shape.width, height: shape.height };
+    sketch(shape.outline, box.x, box.y, box.width, box.height, { seed: seedOf(shape.id), stroke: stands ? accent : ink, strokeWidth: stands ? 3 : 2, roughness: 1, preserveVertices: true });
   }
 
   // The box being dragged out with the create tool, in the outline of what it will create; a component without an
@@ -604,6 +650,8 @@ function paint(painting: Painting): void {
 
   for (const found of attaching) context.strokeRect(found.box.x - 6, found.box.y - 6, found.box.width + 12, found.box.height + 12);
 
+  if (painting.boxing) context.strokeRect(painting.boxing.x, painting.boxing.y, painting.boxing.width, painting.boxing.height);
+
   context.setLineDash([]);
 
   // A selected line shows a round handle at each end, drawn here, and one in its middle that bends it, when the line can
@@ -631,5 +679,26 @@ function paint(painting: Painting): void {
       context.fill();
       context.stroke();
     }
+  }
+
+  // A single selected box that isn't a line or a stroke shows a square handle at each corner of its selection mark, which
+  // resizes it. They are page elements like the middle handle, so they can be grabbed over the box's view.
+  const only = selected.size === 1 && painting.tool === "select" ? [...selected][0] : undefined;
+  const sized = only ? boardElement?.querySelector<HTMLElement>(`.av-component[data-id="${CSS.escape(only)}"]:not(.av-label):not(.av-action):not(.av-stroke)`) : null;
+
+  if (!only || !sized) return;
+
+  const [left, top] = shifted(only, sized.offsetLeft - 6, sized.offsetTop - 6);
+  const right = left + sized.offsetWidth + 12;
+  const bottom = top + sized.offsetHeight + 12;
+
+  for (const [corner, x, y] of [["nw", left, top], ["ne", right, top], ["sw", left, bottom], ["se", right, bottom]] as const) {
+    const handle = document.createElement("div");
+    handle.className = "av-resize";
+    handle.dataset.id = only;
+    handle.dataset.corner = corner;
+    handle.style.left = `${x}px`;
+    handle.style.top = `${y}px`;
+    handles?.append(handle);
   }
 }

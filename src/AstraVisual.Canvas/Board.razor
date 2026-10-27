@@ -27,7 +27,8 @@
                 </div>
             }
             @* The canvas script puts the middle handle of each selected line here, above the labels, so it can be grabbed
-               even where a label covers the line. Blazor renders nothing inside it. *@
+               even where a label covers the line, and the corner handles of a single selected box. Blazor renders
+               nothing inside it. *@
             <div class="av-handles"></div>
         </div>
     </div>
@@ -427,6 +428,22 @@ CanvasJson.Default.StepView);
             : placedAt.TryGetValue(component.Id, out var at) ? component with { At = new Point(at.X + x, at.Y + y) } : component).ToList();
 
         await Change(Spec with { Components = components });
+        StateHasChanged();
+    }
+
+    // Called by the canvas script once a person drags a corner handle of a selected box: the component gets its new place
+    // and size in whole board units.
+    [JSInvokable]
+    public async Task Resized(string id, double x, double y, double width, double height)
+    {
+        var component = Spec.Components.FirstOrDefault(each => each.Id == id);
+
+        if (component is null)
+            return;
+
+        var resized = component with { At = new Point(Math.Round(x), Math.Round(y)), Size = new Size(Math.Round(width), Math.Round(height)) };
+
+        await Change(Spec with { Components = [.. Spec.Components.Select(each => ReferenceEquals(each, component) ? resized : each)] });
         StateHasChanged();
     }
 
