@@ -41,7 +41,8 @@ internal sealed record LineEnd(double X, double Y, Area? Box, Outline? Outline, 
 /// <param name="To">Where the line ends.</param>
 /// <param name="Heads">Which ends get an arrowhead.</param>
 /// <param name="Faded">Whether the camera is elsewhere, so the line fades back.</param>
-internal sealed record LineShape(string Id, LineEnd From, LineEnd To, LineHeads Heads, bool Faded);
+/// <param name="Editable">Whether a person can drag the line's ends or the whole line.</param>
+internal sealed record LineShape(string Id, LineEnd From, LineEnd To, LineHeads Heads, bool Faded, bool Editable);
 
 /// <summary>What the create tool makes, so the canvas can draw the box being dragged out in its outline.</summary>
 /// <param name="Outline">The outline of the component the tool creates.</param>

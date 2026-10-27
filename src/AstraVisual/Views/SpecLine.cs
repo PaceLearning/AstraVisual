@@ -11,10 +11,15 @@ namespace AstraVisual;
 public abstract class SpecLine<TSpec>
 {
     private Func<TSpec, Line?> _find = _ => null;
+    private Func<TSpec, Anchor, Anchor, TSpec>? _reanchor;
     private LineHeads _heads = LineHeads.End;
 
-    /// <summary>Marks the fields that hold where the line starts and where it ends.</summary>
-    protected void Between(Expression<Func<TSpec, Anchor?>> from, Expression<Func<TSpec, Anchor?>> to)
+    /// <summary>
+    /// Marks the fields that hold where the line starts and where it ends. With <paramref name="reanchor"/>, which copies
+    /// the component with new ends, such as <c>(arrow, from, to) =&gt; arrow with { From = from, To = to }</c>, a person
+    /// can drag the line's ends or the whole line; without it, the line can't be moved on the board.
+    /// </summary>
+    protected void Between(Expression<Func<TSpec, Anchor?>> from, Expression<Func<TSpec, Anchor?>> to, Func<TSpec, Anchor, Anchor, TSpec>? reanchor = null)
     {
         if (from.Body is not MemberExpression fromMember || to.Body is not MemberExpression toMember)
             throw new ArgumentException("A line's ends need to be properties of the component, such as arrow => arrow.From and arrow => arrow.To.");
@@ -25,6 +30,7 @@ public abstract class SpecLine<TSpec>
         var getTo = to.Compile();
 
         _find = spec => getFrom(spec) is { } start && getTo(spec) is { } end ? new Line(start, fromName, end, toName, _heads) : null;
+        _reanchor = reanchor;
     }
 
     /// <summary>Sets which ends get an arrowhead; without this, the end does.</summary>
@@ -37,6 +43,15 @@ public abstract class SpecLine<TSpec>
     public Line? Find(TSpec spec)
     {
         return _find(spec);
+    }
+
+    /// <summary>Whether a person can move the line's ends on the board.</summary>
+    public bool CanReanchor => _reanchor is not null;
+
+    /// <summary>A copy of <paramref name="spec"/> going from <paramref name="from"/> to <paramref name="to"/>, or null when the line can't be moved.</summary>
+    public TSpec? Reanchor(TSpec spec, Anchor from, Anchor to)
+    {
+        return _reanchor is null ? default : _reanchor(spec, from, to);
     }
 }
 

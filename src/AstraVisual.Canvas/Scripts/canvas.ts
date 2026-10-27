@@ -4,6 +4,7 @@ import { watchConnect, type ConnectEnd } from "./drawing/connect";
 import { watchCreate } from "./drawing/create";
 import { arrowhead, edgePoint, type Box, type Outline } from "./drawing/edges";
 import { watchFit } from "./drawing/fit";
+import { watchLines, type DrawnLine } from "./drawing/lines";
 import { seedOf } from "./drawing/seed";
 import { watchSelect } from "./drawing/select";
 
@@ -37,6 +38,7 @@ interface LineShape {
   to: LineEnd;
   heads: "End" | "Start" | "Both" | "None";
   faded: boolean;
+  editable: boolean;
 }
 
 interface StepView {
@@ -74,6 +76,10 @@ interface Painting {
   preview: Box | null;
   // The line being drawn with the connect tool, from where it started to the pointer.
   linking: { from: ConnectEnd; to: ConnectEnd } | null;
+  // Where each line was last drawn, so a press can pick it and its ends can be dragged.
+  drawn: Map<string, DrawnLine>;
+  // A line whose ends are being dragged, drawn with its new ends until the board has them.
+  editing: { id: string; from: ConnectEnd; to: ConnectEnd } | null;
   editor: Editor | null;
   stop: () => void;
 }
@@ -120,6 +126,7 @@ export function draw(
     create: createJson ? (JSON.parse(createJson) as { outline: Outline; width: number; height: number }) : null,
     preview: null,
     linking: null,
+    editing: null,
     editor,
   });
   fit(painting);
@@ -149,6 +156,8 @@ function start(frame: HTMLElement, canvas: HTMLCanvasElement): Painting {
     create: null,
     preview: null,
     linking: null,
+    drawn: new Map(),
+    editing: null,
     editor: null,
     stop: () => {},
   };
@@ -161,17 +170,41 @@ function start(frame: HTMLElement, canvas: HTMLCanvasElement): Painting {
     return [(clientX - (box?.left ?? 0)) / scale, (clientY - (box?.top ?? 0)) / scale];
   };
 
+  // The component under a point on the screen, not counting line labels and step action views.
+  const componentAt = (clientX: number, clientY: number): string | null => {
+    const element = document.elementFromPoint(clientX, clientY)?.closest<HTMLElement>(".av-component[data-id]:not(.av-label):not(.av-action)");
+
+    return element && frame.contains(element) ? (element.dataset.id ?? null) : null;
+  };
+
+  const select = (ids: string[]): void => {
+    painting.selection = ids;
+    paint(painting);
+    void painting.editor?.invokeMethodAsync("Select", ids);
+  };
+
   const stopDisplay = watchDisplay(() => paint(painting));
   const stopFit = watchFit(frame, () => fit(painting));
+
+  // Lines listen before the select tool, so a press on a line is the line's, and anything else is left to selecting.
+  const stopLines = watchLines(frame, {
+    canEdit: () => painting.tool === "select",
+    toBoard,
+    componentAt,
+    lines: () => painting.drawn,
+    selection: () => painting.selection,
+    select,
+    preview: (edit) => {
+      painting.editing = edit;
+      paint(painting);
+    },
+    reanchored: (id, from, to) => void painting.editor?.invokeMethodAsync("Reanchored", id, from.id, from.x, from.y, to.id, to.x, to.y),
+  });
   const stopSelect = watchSelect(frame, {
     canSelect: () => painting.tool === "select",
     scale: () => painting.scale || 1,
     selection: () => painting.selection,
-    select: (ids) => {
-      painting.selection = ids;
-      paint(painting);
-      void painting.editor?.invokeMethodAsync("Select", ids);
-    },
+    select,
     moving: (ids, dx, dy) => {
       painting.offset = { ids: new Set(ids), dx, dy };
       paint(painting);
@@ -190,11 +223,7 @@ function start(frame: HTMLElement, canvas: HTMLCanvasElement): Painting {
   const stopConnect = watchConnect(frame, {
     canConnect: () => painting.tool === "connect",
     toBoard,
-    componentAt: (clientX, clientY) => {
-      const element = document.elementFromPoint(clientX, clientY)?.closest<HTMLElement>(".av-component[data-id]:not(.av-label):not(.av-action)");
-
-      return element && frame.contains(element) ? (element.dataset.id ?? null) : null;
-    },
+    componentAt,
     preview: (from, to) => {
       painting.linking = { from, to };
       paint(painting);
@@ -209,6 +238,7 @@ function start(frame: HTMLElement, canvas: HTMLCanvasElement): Painting {
   painting.stop = () => {
     stopDisplay();
     stopFit();
+    stopLines();
     stopSelect();
     stopCreate();
     stopConnect();
@@ -343,13 +373,34 @@ function paint(painting: Painting): void {
     context.setLineDash([]);
   }
 
+  // The box and outline of a component on the board, from its view's box, for a line end that is on it.
+  const boxOf = (id: string | null): { box: Box; outline: Outline } | null => {
+    const element = id ? boardElement?.querySelector<HTMLElement>(`.av-component[data-id="${CSS.escape(id)}"]:not(.av-label):not(.av-action)`) : null;
+
+    return element ? { box: { x: element.offsetLeft, y: element.offsetTop, width: element.offsetWidth, height: element.offsetHeight }, outline: painting.shapes.find((shape) => shape.id === id)?.outline ?? "Rectangle" } : null;
+  };
+
+  // A line end from an anchor being dragged: on a component it heads from the component's middle, at a place it is the place.
+  const endOf = (end: ConnectEnd): LineEnd => {
+    const found = boxOf(end.id);
+
+    return found
+      ? { x: found.box.x + found.box.width / 2, y: found.box.y + found.box.height / 2, box: found.box, outline: found.outline, id: end.id }
+      : { x: end.x, y: end.y, box: null, outline: null, id: null };
+  };
+  const anchorOf = (end: LineEnd): ConnectEnd => ({ id: end.id, x: end.x, y: end.y });
+  const editing = painting.editing;
+
+  painting.drawn = new Map();
+
   for (const line of painting.lines) {
     context.globalAlpha = line.faded ? 0.25 : 1;
 
     const stands = emphasized.has(line.id);
     const options = { seed: seedOf(line.id), stroke: stands ? accent : ink, strokeWidth: stands ? 3 : 2, roughness: 1, preserveVertices: true };
-    const from = shiftedEnd(line.from);
-    const to = shiftedEnd(line.to);
+    const edited = editing?.id === line.id ? editing : null;
+    const from = edited ? endOf(edited.from) : shiftedEnd(line.from);
+    const to = edited ? endOf(edited.to) : shiftedEnd(line.to);
 
 
     // An end on a component is cut where the line leaves that component's outline, then pulled back by the gap.
@@ -366,16 +417,18 @@ function paint(painting: Painting): void {
     }
     const startGap = from.box ? lineGap : 0;
     const endGap = to.box ? lineGap : 0;
-
-    // Components that touch or overlap leave no room for a line between them.
-    if (length <= startGap + endGap) continue;
-
-    const ux = (x2 - x1) / length;
-    const uy = (y2 - y1) / length;
+    const room = length > startGap + endGap;
+    const ux = room ? (x2 - x1) / length : 0;
+    const uy = room ? (y2 - y1) / length : 0;
     const startX = x1 + ux * startGap;
     const startY = y1 + uy * startGap;
     const endX = x2 - ux * endGap;
     const endY = y2 - uy * endGap;
+
+    painting.drawn.set(line.id, { startX, startY, endX, endY, from: anchorOf(line.from), to: anchorOf(line.to), editable: line.editable });
+
+    // Components that touch or overlap leave no room for a line between them.
+    if (!room) continue;
 
     board.line(startX, startY, endX, endY, options);
 
@@ -387,11 +440,6 @@ function paint(painting: Painting): void {
   // The line being drawn with the connect tool. An end on a component heads from its middle and is cut at its outline,
   // like a finished line, and each component it will attach to gets a dashed accent box.
   const linking = painting.linking;
-  const boxOf = (id: string | null): { box: Box; outline: Outline } | null => {
-    const element = id ? boardElement?.querySelector<HTMLElement>(`.av-component[data-id="${CSS.escape(id)}"]:not(.av-label):not(.av-action)`) : null;
-
-    return element ? { box: { x: element.offsetLeft, y: element.offsetTop, width: element.offsetWidth, height: element.offsetHeight }, outline: painting.shapes.find((shape) => shape.id === id)?.outline ?? "Rectangle" } : null;
-  };
 
   if (linking) {
     const start = boxOf(linking.from.id);
@@ -429,14 +477,15 @@ function paint(painting: Painting): void {
     context.setLineDash([]);
   }
 
-  // A dashed accent box around each selected component, and around the label of each selected line.
+  // A dashed accent box around each selected component, and around a component an end being dragged will attach to.
   const selected = new Set(painting.selection);
+  const attaching = [editing?.from.id, editing?.to.id].map((id) => boxOf(id ?? null)).filter((found) => found !== null);
   context.globalAlpha = 1;
   context.strokeStyle = accent;
   context.lineWidth = 1.5;
   context.setLineDash([6, 4]);
 
-  for (const element of boardElement?.querySelectorAll<HTMLElement>(".av-component[data-id]") ?? []) {
+  for (const element of boardElement?.querySelectorAll<HTMLElement>(".av-component[data-id]:not(.av-label)") ?? []) {
     const id = element.dataset.id ?? "";
 
     if (!selected.has(id)) continue;
@@ -445,5 +494,21 @@ function paint(painting: Painting): void {
     context.strokeRect(x - 6, y - 6, element.offsetWidth + 12, element.offsetHeight + 12);
   }
 
+  for (const found of attaching) context.strokeRect(found.box.x - 6, found.box.y - 6, found.box.width + 12, found.box.height + 12);
+
   context.setLineDash([]);
+
+  // A selected line shows a round handle at each end, which can be dragged when the line can be moved.
+  context.fillStyle = getComputedStyle(canvas).getPropertyValue("--av-paper").trim() || "#ffffff";
+
+  for (const [id, line] of painting.drawn) {
+    if (!selected.has(id)) continue;
+
+    for (const [x, y] of [[line.startX, line.startY], [line.endX, line.endY]]) {
+      context.beginPath();
+      context.arc(x ?? 0, y ?? 0, 5, 0, Math.PI * 2);
+      context.fill();
+      context.stroke();
+    }
+  }
 }
