@@ -117,7 +117,7 @@ public sealed class BoardTools(IBoardStore store, BoardGuide guide, BoardChecker
         var close = near is null ? "the free place nearest the top left" : $"the free place closest to '{near}'";
 
         if (space.InCanvas)
-            return $"{box} fits at {at}, {close}, 40 units clear of everything on board '{id}'. {use}";
+            return $"{box} fits at {at}, {close}, {number(BoardGeometry.Margin)} units clear of everything on board '{id}'. {use}";
 
         if (board.Canvas is null)
             return $"{box} fits at {at}, just past everything on board '{id}', which grows to fit it. {use}";

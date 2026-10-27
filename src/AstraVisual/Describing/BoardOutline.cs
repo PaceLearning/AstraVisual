@@ -58,8 +58,7 @@ public sealed class BoardOutline(BoardGeometry geometry, ComponentCatalog compon
             var points = registration.FindStroke(component);
             var box = component.Size ?? registration.DefaultSize;
             var sized = box is null ? "" : $" size {number(box.Width)}x{number(box.Height)}";
-            var laidOut = line is null && points is null && component.At is null && registration.View is not null && box is not null;
-            var placed = laidOut ? layout.Components.FirstOrDefault(each => each.Id == component.Id)?.Box : null;
+            var placed = layout.Components.FirstOrDefault(each => each.Id == component.Id)?.Box;
             var place = (line, points, component.At) switch
             {
                 ({ } between, _, _) => $"from {end(between.From)} to {end(between.To)}{(between.Via is { } via ? $" via {number(via.X)},{number(via.Y)}" : "")}",

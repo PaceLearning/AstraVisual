@@ -161,17 +161,6 @@ public sealed record BoardLayout(Size Canvas, IReadOnlyList<PlacedComponent> Com
 /// </param>
 public sealed record PlacedComponent(string Id, PlacedKind Kind, Box Box, Box? Label = null, IReadOnlyList<Point>? Path = null);
 
-/// <summary>How a component is drawn on a board.</summary>
-public enum PlacedKind
-{
-    /// <summary>A box at a place and size, drawn by its view.</summary>
-    Box,
-    /// <summary>A line between two anchors.</summary>
-    Line,
-    /// <summary>A freehand stroke through points.</summary>
-    Stroke,
-}
-
 /// <summary>A free place for a new box on a board.</summary>
 /// <param name="At">The box's top left corner, ready to use as its <c>at</c>.</param>
 /// <param name="InCanvas">Whether the box fits inside the canvas there, or had to go past everything.</param>
