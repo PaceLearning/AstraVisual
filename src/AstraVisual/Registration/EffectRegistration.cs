@@ -20,8 +20,18 @@ public abstract record EffectRegistration
     /// to it.
     /// </summary>
     public virtual bool OnLines => false;
+    /// <summary>Whether this effect has a check of its own that sees the component it lands on.</summary>
+    public virtual bool Checks => false;
     /// <summary>Whether a component view of type <paramref name="view"/> reacts to this effect.</summary>
     public abstract bool IsSupportedBy(Type view);
+    /// <summary>
+    /// What is wrong with <paramref name="effect"/> landing on <paramref name="target"/>, written as a fix, such as a count
+    /// past what a counter can show, or null when nothing is or the effect has no check of its own.
+    /// </summary>
+    public virtual string? Check(Effect effect, EffectTarget target)
+    {
+        return null;
+    }
     /// <summary>Tells <paramref name="view"/> that <paramref name="effect"/> just started on it, when it reacts to it.</summary>
     public abstract void Start(Effect effect, IComponent view);
 }
@@ -41,6 +51,21 @@ public sealed record EffectRegistration<TEffect> : EffectRegistration where TEff
 
     /// <inheritdoc/>
     public override bool OnLines => typeof(ILineEffect).IsAssignableFrom(typeof(TEffect));
+
+    /// <summary>
+    /// The effect's own check, which sees the effect and the component it lands on and gives back what is wrong, written
+    /// as a fix, or null when nothing is; without it, the effect passes wherever it can land.
+    /// </summary>
+    public Func<TEffect, EffectTarget, string?>? Checker { get; init; }
+
+    /// <inheritdoc/>
+    public override bool Checks => Checker is not null;
+
+    /// <inheritdoc/>
+    public override string? Check(Effect effect, EffectTarget target)
+    {
+        return effect is TEffect typed ? Checker?.Invoke(typed, target) : null;
+    }
 
     /// <inheritdoc/>
     public override bool IsSupportedBy(Type view)

@@ -8,8 +8,10 @@ namespace AstraVisual;
 /// and the fields an app marked as references point at components on the board, every effect a step applies is
 /// registered and lands on a component that reacts to it, on any component when the board carries it out, or on any
 /// line when the canvas carries it out on lines, nothing moves a line, a line's flow has a speed the canvas can play and
-/// its retarget points at an anchor it can reach, a canvas has a size, and a step's hold and its actions' after
-/// and keep are ones the board can play. Failures are at the same paths as reading problems, such as
+/// its retarget points at an anchor it can reach, a part anchor such as <c>"cell#nucleus"</c> names a part its
+/// component has when the component's type says which parts it has, an effect passes its own check against the component
+/// it lands on, a camera rectangle has a size, a canvas has a size, and a step's hold and its actions' after and keep are
+/// ones the board can play. Failures are at the same paths as reading problems, such as
 /// <c>components[4].id</c>.
 /// </summary>
 public sealed class BoardValidator : AbstractValidator<BoardSpec>
@@ -72,8 +74,10 @@ public sealed class BoardValidator : AbstractValidator<BoardSpec>
     }
 
     /// <summary>
-    /// Adds a failure for each repeated component id, for each camera id or reference in a component or step action that
-    /// is not on the board, for each effect a step applies that isn't registered or lands on a component that doesn't
+    /// Adds a failure for each repeated component id or one with a <c>#</c>, which marks a part, for each camera id or
+    /// reference in a component or step action that is not on the board, for each part anchor to a part its component
+    /// doesn't have, for each camera rectangle without a width and height above 0, for each effect that fails its own
+    /// check against the component it lands on, for each effect a step applies that isn't registered or lands on a component that doesn't
     /// react to it, for each <see cref="MoveTo"/> on a line, which has no place of its own to move, for each
     /// <see cref="Flowing"/> whose speed is outside 10 to 1000, and for each <see cref="Retarget"/> to a component that isn't
     /// on the board, to the line itself, or to the component the line starts on.
@@ -88,7 +92,37 @@ public sealed class BoardValidator : AbstractValidator<BoardSpec>
 
             if (!components.TryAdd(id, board.Components[i]))
                 context.AddFailure(new ValidationFailure($"components[{i}].id", $"There is already a component '{id}'. Each component needs its own id."));
+
+            if (id.Contains('#'))
+                context.AddFailure(new ValidationFailure($"components[{i}].id", $"The id '{id}' has a #, which marks a part of a component, such as \"cell#nucleus\". Give it an id without one."));
         }
+
+        // What is wrong with naming this part of the component id: one its type says it doesn't have, or one that can't
+        // be a part at all. A missing component is reported on its own.
+        Func<string, string?, string?> partProblem = (id, part) =>
+        {
+            if (part is null || !components.TryGetValue(id, out var component))
+                return null;
+
+            var registration = _components.Find(component);
+            var parts = registration?.FindParts(component);
+            var position = new Anchor.OnComponent(id, part).Position;
+            var listed = parts is null ? "" : parts.Count == 0 ? $" A {registration!.Name} like '{id}' has no parts." : $" Its parts are: {string.Join(", ", parts.Select((name, i) => $"{i + 1} {name}"))}. Write one as \"{id}#{parts[0]}\" or \"{id}#1\".";
+
+            if (part.Length == 0)
+                return $"A part anchor needs a part after the #, a name or a position counting from 1, such as \"{id}#1\".{listed}";
+
+            if (position is 0)
+                return $"Part positions count from 1, so '{id}#0' names no part.{listed}";
+
+            if (parts is not null && position is { } at && at > parts.Count)
+                return $"'{id}' has {parts.Count} {(parts.Count == 1 ? "part" : "parts")}, so it has no part {at}.{listed}";
+
+            if (parts is not null && position is null && !parts.Contains(part, StringComparer.Ordinal))
+                return $"'{id}' has no part '{part}'.{listed}";
+
+            return null;
+        };
 
         for (var i = 0; i < board.Components.Count; i++)
         {
@@ -96,18 +130,34 @@ public sealed class BoardValidator : AbstractValidator<BoardSpec>
             {
                 if (!components.ContainsKey(reference.Id))
                     context.AddFailure(new ValidationFailure(reference.Path, $"There is no component '{reference.Id}' on the board."));
+
+                if (partProblem(reference.Id, reference.Part) is { } problem)
+                    context.AddFailure(new ValidationFailure(reference.Path, problem));
             }
         }
 
         for (var i = 0; i < (board.Steps?.Count ?? 0); i++)
         {
-            var camera = board.Steps![i].Camera;
+            var camera = board.Steps![i].Camera ?? [];
+            var areas = board.Steps[i].CameraAreas ?? [];
             var actions = board.Steps[i].Actions ?? [];
 
-            for (var j = 0; j < (camera?.Count ?? 0); j++)
+            for (var j = 0; j < camera.Count; j++)
             {
-                if (!components.ContainsKey(camera![j]))
-                    context.AddFailure(new ValidationFailure($"steps[{i}].camera[{j}]", $"There is no component '{camera[j]}' on the board."));
+                var framed = Anchor.OnComponent.Parse(camera[j]);
+
+                if (!components.ContainsKey(framed.Id))
+                    context.AddFailure(new ValidationFailure($"steps[{i}].camera[{j}]", $"There is no component '{framed.Id}' on the board."));
+
+                if (partProblem(framed.Id, framed.Part) is { } problem)
+                    context.AddFailure(new ValidationFailure($"steps[{i}].camera[{j}]", problem));
+            }
+
+            // Rectangles come after the ids, the way the board writes the camera back.
+            for (var j = 0; j < areas.Count; j++)
+            {
+                if (!(areas[j].Width > 0 && areas[j].Height > 0))
+                    context.AddFailure(new ValidationFailure($"steps[{i}].camera[{camera.Count + j}]", $"A camera rectangle needs a width and a height above 0, in board units, not {areas[j].Width} by {areas[j].Height}."));
             }
 
             for (var j = 0; j < actions.Count; j++)
@@ -119,6 +169,9 @@ public sealed class BoardValidator : AbstractValidator<BoardSpec>
                 {
                     if (!components.ContainsKey(reference.Id))
                         context.AddFailure(new ValidationFailure(reference.Path, $"There is no component '{reference.Id}' on the board."));
+
+                    if (partProblem(reference.Id, reference.Part) is { } problem)
+                        context.AddFailure(new ValidationFailure(reference.Path, problem));
                 }
 
                 foreach (var applied in _stepActions.FindEffects(actions[j], $"steps[{i}].actions[{j}]"))
@@ -142,6 +195,12 @@ public sealed class BoardValidator : AbstractValidator<BoardSpec>
                     if (found && effect is not null && !supported)
                         context.AddFailure(new ValidationFailure(applied.Path, $"A {registration?.Name ?? "component"} can't react to {name}. {others}"));
 
+                    if (found && supported && registration is not null && effect!.Check(applied.Effect, new EffectTarget(component!, registration.Name, registration.FindParts(component!))) is { } refused)
+                        context.AddFailure(new ValidationFailure(applied.Path, refused));
+
+                    if (applied.Effect is Retarget { To: Anchor.OnComponent { Id: var aimed, Part: var aimedPart } } && partProblem(aimed, aimedPart) is { } partRefused)
+                        context.AddFailure(new ValidationFailure(applied.Path, partRefused));
+
                     if (applied.Effect is MoveTo && line is not null)
                         context.AddFailure(new ValidationFailure(applied.Path, $"'{applied.Id}' is a {registration!.Name}, which runs between its ends and has no place of its own, so it can't be moved. Move the components it is anchored on instead."));
 
@@ -154,7 +213,7 @@ public sealed class BoardValidator : AbstractValidator<BoardSpec>
                     if (applied.Effect is Retarget { To: Anchor.OnComponent { Id: var itself } } && itself == applied.Id)
                         context.AddFailure(new ValidationFailure(applied.Path, $"'{applied.Id}' is retargeted to itself, and a line can't end on itself. Retarget it to another component or to a place."));
 
-                    if (applied.Effect is Retarget { To: Anchor.OnComponent { Id: var start } } && line?.From is Anchor.OnComponent { Id: var own } && start == own)
+                    if (applied.Effect is Retarget { To: Anchor.OnComponent { Id: var start, Part: var startPart } } && line?.From is Anchor.OnComponent { Id: var own, Part: var ownPart } && start == own && startPart == ownPart)
                         context.AddFailure(new ValidationFailure(applied.Path, $"'{applied.Id}' starts on '{own}', so retargeting its end to '{own}' too leaves no line to draw. Retarget it to another component or to a place."));
                 }
             }

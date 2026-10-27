@@ -70,12 +70,22 @@ public sealed class BoardWriter(ComponentCatalog components, StepActionCatalog s
                 if (step.Notes is not null)
                     writer.WriteString("notes", step.Notes);
 
-                if (step.Camera is not null)
+                if (step.Camera is not null || step.CameraAreas is not null)
                 {
                     writer.WriteStartArray("camera");
 
-                    foreach (var id in step.Camera)
+                    foreach (var id in step.Camera ?? [])
                         writer.WriteStringValue(id);
+
+                    foreach (var area in step.CameraAreas ?? [])
+                    {
+                        writer.WriteStartObject();
+                        writer.WriteNumber("x", area.X);
+                        writer.WriteNumber("y", area.Y);
+                        writer.WriteNumber("width", area.Width);
+                        writer.WriteNumber("height", area.Height);
+                        writer.WriteEndObject();
+                    }
 
                     writer.WriteEndArray();
                 }

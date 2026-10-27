@@ -21,7 +21,10 @@
    component under Hidden isn't drawn at all, nor are the lines and views anchored on it, and the camera leaves it out; a
    component under MoveTo is drawn at the place it moves to, and the canvas script slides it there. A line under Flowing
    has dots travelling along it, one under Dashed is drawn dashed, and one under Retarget ends at its new anchor, which
-   the canvas script slides its end to. A line may curve through several points as well as bend through one. *@
+   the canvas script slides its end to. A line may curve through several points as well as bend through one. An anchor on
+   a part, such as "cell#nucleus", puts a step action's view beside the element the component's view marks with a
+   matching data-part, and ends a line at it, once the canvas script measures it; a camera may name parts and
+   rectangles as well as components, and fits them all. *@
 <figure class="@(Fill ? "av-figure av-filling" : "av-figure")">
     @if (Spec.Title is not null)
     {
@@ -35,7 +38,7 @@
             <canvas class="av-flow"></canvas>
             @foreach (var placement in placements)
             {
-                <div class="@(placement.Id == editingId ? placement.Class + " av-editing" : placement.Class)" data-id="@placement.Id" data-anchor="@placement.Anchor" data-side="@placement.Side" style="@placement.Style">
+                <div class="@(placement.Id == editingId ? placement.Class + " av-editing" : placement.Class)" data-id="@placement.Id" data-anchor="@placement.Anchor" data-side="@placement.Side" data-parts="@placement.Parts" style="@placement.Style">
                     @placement.View
                 </div>
             }
@@ -151,7 +154,13 @@
         var outlineOf = new Dictionary<string, Outline>(StringComparer.Ordinal);
         var placed = new Dictionary<string, Point>(StringComparer.Ordinal);
         var step = Step is { } index && index >= 0 && index < (Spec.Steps?.Count ?? 0) ? Spec.Steps![index] : null;
-        var camera = step?.Camera;
+        var framedAnchors = (step?.Camera ?? []).Select(Anchor.OnComponent.Parse).ToList();
+        var cameraAreas = step?.CameraAreas ?? [];
+        var cameraIds = framedAnchors.Select(anchor => anchor.Id).ToHashSet(StringComparer.Ordinal);
+        var hasCamera = framedAnchors.Count > 0 || cameraAreas.Count > 0;
+        // A component is in focus when the camera names it or a part of it, or when it overlaps a camera rectangle.
+        var focused = new HashSet<string>(StringComparer.Ordinal);
+        Func<string, Area, bool> inFocus = (id, area) => cameraIds.Contains(id) || cameraAreas.Any(each => each.X < area.X + area.Width && area.X < each.X + each.Width && each.Y < area.Y + area.Height && area.Y < each.Y + each.Height);
         var actions = step?.Actions ?? [];
         var stepped = Step != playing;
         var resumed = wasPaused && !Paused;
@@ -232,7 +241,7 @@
                 // A moved stroke keeps its shape, with the top left of its points at the place it moves to. The canvas
                 // keeps its size for both places, so the board doesn't change size when the move ends.
                 var strokeArea = moves.GetValueOrDefault(component.Id) is { } strokeTo ? ownArea with { X = strokeTo.X - 6, Y = strokeTo.Y - 6 } : ownArea;
-                var strokeFaded = camera is { Count: > 0 } && !camera.Contains(component.Id);
+                var strokeFaded = hasCamera && !inFocus(component.Id, strokeArea);
 
                 right = Math.Max(right, Math.Max(ownArea.X, strokeArea.X) + ownArea.Width);
                 bottom = Math.Max(bottom, Math.Max(ownArea.Y, strokeArea.Y) + ownArea.Height);
@@ -241,6 +250,10 @@
                     continue;
 
                 areas[component.Id] = strokeArea;
+
+                if (!strokeFaded)
+                    focused.Add(component.Id);
+
                 painted.Add(new StrokeShape(component.Id, [.. points.Select(point => point with { X = point.X + strokeArea.X - ownArea.X, Y = point.Y + strokeArea.Y - ownArea.Y })], strokeFaded, colourOf(component)));
                 strokeBoxes.Add(new Placement(component.Id, _ => { }, string.Create(CultureInfo.InvariantCulture, $"left: {strokeArea.X}px; top: {strokeArea.Y}px; width: {strokeArea.Width}px; height: {strokeArea.Height}px;"), strokeFaded ? "av-component av-stroke av-faded" : "av-component av-stroke"));
             }
@@ -262,7 +275,10 @@
             if (hidden.Contains(component.Id))
                 continue;
 
-            var faded = camera is { Count: > 0 } && !camera.Contains(component.Id);
+            var faded = hasCamera && !inFocus(component.Id, new Area(at.X, at.Y, box.Width, box.Height));
+
+            if (!faded)
+                focused.Add(component.Id);
 
             areas[component.Id] = new Area(at.X, at.Y, box.Width, box.Height);
             outlineOf[component.Id] = registration.Outline;
@@ -274,13 +290,30 @@
                 outlines.Add(new Shape(component.Id, at.X, at.Y, box.Width, box.Height, registration.Outline, colourOf(component)));
         }
 
+        // The data-part values that can mark a part in its component's view: the part as written, and its name or its
+        // position when the component's type lists its parts. Null for an anchor on the whole component.
+        Func<Anchor.OnComponent, IReadOnlyList<string>?> partsOf = anchor =>
+        {
+            if (anchor.Part is not { } part)
+                return null;
+
+            var owner = Spec.Components.FirstOrDefault(each => each.Id == anchor.Id);
+            var names = owner is null ? null : Catalog.Find(owner)?.FindParts(owner);
+            var named = anchor.Position is { } position && names is not null && position >= 1 && position <= names.Count ? names[position - 1] : null;
+            var index = names is null ? -1 : names.ToList().IndexOf(part);
+            IReadOnlyList<string> written = [part, .. named is null ? Array.Empty<string>() : [named], .. index < 0 ? Array.Empty<string>() : [(index + 1).ToString(CultureInfo.InvariantCulture)]];
+
+            return [.. written.Distinct(StringComparer.Ordinal)];
+        };
+
         // An end on a component heads from that component's middle and is cut at its outline; an end at a place is used as
-        // it is. An end on a component that wasn't placed can't be drawn, and neither can its line.
+        // it is. An end on a component that wasn't placed can't be drawn, and neither can its line. An end on a part
+        // carries the part, and the canvas script moves it onto the part once it measures it.
         Func<Anchor, LineEnd?> endOf = anchor => anchor switch
         {
             Anchor.AtPoint { Point: var point } => new LineEnd(point.X, point.Y, null, null, null),
-            Anchor.OnComponent { Id: var id } when areas.TryGetValue(id, out var box) => new LineEnd(box.X + box.Width / 2, box.Y +
-box.Height / 2, box, outlineOf[id], id),
+            Anchor.OnComponent { Id: var id } on when areas.TryGetValue(id, out var box) => new LineEnd(box.X + box.Width / 2, box.Y +
+box.Height / 2, box, outlineOf[id], id, partsOf(on)),
             _ => null,
         };
 
@@ -294,20 +327,21 @@ box.Height / 2, box, outlineOf[id], id),
                 continue;
 
             var anchored = new[] { line.From, target }.OfType<Anchor.OnComponent>().Select(anchor => anchor.Id).ToList();
-            var faded = camera is { Count: > 0 } && !camera.Contains(component.Id) && (anchored.Count == 0 ||
-!anchored.All(camera.Contains));
+            // The line's area lets a step's camera frame it like any component.
+            var xs = new[] { start.X, end.X }.Concat(line.Bends.Select(bend => bend.X)).ToList();
+            var ys = new[] { start.Y, end.Y }.Concat(line.Bends.Select(bend => bend.Y)).ToList();
+            var lineArea = new Area(xs.Min(), ys.Min(), xs.Max() - xs.Min(), ys.Max() - ys.Min());
+            var faded = hasCamera && !inFocus(component.Id, lineArea) && (anchored.Count == 0 || !anchored.All(focused.Contains));
             var label = registration.View is not null ? registration.DefaultSize : null;
             // The canvas script puts the label in the middle of the part of the line that shows, since it draws the line.
             var labelStyle = label is null ? "" : string.Create(CultureInfo.InvariantCulture, $"width: {label.Width}px; height: {label.Height}px;");
 
-            // The line's area lets a step's camera frame it like any component.
-            var xs = new[] { start.X, end.X }.Concat(line.Bends.Select(bend => bend.X)).ToList();
-            var ys = new[] { start.Y, end.Y }.Concat(line.Bends.Select(bend => bend.Y)).ToList();
-            // A retargeted line shows an end that isn't its own, so a drag would write that end into the spec.
-            var editable = registration.CanReanchor && (line.Curve is null || registration.CanRecurve) && retarget is null;
+            // A retargeted line shows an end that isn't its own, so a drag would write that end into the spec, and a drag
+            // only knows whole components, so it would lose an end's part.
+            var editable = registration.CanReanchor && (line.Curve is null || registration.CanRecurve) && retarget is null && start.Parts is null && end.Parts is null;
             var flow = flows.GetValueOrDefault(component.Id) is { } flowing ? new LineFlow(flowing.Direction == FlowDirection.Forward, flowing.Speed) : null;
 
-            areas[component.Id] = new Area(xs.Min(), ys.Min(), xs.Max() - xs.Min(), ys.Max() - ys.Min());
+            areas[component.Id] = lineArea;
             right = Math.Max(right, xs.Max());
             bottom = Math.Max(bottom, ys.Max());
             drawn.Add(new LineShape(component.Id, start, end, line.Heads, faded, editable, line.Via, colourOf(component), line.Curve, dashes.TryGetValue(component.Id, out var dashed) ? dashed : line.Dashed, flow, retarget is not null));
@@ -318,7 +352,8 @@ box.Height / 2, box, outlineOf[id], id),
 
         // Each of the step's actions that has a view gets a box beside the component it is anchored on, after any earlier
         // one on the same side of the same component, or at its place, and the camera widens to include it. A view whose
-        // after hasn't come yet keeps its place and its share of the camera, so nothing moves when it appears.
+        // after hasn't come yet keeps its place and its share of the camera, so nothing moves when it appears. A view on a
+        // part starts beside the whole component, and the canvas script moves it beside the part once it measures it.
         var filled = new Dictionary<(string Id, Side Side), double>();
         var shown = new List<Area>();
 
@@ -334,14 +369,16 @@ box.Height / 2, box, outlineOf[id], id),
         {
             var registration = StepActions.Find(actions[j]);
             var place = registration?.FindPlace(actions[j]);
-            var id = place?.At is Anchor.OnComponent on ? on.Id : null;
+            var on = place?.At as Anchor.OnComponent;
+            var id = on?.Id;
+            var parts = on is null ? null : partsOf(on);
             var target = id is null ? null : areas.GetValueOrDefault(id);
             var point = place?.At is Anchor.AtPoint { Point: var at } ? at : null;
 
             if (registration?.View is null || registration.DefaultSize is not { } box || place is null || (target is null && point is null))
                 continue;
 
-            var key = (id ?? "", place.Side);
+            var key = (on?.Written ?? "", place.Side);
             var before = filled.GetValueOrDefault(key);
             var x = point?.X ?? place.Side switch
             {
@@ -365,12 +402,15 @@ box.Height / 2, box, outlineOf[id], id),
             if ((actions[j].After ?? 0) > elapsed)
                 continue;
 
-            found.Add(new Placement($"steps[{Step}].actions[{j}]", actionViewOf(actions[j], registration), actionStyle, "av-component av-action", id, point is null ? place.Side.ToString() : null));
+            found.Add(new Placement($"steps[{Step}].actions[{j}]", actionViewOf(actions[j], registration), actionStyle, "av-component av-action", id, point is null ? place.Side.ToString() : null, parts is null ? null : JsonSerializer.Serialize(parts, CanvasJson.Default.IReadOnlyListString)));
         }
 
         var canvas = Spec.Canvas ?? new Size(right + Margin, bottom + Margin);
-        var focus = camera?.Where(areas.ContainsKey).ToList();
-        var framed = focus is { Count: > 0 } ? focus.Select(id => areas[id]).Concat(shown).ToList() : null;
+        // Parts are measured by the canvas script, so they go to it apart from the area around everything else.
+        var cameraParts = framedAnchors.Where(anchor => anchor.Part is not null && areas.ContainsKey(anchor.Id)).Select(anchor => new CameraPart(anchor.Id, partsOf(anchor)!, areas[anchor.Id])).ToList();
+        var wholes = framedAnchors.Where(anchor => anchor.Part is null && areas.ContainsKey(anchor.Id)).Select(anchor => areas[anchor.Id]).ToList();
+        var framing = wholes.Count > 0 || cameraParts.Count > 0 || cameraAreas.Count > 0;
+        var framed = framing ? wholes.Concat(cameraAreas.Select(each => new Area(each.X, each.Y, each.Width, each.Height))).Concat(shown).ToList() : null;
         var left = framed?.Min(placed => placed.X) ?? 0;
         var top = framed?.Min(placed => placed.Y) ?? 0;
         var area = framed is { Count: > 0 } ? new Area(left, top, framed.Max(placed => placed.X + placed.Width) - left,
@@ -383,7 +423,7 @@ framed.Max(placed => placed.Y + placed.Height) - top) : null;
         shapes = JsonSerializer.Serialize(outlines, CanvasJson.Default.IReadOnlyListShape);
         lines = JsonSerializer.Serialize(drawn, CanvasJson.Default.IReadOnlyListLineShape);
         strokes = JsonSerializer.Serialize(painted, CanvasJson.Default.IReadOnlyListStrokeShape);
-        stepView = JsonSerializer.Serialize(new StepView(area, area is null ? null : focus, emphasized, [.. moves.Keys.Where(areas.ContainsKey)], Step),
+        stepView = JsonSerializer.Serialize(new StepView(area, framing ? [.. focused] : null, emphasized, [.. moves.Keys.Where(areas.ContainsKey)], Step, cameraParts),
 CanvasJson.Default.StepView);
         placements = [.. strokeBoxes, .. found];
         placedAt = placed;
@@ -827,7 +867,8 @@ CanvasJson.Default.StepView);
 
     /// <summary>
     /// One view, the box it sits in, its classes, which fade it when the camera is elsewhere, and for a step action's view,
-    /// the component it is anchored on, so it follows that component while it is dragged.
+    /// the component it is anchored on, so it follows that component while it is dragged, and for one on a part, the
+    /// data-part values that mark the part, as JSON.
     /// </summary>
-    private sealed record Placement(string Id, RenderFragment View, string Style, string Class, string? Anchor = null, string? Side = null);
+    private sealed record Placement(string Id, RenderFragment View, string Style, string Class, string? Anchor = null, string? Side = null, string? Parts = null);
 }

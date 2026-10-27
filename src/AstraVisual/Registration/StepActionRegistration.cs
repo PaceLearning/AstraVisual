@@ -142,7 +142,7 @@ public sealed record StepActionRegistration<TSpec> : StepActionRegistration wher
 
         var place = Place?.Find(typed);
         IReadOnlyList<Reference> marked = References?.Find(typed) ?? [];
-        IReadOnlyList<Reference> anchored = place?.At is Anchor.OnComponent on ? [new Reference(place.AtPath, on.Id)] : [];
+        IReadOnlyList<Reference> anchored = place?.At is Anchor.OnComponent on ? [new Reference(place.AtPath, on.Id, on.Part)] : [];
 
         return [.. marked.Concat(anchored).Select(reference => reference with { Path = JsonPaths.Property(path, reference.Path) })];
     }

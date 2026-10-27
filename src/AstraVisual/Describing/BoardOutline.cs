@@ -33,7 +33,7 @@ public sealed class BoardOutline(BoardGeometry geometry, ComponentCatalog compon
         Func<double, string> number = value => Math.Round(value).ToString(CultureInfo.InvariantCulture);
         Func<Anchor, string> end = anchor => anchor switch
         {
-            Anchor.OnComponent { Id: var id } => id,
+            Anchor.OnComponent on => on.Written,
             Anchor.AtPoint { Point: var point } => $"{number(point.X)},{number(point.Y)}",
             _ => "",
         };
@@ -81,7 +81,8 @@ public sealed class BoardOutline(BoardGeometry geometry, ComponentCatalog compon
         for (var i = 0; i < steps.Count; i++)
         {
             var step = steps[i];
-            var camera = step.Camera is { Count: > 0 } ids ? $"camera [{string.Join(", ", ids)}]" : "camera on the whole board";
+            IReadOnlyList<string> framed = [.. step.Camera ?? [], .. (step.CameraAreas ?? []).Select(area => $"{number(area.X)},{number(area.Y)} {number(area.Width)}x{number(area.Height)}")];
+            var camera = framed.Count > 0 ? $"camera [{string.Join(", ", framed)}]" : "camera on the whole board";
             var notes = step.Notes is null ? "" : $", notes {Cut(step.Notes)}";
             var actions = (step.Actions ?? []).Select(action => (Action: action, Registration: _stepActions.Find(action)))
                 .Select(each => (each.Action, each.Registration, Json: each.Registration?.Write(each.Action)))

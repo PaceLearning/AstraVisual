@@ -41,6 +41,18 @@ public sealed class BoardGuide(ComponentCatalog components, StepActionCatalog st
             - "size" (a size, optional): how big it is; without one, its type's default size.
             """);
         guide.AppendLine($"""- "colour" (a colour name, optional): one of {colours}; without one, ink.""");
+        guide.AppendLine("""
+
+            ## Anchors and parts
+
+            An anchor says where something is fixed, such as a line's end or the view a step action shows. It is a component id,
+            such as "cache", a place on the board, such as { "x": 40, "y": 40 }, or a part of a component: its id, a # and the
+            part's name or its position counting from 1, such as "cell#nucleus" or "search#4". A view anchored on a part goes
+            beside that part instead of beside the whole component, a line anchored on one ends at it, and a camera given one
+            frames it. A component type lists its parts below when it has them, and a part it doesn't have fails checking, with
+            the parts it has. Where the board can't find a part on the board, a view, line or camera anchored on it uses the
+            whole component instead.
+            """.TrimEnd());
         guide.AppendLine();
         guide.AppendLine("## Components");
 
@@ -57,6 +69,9 @@ public sealed class BoardGuide(ComponentCatalog components, StepActionCatalog st
             foreach (var field in piece.Fields)
                 guide.AppendLine($"""- "{field.Name}" ({Words(field.Type)}, {(field.Required ? "required" : "optional")}){(field.Meaning is null ? "" : ": " + field.Meaning)}""");
 
+            if (piece.HasParts)
+                guide.AppendLine($"""Parts: it has parts, which come from its own fields in order; anchor on one with its id, a # and the part's position counting from 1 or its name, such as "id#1" for the first.{(piece.ExampleParts is { Count: > 0 } named ? $" The example's parts are: {string.Join(", ", named.Select((part, i) => $"{i + 1} {part}"))}." : "")}""");
+
             if (piece.Example is { } example)
                 guide.AppendLine($"Example: {Written("type", piece.Name, example)}");
         }
@@ -68,10 +83,11 @@ public sealed class BoardGuide(ComponentCatalog components, StepActionCatalog st
             A step is a JSON object:
             - "title" (text, optional): its title, shown in the presentation's outline.
             - "notes" (text, optional): notes for whoever presents it, never shown on the board.
-            - "camera" (a list of component ids, optional): the components the step is about, which the camera frames; without one, the whole board.
+            - "camera" (a list, optional): what the step is about, which the camera frames; without one, the whole board. Each entry is a component id, such as "heart", a part of a component, such as "heart#2" or "heart#valve", or a rectangle of the board in board units, such as { "x": 100, "y": 80, "width": 300, "height": 200 }, with a width and height above 0. The camera fits them all together, with a small margin, and fades back the components outside them: a component stays in focus when it is named, when one of its parts is, or when it overlaps a rectangle.
             - "actions" (a list, optional): what happens while the step plays, each a JSON object named by "do".
             - "hold" (a number, optional): how long the step plays before the board moves on to the next step by itself, in milliseconds from 500 to 600000; without one, the board waits for the person. It never moves on while the person has paused the board or once they press, scroll or type on it.
               Example: { "title": "Fill", "camera": ["heart"], "hold": 3000 }
+              Example: { "title": "The valve", "camera": ["heart#valve", { "x": 600, "y": 120, "width": 200, "height": 160 }] }
 
             ## Every step action
 
@@ -133,7 +149,7 @@ public sealed class BoardGuide(ComponentCatalog components, StepActionCatalog st
             _ when inner == typeof(double) || inner == typeof(int) || inner == typeof(float) || inner == typeof(long) => "a number",
             _ when inner == typeof(Point) => """a place, { "x": 100, "y": 50 }""",
             _ when inner == typeof(Size) => """a size, { "width": 200, "height": 110 }""",
-            _ when inner == typeof(Anchor) => """a component id, such as "cache", or a place""",
+            _ when inner == typeof(Anchor) => """a component id, such as "cache", a part, such as "cache#2", or a place""",
             _ when inner == typeof(Palette) => "a colour name",
             _ when inner == typeof(StrokePoint) => """a point, { "x": 100, "y": 50, "pressure": 0.5 } with pressure optional""",
             _ when inner.IsEnum => $"one of {string.Join(", ", Enum.GetNames(inner).Select(name => name.ToLowerInvariant()))}",

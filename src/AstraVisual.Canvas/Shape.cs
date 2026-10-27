@@ -20,14 +20,24 @@ internal sealed record Area(double X, double Y, double Width, double Height);
 /// <summary>
 /// What the current step looks like on the canvas, sent to the browser as JSON.
 /// </summary>
-/// <param name="Area">The area around the step's camera components, or null to show the whole board.</param>
+/// <param name="Area">The area around the step's camera components, rectangles and action views, or null when there is
+/// none, so the canvas shows the whole board unless it has parts to frame.</param>
 /// <param name="Focus">The ids of the components in focus, or null when every component is.</param>
 /// <param name="Emphasized">The ids of the components the step emphasizes, whose outlines stand out.</param>
 /// <param name="Moved">The ids of the components a MoveTo effect moves, which the canvas slides from where they were
 /// drawn before to their new place, and back when the effect ends.</param>
 /// <param name="Index">The step shown, or null for none, so the canvas knows when the step changes and drops a person's
 /// own pan and zoom.</param>
-internal sealed record StepView(Area? Area, IReadOnlyList<string>? Focus, IReadOnlyList<string> Emphasized, IReadOnlyList<string> Moved, int? Index);
+/// <param name="Parts">The parts of components the camera frames as well as Area, which the canvas measures in the
+/// component's view.</param>
+internal sealed record StepView(Area? Area, IReadOnlyList<string>? Focus, IReadOnlyList<string> Emphasized, IReadOnlyList<string> Moved, int? Index, IReadOnlyList<CameraPart> Parts);
+
+/// <summary>A part of a component a step's camera frames.</summary>
+/// <param name="Id">The component's id.</param>
+/// <param name="Parts">The data-part values that mark the part in the component's view: its position and its name, as
+/// far as they are known.</param>
+/// <param name="Fallback">The component's whole box, framed instead when its view marks no such part.</param>
+internal sealed record CameraPart(string Id, IReadOnlyList<string> Parts, Area Fallback);
 
 /// <summary>
 /// One end of a line the canvas paints: the point it heads from, and for an end on a component, that component's box
@@ -38,7 +48,9 @@ internal sealed record StepView(Area? Area, IReadOnlyList<string>? Focus, IReadO
 /// <param name="Box">The box of the component the end is on, or null for an end at a place.</param>
 /// <param name="Outline">The outline of the component the end is on, or null for an end at a place.</param>
 /// <param name="Id">The id of the component the end is on, so the end follows it while it is dragged.</param>
-internal sealed record LineEnd(double X, double Y, Area? Box, Outline? Outline, string? Id);
+/// <param name="Parts">For an end on a part, the data-part values that mark the part in the component's view, so the
+/// canvas ends the line at the part's box instead; null for an end on a whole component or a place.</param>
+internal sealed record LineEnd(double X, double Y, Area? Box, Outline? Outline, string? Id, IReadOnlyList<string>? Parts = null);
 
 /// <summary>One line the canvas paints, between two ends, sent to the browser as JSON.</summary>
 /// <param name="Id">The line component's id, which seeds the wobble.</param>
@@ -83,4 +95,5 @@ internal sealed record CreateShape(Outline Outline, double Width, double Height)
 [JsonSerializable(typeof(IReadOnlyList<StrokeShape>))]
 [JsonSerializable(typeof(StepView))]
 [JsonSerializable(typeof(CreateShape))]
+[JsonSerializable(typeof(IReadOnlyList<string>))]
 internal sealed partial class CanvasJson : JsonSerializerContext;

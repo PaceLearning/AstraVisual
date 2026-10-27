@@ -35,9 +35,10 @@ public sealed class StepReader(StepActionCatalog stepActions)
         var cameraPath = JsonPaths.Property(path, "camera");
         var hasCamera = json.TryGetProperty("camera", out var cameraJson);
         List<string>? camera = cameraJson.ValueKind == JsonValueKind.Array ? [] : null;
+        List<Box> cameraAreas = [];
 
         if (hasCamera && cameraJson.ValueKind is not (JsonValueKind.Null or JsonValueKind.Array))
-            problems.Add(new Problem(cameraPath, "A step's camera must be a list of component ids."));
+            problems.Add(new Problem(cameraPath, "A step's camera must be a list of component ids, parts such as \"cell#nucleus\", or rectangles such as { \"x\": 100, \"y\": 80, \"width\": 300, \"height\": 200 }."));
 
         if (camera is not null)
         {
@@ -45,8 +46,20 @@ public sealed class StepReader(StepActionCatalog stepActions)
 
             foreach (var entry in cameraJson.EnumerateArray())
             {
-                if (entry.ValueKind != JsonValueKind.String)
-                    problems.Add(new Problem($"{cameraPath}[{i}]", "A camera entry must be a component id."));
+                var entryPath = $"{cameraPath}[{i}]";
+                var hasX = JsonValues.TryNumber(entry, "x", out var x);
+                var hasY = JsonValues.TryNumber(entry, "y", out var y);
+                var hasWidth = JsonValues.TryNumber(entry, "width", out var width);
+                var hasHeight = JsonValues.TryNumber(entry, "height", out var height);
+
+                if (entry.ValueKind is not (JsonValueKind.String or JsonValueKind.Object))
+                    problems.Add(new Problem(entryPath, "A camera entry must be a component id, a part such as \"cell#nucleus\", or a rectangle such as { \"x\": 100, \"y\": 80, \"width\": 300, \"height\": 200 }."));
+
+                if (entry.ValueKind == JsonValueKind.Object && !(hasX && hasY && hasWidth && hasHeight))
+                    problems.Add(new Problem(entryPath, "A camera rectangle needs an x, a y, a width and a height, each a number in board units, such as { \"x\": 100, \"y\": 80, \"width\": 300, \"height\": 200 }."));
+
+                if (entry.ValueKind == JsonValueKind.Object && hasX && hasY && hasWidth && hasHeight)
+                    cameraAreas.Add(new Box(x, y, width, height));
 
                 if (entry.ValueKind == JsonValueKind.String)
                     camera.Add(entry.GetString()!);
@@ -89,6 +102,6 @@ public sealed class StepReader(StepActionCatalog stepActions)
         if (problems.Count > 0)
             return ReadResult<StepSpec>.Fail(problems);
 
-        return new StepSpec { Title = title, Notes = notes, Camera = camera, Actions = actions, Hold = hold };
+        return new StepSpec { Title = title, Notes = notes, Camera = camera, CameraAreas = cameraAreas.Count > 0 ? cameraAreas : null, Actions = actions, Hold = hold };
     }
 }

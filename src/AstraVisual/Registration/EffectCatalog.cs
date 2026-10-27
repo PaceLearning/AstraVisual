@@ -7,11 +7,17 @@ public sealed class EffectCatalog
 {
     private readonly Dictionary<Type, EffectRegistration> _effects = [];
 
-    /// <summary>Builds the catalog; registering the same effect twice keeps one.</summary>
+    /// <summary>
+    /// Builds the catalog; registering the same effect twice keeps one, the first with a check of its own when any has
+    /// one, so an app can add a check to an effect the library already registered.
+    /// </summary>
     public EffectCatalog(IEnumerable<EffectRegistration> effects)
     {
         foreach (var effect in effects)
-            _effects.TryAdd(effect.Effect, effect);
+        {
+            if (!_effects.TryAdd(effect.Effect, effect) && effect.Checks && !_effects[effect.Effect].Checks)
+                _effects[effect.Effect] = effect;
+        }
     }
 
     /// <summary>Every registered effect.</summary>

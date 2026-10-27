@@ -45,11 +45,21 @@ public static class RegistrationExtension
             return services;
         }
 
-        /// <summary>Registers a type of effect, so steps can apply it and component views can react to it.</summary>
+        /// <summary>
+        /// Registers a type of effect, so steps can apply it and component views can react to it. With
+        /// <paramref name="check"/>, which sees the effect and the component it lands on and gives back what is wrong,
+        /// written as a fix, or null when nothing is, the board check refuses the effect where it can't work, such as
+        /// <c>(count, target) =&gt; count.Value &gt; 999 ? "A counter shows up to 999. Count to 999 or less." : null</c>.
+        /// Registering an effect again with a check adds the check to it.
+        /// </summary>
         /// <typeparam name="TEffect">The record of the effect.</typeparam>
-        public IServiceCollection AddEffect<TEffect>() where TEffect : Effect
+        public IServiceCollection AddEffect<TEffect>(Func<TEffect, EffectTarget, string?>? check = null) where TEffect : Effect
         {
-            services.TryAddEnumerable(ServiceDescriptor.Singleton<EffectRegistration, EffectRegistration<TEffect>>());
+            if (check is null)
+                services.TryAddEnumerable(ServiceDescriptor.Singleton<EffectRegistration, EffectRegistration<TEffect>>());
+
+            if (check is not null)
+                services.AddSingleton<EffectRegistration>(new EffectRegistration<TEffect> { Checker = check });
 
             return services;
         }
@@ -78,17 +88,22 @@ public static class RegistrationExtension
         /// <paramref name="name"/>, read with <paramref name="json"/> and, when given, checked with
         /// <paramref name="validator"/> and with <paramref name="references"/> saying which fields hold component ids. With
         /// <paramref name="line"/> it is drawn as a line instead, with the view as its label in the middle.
-        /// What the AI reads about it comes from <paramref name="descriptor"/> when given.
+        /// What the AI reads about it comes from <paramref name="descriptor"/> when given. With <paramref name="parts"/>,
+        /// which gives the names of a component's parts from its spec in order, such as
+        /// <c>code =&gt; [.. code.Lines.Select((_, i) =&gt; $"line {i + 1}")]</c>, the board check refuses part anchors such as
+        /// <c>"search#9"</c> to parts it doesn't have, and the guide lists them. The view marks each part in its markup
+        /// with a <c>data-part</c> attribute holding the part's position counting from 1 or its name, so the board can
+        /// measure where it is.
         /// </summary>
         /// <typeparam name="TSpec">The record the component's JSON is read into.</typeparam>
         /// <typeparam name="TView">The Razor view that draws the component's words.</typeparam>
-        public IServiceCollection AddComponent<TSpec, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] TView>(string name, JsonTypeInfo<TSpec> json, Size defaultSize, IValidator<TSpec>? validator = null, SpecReferences<TSpec>? references = null, Outline outline = Outline.Rectangle, SpecLine<TSpec>? line = null, SpecDescriptor<TSpec>? descriptor = null) where TSpec : ComponentSpec where TView : ComponentView<TSpec>
+        public IServiceCollection AddComponent<TSpec, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] TView>(string name, JsonTypeInfo<TSpec> json, Size defaultSize, IValidator<TSpec>? validator = null, SpecReferences<TSpec>? references = null, Outline outline = Outline.Rectangle, SpecLine<TSpec>? line = null, SpecDescriptor<TSpec>? descriptor = null, Func<TSpec, IReadOnlyList<string>>? parts = null) where TSpec : ComponentSpec where TView : ComponentView<TSpec>
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(name);
             ArgumentNullException.ThrowIfNull(json);
             ArgumentNullException.ThrowIfNull(defaultSize);
 
-            services.AddSingleton<ComponentRegistration>(new ComponentRegistration<TSpec> { Name = name, Json = json, Validator = validator, References = references, View = typeof(TView), DefaultSize = defaultSize, Outline = outline, Line = line, Descriptor = descriptor });
+            services.AddSingleton<ComponentRegistration>(new ComponentRegistration<TSpec> { Name = name, Json = json, Validator = validator, References = references, View = typeof(TView), DefaultSize = defaultSize, Outline = outline, Line = line, Descriptor = descriptor, Parts = parts });
 
             return services;
         }

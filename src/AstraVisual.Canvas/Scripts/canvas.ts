@@ -10,6 +10,7 @@ import { watchFit } from "./drawing/fit";
 import { watchKeys } from "./drawing/keys";
 import { middleOf, watchLines, type Bend, type DrawnLine, type LineEdit } from "./drawing/lines";
 import { watchPan } from "./drawing/pan";
+import { partBox } from "./drawing/parts";
 import { watchResize } from "./drawing/resize";
 import { seedOf } from "./drawing/seed";
 import { watchSelect } from "./drawing/select";
@@ -37,6 +38,7 @@ interface LineEnd {
   box: Area | null;
   outline: Outline | null;
   id: string | null;
+  parts?: string[] | null;
 }
 
 interface LineShape {
@@ -61,12 +63,20 @@ interface StrokeShape {
   colour: string | null;
 }
 
+// A part of a component the camera frames, with the component's whole box to frame when its view marks no such part.
+interface CameraPart {
+  id: string;
+  parts: string[];
+  fallback: Area;
+}
+
 interface StepView {
   area: Area | null;
   focus: string[] | null;
   emphasized: string[];
   moved: string[];
   index: number | null;
+  parts: CameraPart[];
 }
 
 // Components sliding to the place a step moves them to, or back: how far each still has to go when the slide starts, in
@@ -329,7 +339,7 @@ function start(frame: HTMLElement, canvas: HTMLCanvasElement): Painting {
     shapes: [],
     lines: [],
     strokes: [],
-    step: { area: null, focus: null, emphasized: [], moved: [], index: null },
+    step: { area: null, focus: null, emphasized: [], moved: [], index: null, parts: [] },
     scale: 0,
     placed: false,
     tool: null,
@@ -579,7 +589,17 @@ function fit(painting: Painting, jump = false): void {
   if (!board || frameWidth === 0 || frameHeight === 0) return;
 
   const whole = filling ? Math.min(fitted, frameHeight / painting.height) : fitted;
-  const area = painting.step.area;
+  // The camera's parts are measured where the views draw them and joined to the area around everything else.
+  const boxes = [
+    ...(painting.step.area ? [painting.step.area] : []),
+    ...(painting.step.parts ?? []).map((part) => partBox(board, part.id, part.parts) ?? part.fallback),
+  ];
+  const area = boxes.length === 0 ? null : (() => {
+    const left = Math.min(...boxes.map((each) => each.x));
+    const top = Math.min(...boxes.map((each) => each.y));
+
+    return { x: left, y: top, width: Math.max(...boxes.map((each) => each.x + each.width)) - left, height: Math.max(...boxes.map((each) => each.y + each.height)) - top };
+  })();
   const framed = area && {
     x: area.x - cameraMargin,
     y: area.y - cameraMargin,
@@ -654,32 +674,37 @@ function paint(painting: Painting): void {
 
     return [x + tweenX * togo + (dragged ? offset.dx : 0), y + tweenY * togo + (dragged ? offset.dy : 0)];
   };
+  const boardElement = canvas.parentElement;
   const shiftedEnd = (end: LineEnd): LineEnd => {
     // An end on a box being resized heads from the middle of its new box.
     if (resizing && end.id === resizing.id) return { ...end, x: resizing.box.x + resizing.box.width / 2, y: resizing.box.y + resizing.box.height / 2, box: resizing.box };
 
-    const [x, y] = shifted(end.id, end.x, end.y);
-    const [boxX, boxY] = end.box ? shifted(end.id, end.box.x, end.box.y) : [0, 0];
+    // An end on a part the view marks heads from the middle of the part and is cut at its box.
+    const part = partBox(boardElement, end.id, end.parts);
+    const own = part ? { ...end, x: part.x + part.width / 2, y: part.y + part.height / 2, box: part, outline: "Rectangle" as Outline } : end;
+    const [x, y] = shifted(own.id, own.x, own.y);
+    const [boxX, boxY] = own.box ? shifted(own.id, own.box.x, own.box.y) : [0, 0];
 
-    return { ...end, x, y, box: end.box ? { ...end.box, x: boxX, y: boxY } : null };
+    return { ...own, x, y, box: own.box ? { ...own.box, x: boxX, y: boxY } : null };
   };
 
-  const boardElement = canvas.parentElement;
-
   // A step action's view takes the size its content needs, so it is placed here once it can be measured: beside its
-  // component, after any earlier view on the same side.
+  // component, or the part of it the view marks, after any earlier view on the same side.
   const stacked = new Map<string, number>();
 
   for (const element of boardElement?.querySelectorAll<HTMLElement>(".av-action[data-anchor][data-side]") ?? []) {
-    const anchor = boardElement?.querySelector<HTMLElement>(`.av-component[data-id="${CSS.escape(element.dataset.anchor ?? "")}"]:not(.av-label):not(.av-action)`);
+    const component = boardElement?.querySelector<HTMLElement>(`.av-component[data-id="${CSS.escape(element.dataset.anchor ?? "")}"]:not(.av-label):not(.av-action)`);
+    const parts = element.dataset.parts ? (JSON.parse(element.dataset.parts) as string[]) : null;
+    const part = partBox(boardElement, element.dataset.anchor ?? null, parts);
+    const anchor = part ?? (component ? { x: component.offsetLeft, y: component.offsetTop, width: component.offsetWidth, height: component.offsetHeight } : null);
     const side = element.dataset.side;
-    const key = `${element.dataset.anchor} ${side}`;
+    const key = `${element.dataset.anchor} ${part ? (element.dataset.parts ?? "") : ""} ${side}`;
     const before = stacked.get(key) ?? 0;
 
     if (!anchor) continue;
 
-    const across = side === "Right" ? anchor.offsetLeft + anchor.offsetWidth + actionGap : side === "Left" ? anchor.offsetLeft - element.offsetWidth - actionGap : anchor.offsetLeft + before;
-    const down = side === "Above" ? anchor.offsetTop - element.offsetHeight - actionGap : side === "Below" ? anchor.offsetTop + anchor.offsetHeight + actionGap : anchor.offsetTop + before;
+    const across = side === "Right" ? anchor.x + anchor.width + actionGap : side === "Left" ? anchor.x - element.offsetWidth - actionGap : anchor.x + before;
+    const down = side === "Above" ? anchor.y - element.offsetHeight - actionGap : side === "Below" ? anchor.y + anchor.height + actionGap : anchor.y + before;
 
     element.style.left = `${across}px`;
     element.style.top = `${down}px`;

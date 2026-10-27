@@ -36,7 +36,7 @@ public sealed class BoardCopier(ComponentCatalog componentsCatalog)
         Func<Point, Point> moved = point => new Point(point.X + offset.X, point.Y + offset.Y);
         Func<Anchor, Anchor> moveEnd = anchor => anchor switch
         {
-            Anchor.OnComponent { Id: var id } when renamed.TryGetValue(id, out var copy) => new Anchor.OnComponent(copy),
+            Anchor.OnComponent { Id: var id } on when renamed.TryGetValue(id, out var copy) => on with { Id = copy },
             Anchor.AtPoint { Point: var point } => new Anchor.AtPoint(moved(point)),
             _ => anchor,
         };

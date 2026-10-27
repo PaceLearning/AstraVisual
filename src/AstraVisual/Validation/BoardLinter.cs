@@ -109,7 +109,7 @@ public sealed class BoardLinter(BoardGeometry geometry, ComponentCatalog compone
         {
             var about = (step.Actions ?? []).SelectMany(action => _stepActions.FindReferences(action, "")).Select(reference => reference.Id).Distinct(StringComparer.Ordinal).ToList();
 
-            return step.Camera is { Count: > 0 } || about.Count == 0 ? null : $"Step {i} has no camera, so it shows the whole board while its actions are about {names(about)}. Give it a camera, such as [{string.Join(", ", about.Select(id => $"\"{id}\""))}].";
+            return step.Camera is { Count: > 0 } || step.CameraAreas is { Count: > 0 } || about.Count == 0 ? null : $"Step {i} has no camera, so it shows the whole board while its actions are about {names(about)}. Give it a camera, such as [{string.Join(", ", about.Select(id => $"\"{id}\""))}].";
         }).OfType<string>();
 
         return [.. overlaps, .. outside, .. through, .. labels, .. untitled, .. uncamera];

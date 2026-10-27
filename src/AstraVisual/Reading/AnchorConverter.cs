@@ -4,8 +4,8 @@ using System.Text.Json.Serialization;
 namespace AstraVisual;
 
 /// <summary>
-/// Reads and writes an <see cref="Anchor"/>: a string is a component id and an object is a place. Public because each
-/// app's source generated JSON context creates it.
+/// Reads and writes an <see cref="Anchor"/>: a string is a component id, or an id, a <c>#</c> and a part, and an object is
+/// a place. Public because each app's source generated JSON context creates it.
 /// </summary>
 public sealed class AnchorConverter : JsonConverter<Anchor>
 {
@@ -24,8 +24,11 @@ public sealed class AnchorConverter : JsonConverter<Anchor>
         if (id is { Length: 0 })
             throw new JsonException("An anchor needs a component id, such as \"cache\".");
 
+        if (id is not null && id.StartsWith('#'))
+            throw new JsonException("A part anchor needs the component's id before the #, such as \"cell#nucleus\".");
+
         if (id is not null)
-            return new Anchor.OnComponent(id);
+            return Anchor.OnComponent.Parse(id);
 
         if (!hasX)
             throw new JsonException("A place needs an x, as a number.");
@@ -40,7 +43,7 @@ public sealed class AnchorConverter : JsonConverter<Anchor>
     public override void Write(Utf8JsonWriter writer, Anchor value, JsonSerializerOptions options)
     {
         if (value is Anchor.OnComponent component)
-            writer.WriteStringValue(component.Id);
+            writer.WriteStringValue(component.Written);
 
         if (value is Anchor.AtPoint { Point: var point })
         {

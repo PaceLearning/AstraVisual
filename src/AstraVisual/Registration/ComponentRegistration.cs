@@ -76,6 +76,21 @@ public abstract record ComponentRegistration
         return null;
     }
 
+    /// <summary>
+    /// Whether this type of component says which parts it has, so the board check can refuse a part anchor, such as
+    /// <c>"search#9"</c>, to a part it doesn't have.
+    /// </summary>
+    public virtual bool HasParts => false;
+
+    /// <summary>
+    /// The names of the parts <paramref name="spec"/> has, in order, so a position counting from 1 picks the name at that
+    /// place in the list, or null when its type doesn't say which parts it has.
+    /// </summary>
+    public virtual IReadOnlyList<string>? FindParts(ComponentSpec spec)
+    {
+        return null;
+    }
+
     /// <summary>The points of the stroke <paramref name="spec"/> draws, or null when it isn't a stroke.</summary>
     public abstract IReadOnlyList<StrokePoint>? FindStroke(ComponentSpec spec);
 
@@ -114,6 +129,12 @@ public sealed record ComponentRegistration<TSpec> : ComponentRegistration where 
     /// <summary>What the component is for and what its fields mean, for the AI; without it, only its fields' names and types are known.</summary>
     public SpecDescriptor<TSpec>? Descriptor { get; init; }
 
+    /// <summary>
+    /// Gives the names of a component's parts from its spec, in order, such as the lines of a code block or the organelles
+    /// of a cell, so part anchors to parts it doesn't have are refused; without it, any part passes the check.
+    /// </summary>
+    public Func<TSpec, IReadOnlyList<string>>? Parts { get; init; }
+
     /// <inheritdoc/>
     public override Type Spec => typeof(TSpec);
 
@@ -146,7 +167,7 @@ public sealed record ComponentRegistration<TSpec> : ComponentRegistration where 
             .ToList();
         JsonElement? example = Descriptor?.ExampleSpec is { } shown ? JsonSerializer.SerializeToElement(shown, Json) : null;
 
-        return new PieceDescription(Name, Descriptor?.Purpose, fields, example);
+        return new PieceDescription(Name, Descriptor?.Purpose, fields, example) { HasParts = Parts is not null, ExampleParts = Descriptor?.ExampleSpec is { } parted ? Parts?.Invoke(parted) : null };
     }
 
     /// <inheritdoc/>
@@ -168,8 +189,8 @@ public sealed record ComponentRegistration<TSpec> : ComponentRegistration where 
         IReadOnlyList<Reference> marked = References?.Find(typed) ?? [];
         IReadOnlyList<Reference> ends =
         [
-            .. line?.From is Anchor.OnComponent from ? [new Reference(line.FromPath, from.Id)] : Array.Empty<Reference>(),
-            .. line?.To is Anchor.OnComponent to ? [new Reference(line.ToPath, to.Id)] : Array.Empty<Reference>(),
+            .. line?.From is Anchor.OnComponent from ? [new Reference(line.FromPath, from.Id, from.Part)] : Array.Empty<Reference>(),
+            .. line?.To is Anchor.OnComponent to ? [new Reference(line.ToPath, to.Id, to.Part)] : Array.Empty<Reference>(),
         ];
 
         return [.. marked.Concat(ends).Select(reference => reference with { Path = JsonPaths.Property(path, reference.Path) })];
@@ -200,6 +221,15 @@ public sealed record ComponentRegistration<TSpec> : ComponentRegistration where 
     public override ComponentSpec? Recurve(ComponentSpec spec, IReadOnlyList<Point> points)
     {
         return spec is TSpec typed ? Line?.Recurve(typed, points) : null;
+    }
+
+    /// <inheritdoc/>
+    public override bool HasParts => Parts is not null;
+
+    /// <inheritdoc/>
+    public override IReadOnlyList<string>? FindParts(ComponentSpec spec)
+    {
+        return spec is TSpec typed ? Parts?.Invoke(typed) : null;
     }
 
     /// <inheritdoc/>

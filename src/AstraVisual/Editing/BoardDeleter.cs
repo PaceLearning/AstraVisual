@@ -10,7 +10,8 @@ public sealed class BoardDeleter(ComponentCatalog componentsCatalog, StepActionC
     /// <summary>
     /// A copy of <paramref name="board"/> without the components in <paramref name="ids"/>. A component or step action
     /// that points at a deleted component loses that id, or is deleted too when it can't do without it, such as an arrow
-    /// from it; and each step's camera loses the deleted ids, framing the whole board once none are left. The board
+    /// from it; and each step's camera loses the deleted ids and the parts of deleted components, framing the whole board
+    /// once neither ids nor rectangles are left. The board
     /// given is left as it is.
     /// </summary>
     public BoardSpec Delete(BoardSpec board, IEnumerable<string> ids)
@@ -37,7 +38,7 @@ public sealed class BoardDeleter(ComponentCatalog componentsCatalog, StepActionC
 
         IReadOnlyList<StepSpec>? steps = board.Steps?.Select(step =>
         {
-            IReadOnlyList<string>? camera = step.Camera?.Where(id => !deleted.Contains(id)).ToList();
+            IReadOnlyList<string>? camera = step.Camera?.Where(id => !deleted.Contains(Anchor.OnComponent.Parse(id).Id)).ToList();
             IReadOnlyList<StepActionSpec>? actions = step.Actions?
                 .Select(action => stepActionsCatalog.Find(action) is { } registration ? registration.Without(action, deleted) : action)
                 .OfType<StepActionSpec>()
