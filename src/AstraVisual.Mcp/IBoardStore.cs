@@ -17,6 +17,9 @@ public interface IBoardStore
     /// when the store won't keep a board under that id.
     /// </summary>
     Task<bool> SaveAsync(string id, BoardSpec board, CancellationToken cancellation);
+
+    /// <summary>Deletes the board kept as <paramref name="id"/>, or gives back false when there is none or the store won't delete it.</summary>
+    Task<bool> DeleteAsync(string id, CancellationToken cancellation);
 }
 
 /// <summary>One board in an <see cref="IBoardStore"/>, as the AI sees it in the list.</summary>

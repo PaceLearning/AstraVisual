@@ -143,6 +143,12 @@ public sealed class LiveBoard(BoardChecker checker, ComponentCatalog components,
         return true;
     }
 
+    /// <summary>The live board can't be deleted, so this always gives back false.</summary>
+    public Task<bool> DeleteAsync(string id, CancellationToken cancellation)
+    {
+        return Task.FromResult(false);
+    }
+
     /// <summary>Reads and checks a board written as JSON text, giving back what is wrong when it doesn't read.</summary>
     public ReadResult<BoardSpec> Check(string json)
     {

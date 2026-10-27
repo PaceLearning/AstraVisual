@@ -1,34 +1,41 @@
 using System.ComponentModel;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using ModelContextProtocol.Server;
 
 namespace AstraVisual.Mcp;
 
 /// <summary>
-/// The MCP tools that let an AI work on an app's boards: read the guide written from each piece's descriptor, list the
-/// boards, read one, check a board, and save it once it passes every check. The app hosts them however it likes and says
+/// The MCP tools that let an AI work on an app's boards: read the guide written from each piece's descriptor, list,
+/// create and delete boards, read and check one, and change it, whole or a piece at a time. Every change is checked
+/// before it is saved, so a board that breaks a rule is never kept. The app hosts the tools however it likes and says
 /// where boards live with an <see cref="IBoardStore"/>.
 /// </summary>
 /// <remarks>
 /// Builds the tools over the boards in <paramref name="store"/>, describing them with <paramref name="guide"/>, checking
-/// them with <paramref name="checker"/> and writing them with <paramref name="writer"/>.
+/// them with <paramref name="checker"/>, writing them with <paramref name="writer"/> and deleting components with
+/// <paramref name="deleter"/>.
 /// </remarks>
 [McpServerToolType]
-public sealed class BoardTools(IBoardStore store, BoardGuide guide, BoardChecker checker, BoardWriter writer)
+public sealed class BoardTools(IBoardStore store, BoardGuide guide, BoardChecker checker, BoardWriter writer, BoardDeleter deleter)
 {
     // How to use the tools together, after the guide.
     private const string Work = """
         ## Working on a board
 
-        Use list_boards to find the board, get_board to see what is on it, change the JSON, check_board until it has no
-        problems, then set_board. Keep the ids of things you don't mean to change, so lines and steps that point at them
-        still work.
+        Use list_boards to find the board and get_board to see what is on it. For a small change, use the tools that change
+        a piece at a time: add_components, update_component, remove_components, and add_step, update_step, remove_step and
+        move_step; they keep everything else on the board as it is, including what a person drew meanwhile. To rewrite the
+        whole board, change its JSON, check_board until it has no problems, then set_board. Keep the ids of things you
+        don't mean to change, so lines and steps that point at them still work. Every change is checked first, and nothing
+        is saved while a problem is left.
         """;
 
     private readonly IBoardStore _store = store;
     private readonly BoardGuide _guide = guide;
     private readonly BoardChecker _checker = checker;
     private readonly BoardWriter _writer = writer;
+    private readonly BoardDeleter _deleter = deleter;
 
     /// <summary>How to write a board with the app's pieces.</summary>
     [McpServerTool(Name = "get_guide", ReadOnly = true), Description("How to write an AstraVisual board with this app's pieces: the board's format, every component and step action it knows, what their fields mean, and an example of each. Read this before writing a board.")]
@@ -87,5 +94,213 @@ public sealed class BoardTools(IBoardStore store, BoardGuide guide, BoardChecker
             return $"Nothing was saved: board '{id}' can't be kept here. Use list_boards to find the ids.";
 
         return $"Saved board '{id}' with {read.Components.Count} components and {read.Steps?.Count ?? 0} steps.";
+    }
+
+    /// <summary>Starts a new, empty board.</summary>
+    [McpServerTool(Name = "create_board"), Description("Starts a new, empty board under an id that isn't taken yet.")]
+    public async Task<string> CreateBoard([Description("The new board's id, such as caching-explained.")] string id, [Description("The board's title, or null for none.")] string? title, CancellationToken cancellation)
+    {
+        if (await _store.GetAsync(id, cancellation) is not null)
+            return $"There is already a board '{id}'. Pick another id, or work on that one.";
+
+        if (!await _store.SaveAsync(id, new BoardSpec { Title = title, Components = [] }, cancellation))
+            return $"Board '{id}' can't be kept here, so nothing was created.";
+
+        return $"Created board '{id}'.";
+    }
+
+    /// <summary>Deletes a board.</summary>
+    [McpServerTool(Name = "delete_board", Destructive = true), Description("Deletes a board and everything on it.")]
+    public async Task<string> DeleteBoard([Description("The board's id, from list_boards.")] string id, CancellationToken cancellation)
+    {
+        if (!await _store.DeleteAsync(id, cancellation))
+            return $"Board '{id}' wasn't deleted: there is no such board, or it can't be deleted here.";
+
+        return $"Deleted board '{id}'.";
+    }
+
+    /// <summary>Adds components to a board.</summary>
+    [McpServerTool(Name = "add_components"), Description("Adds components to a board, after the ones already on it. The board is checked with them first; problems come back at their paths in the board as it would be.")]
+    public async Task<string> AddComponents([Description("The board's id, from list_boards.")] string id, [Description("The components to add, a JSON list of components as the guide describes them.")] JsonElement components, CancellationToken cancellation)
+    {
+        return await Edit(id, json =>
+        {
+            if (components.ValueKind != JsonValueKind.Array)
+                return "The components to add need to be a JSON list.";
+
+            var list = json["components"]!.AsArray();
+            var first = list.Count;
+
+            foreach (var component in components.EnumerateArray())
+                list.Add(JsonNode.Parse(component.GetRawText()));
+
+            return $"Added {list.Count - first} components, from components[{first}].";
+        }, cancellation);
+    }
+
+    /// <summary>Changes some fields of one component.</summary>
+    [McpServerTool(Name = "update_component"), Description("Changes some fields of one component, leaving the rest as they are. A field given null is taken away. A component's id can't change, since lines and steps point at it.")]
+    public async Task<string> UpdateComponent([Description("The board's id, from list_boards.")] string id, [Description("The id of the component to change.")] string component, [Description("The fields to change, as a JSON object, such as { \"label\": \"Redis\", \"colour\": \"red\" }.")] JsonElement fields, CancellationToken cancellation)
+    {
+        return await Edit(id, json =>
+        {
+            var found = json["components"]!.AsArray().OfType<JsonObject>().FirstOrDefault(each => each["id"]?.GetValue<string>() == component);
+
+            if (found is null)
+                return $"There is no component '{component}' on board '{id}'.";
+
+            if (fields.ValueKind != JsonValueKind.Object)
+                return "The fields to change need to be a JSON object.";
+
+            if (fields.TryGetProperty("id", out _))
+                return "A component's id can't change. Remove it and add a new one instead.";
+
+            foreach (var field in fields.EnumerateObject().Where(field => field.Value.ValueKind != JsonValueKind.Null))
+                found[field.Name] = JsonNode.Parse(field.Value.GetRawText());
+
+            foreach (var field in fields.EnumerateObject().Where(field => field.Value.ValueKind == JsonValueKind.Null))
+                found.Remove(field.Name);
+
+            return $"Changed component '{component}'.";
+        }, cancellation);
+    }
+
+    /// <summary>Removes components, with whatever only made sense with them.</summary>
+    [McpServerTool(Name = "remove_components", Destructive = true), Description("Removes components from a board, the way a person's Delete key does: lines anchored on them go too, and steps stop pointing at them.")]
+    public async Task<string> RemoveComponents([Description("The board's id, from list_boards.")] string id, [Description("The ids of the components to remove.")] string[] components, CancellationToken cancellation)
+    {
+        var board = await _store.GetAsync(id, cancellation);
+
+        if (board is null)
+            return $"There is no board '{id}'. Use list_boards to find the ids.";
+
+        var missing = components.Where(each => board.Components.All(component => component.Id != each)).ToList();
+
+        if (missing.Count > 0)
+            return $"Nothing was removed: board '{id}' has no {string.Join(", ", missing.Select(each => $"'{each}'"))}.";
+
+        var left = _deleter.Delete(board, components);
+        var also = board.Components.Select(component => component.Id).Except(left.Components.Select(component => component.Id)).Except(components).ToList();
+
+        if (!await _store.SaveAsync(id, left, cancellation))
+            return $"Nothing was removed: board '{id}' can't be kept here.";
+
+        if (also.Count == 0)
+            return $"Removed {string.Join(", ", components)}.";
+
+        return $"Removed {string.Join(", ", components)}, and with them {string.Join(", ", also)}.";
+    }
+
+    /// <summary>Adds a step to a board.</summary>
+    [McpServerTool(Name = "add_step"), Description("Adds a step to a board, at the end or at a position, counting from 0.")]
+    public async Task<string> AddStep([Description("The board's id, from list_boards.")] string id, [Description("The step, as a JSON object as the guide describes it.")] JsonElement step, [Description("Where the step goes, counting from 0, or null for after the last one.")] int? position, CancellationToken cancellation)
+    {
+        return await Edit(id, json =>
+        {
+            var steps = json["steps"] as JsonArray ?? [];
+            var at = position ?? steps.Count;
+
+            if (at < 0 || at > steps.Count)
+                return $"A step can go at 0 to {steps.Count}, not {at}.";
+
+            json["steps"] = steps;
+            steps.Insert(at, JsonNode.Parse(step.GetRawText()));
+
+            return $"Added step {at}.";
+        }, cancellation);
+    }
+
+    /// <summary>Changes some fields of one step.</summary>
+    [McpServerTool(Name = "update_step"), Description("Changes some fields of one step, such as its title, camera or actions, leaving the rest as they are. A field given null is taken away.")]
+    public async Task<string> UpdateStep([Description("The board's id, from list_boards.")] string id, [Description("The step to change, counting from 0.")] int step, [Description("The fields to change, as a JSON object, such as { \"title\": \"On a miss\" }.")] JsonElement fields, CancellationToken cancellation)
+    {
+        return await Edit(id, json =>
+        {
+            var steps = json["steps"] as JsonArray ?? [];
+
+            if (step < 0 || step >= steps.Count || steps[step] is not JsonObject found)
+                return $"There is no step {step}. The board has {steps.Count} steps, counted from 0.";
+
+            if (fields.ValueKind != JsonValueKind.Object)
+                return "The fields to change need to be a JSON object.";
+
+            foreach (var field in fields.EnumerateObject().Where(field => field.Value.ValueKind != JsonValueKind.Null))
+                found[field.Name] = JsonNode.Parse(field.Value.GetRawText());
+
+            foreach (var field in fields.EnumerateObject().Where(field => field.Value.ValueKind == JsonValueKind.Null))
+                found.Remove(field.Name);
+
+            return $"Changed step {step}.";
+        }, cancellation);
+    }
+
+    /// <summary>Removes one step.</summary>
+    [McpServerTool(Name = "remove_step", Destructive = true), Description("Removes one step from a board; the components stay.")]
+    public async Task<string> RemoveStep([Description("The board's id, from list_boards.")] string id, [Description("The step to remove, counting from 0.")] int step, CancellationToken cancellation)
+    {
+        return await Edit(id, json =>
+        {
+            var steps = json["steps"] as JsonArray ?? [];
+
+            if (step < 0 || step >= steps.Count)
+                return $"There is no step {step}. The board has {steps.Count} steps, counted from 0.";
+
+            steps.RemoveAt(step);
+
+            return $"Removed step {step}.";
+        }, cancellation);
+    }
+
+    /// <summary>Moves one step to another position.</summary>
+    [McpServerTool(Name = "move_step"), Description("Moves one step to another position in the board's order, counting from 0.")]
+    public async Task<string> MoveStep([Description("The board's id, from list_boards.")] string id, [Description("The step to move, counting from 0.")] int step, [Description("Where it goes, counting from 0.")] int to, CancellationToken cancellation)
+    {
+        return await Edit(id, json =>
+        {
+            var steps = json["steps"] as JsonArray ?? [];
+
+            if (step < 0 || step >= steps.Count)
+                return $"There is no step {step}. The board has {steps.Count} steps, counted from 0.";
+
+            if (to < 0 || to >= steps.Count)
+                return $"A step can move to 0 to {steps.Count - 1}, not {to}.";
+
+            var moving = steps[step];
+
+            steps.RemoveAt(step);
+            steps.Insert(to, moving);
+
+            return $"Moved step {step} to {to}.";
+        }, cancellation);
+    }
+
+    // Every change to a piece of a board goes through here: the board is read as JSON, changed, checked whole, and saved
+    // only when it passes. The change gives back what it did, or why it couldn't, which comes back as it is when the
+    // board didn't change.
+    private async Task<string> Edit(string id, Func<JsonObject, string> change, CancellationToken cancellation)
+    {
+        var board = await _store.GetAsync(id, cancellation);
+
+        if (board is null)
+            return $"There is no board '{id}'. Use list_boards to find the ids.";
+
+        var json = JsonNode.Parse(_writer.Write(board))!.AsObject();
+        var before = json.ToJsonString();
+        var done = change(json);
+        var after = json.ToJsonString();
+
+        if (after == before)
+            return done;
+
+        using var document = JsonDocument.Parse(after);
+        var result = _checker.Check(document.RootElement);
+
+        if (result is ReadResult<BoardSpec>.Failed failed)
+            return "Nothing was saved. Fix these and try again:\n" + string.Join("\n", failed.Problems.Select(problem => $"{problem.Path}: {problem.Message}"));
+
+        if (result is not ReadResult<BoardSpec>.Read { Spec: var read } || !await _store.SaveAsync(id, read, cancellation))
+            return $"Nothing was saved: board '{id}' can't be kept here.";
+
+        return done;
     }
 }
