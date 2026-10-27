@@ -15,13 +15,15 @@
    effects that step applies to it, and each of the step's actions that has a view shows beside what it is anchored on.
    A person can pan the board with the wheel or by dragging and zoom it with Ctrl+wheel; that only changes the view, never
    the spec, and goes away when the step changes. With Fill, the board takes the height its container gives it instead
-   of the height its width allows, and sits in the middle of it. *@
+   of the height its width allows, and sits in the middle of it. Effects kept by earlier steps stay on from the start of
+   a step; each of the step's own actions starts once the step has played for its after; and a step with a hold moves on
+   to the next step by itself, unless the board is paused or the person presses, scrolls or types on it first. *@
 <figure class="@(Fill ? "av-figure av-filling" : "av-figure")">
     @if (Spec.Title is not null)
     {
         <figcaption class="av-title">@Spec.Title</figcaption>
     }
-    <div class="av-frame @(Tool switch { BoardTool.SelectTool => "av-selecting", BoardTool.CreateTool or BoardTool.ConnectTool or BoardTool.DrawTool => "av-creating", null => "av-looking", _ => "" })" @ref="frame">
+    <div class="av-frame @(Tool switch { BoardTool.SelectTool => "av-selecting", BoardTool.CreateTool or BoardTool.ConnectTool or BoardTool.DrawTool => "av-creating", null => "av-looking", _ => "" })" @ref="frame" @attributes="interactions">
         <div class="av-board" style="@size">
             <canvas class="av-ink" @ref="ink"></canvas>
             @foreach (var placement in placements)
@@ -72,13 +74,28 @@
     private int pastes;
     // The zoom the script last showed, so a new Zoom from the app is only sent when it differs.
     private double shownZoom = 1;
+    // The step whose clock is running, how far into it the clock has reached in milliseconds, counted in the afters of
+    // its actions, and the timers that move the clock on, cancelled when the step changes.
+    private int? playing = -1;
+    private int elapsed;
+    private CancellationTokenSource? timeline;
+    // Whether the step's hold may still move the board on, which pressing, scrolling or typing on the board takes away,
+    // and the timer that does it. While it may, the board listens for those, and otherwise it doesn't, so a wheel turn
+    // doesn't draw the board again.
+    private bool holding;
+    private bool wasPaused;
+    private CancellationTokenSource? holdTimer;
+    private IReadOnlyDictionary<string, object> interactions = new Dictionary<string, object>();
     [Parameter, EditorRequired]
     public BoardSpec Spec { get; set; } = default!;
     [Parameter]
     public int? Step { get; set; }
-    // Nothing inside the board changes the step yet; it is here so an app can write @bind-Step.
+    // Raised with the next step when a step's hold runs out, so an app can write @bind-Step.
     [Parameter]
     public EventCallback<int?> StepChanged { get; set; }
+    // Whether the person paused the board, so a step's hold doesn't move it on. Once unpaused, the hold starts again.
+    [Parameter]
+    public bool Paused { get; set; }
     // What the pointer does; without a tool the board can only be looked at.
     [Parameter]
     public BoardTool? Tool { get; set; }
@@ -129,13 +146,39 @@
         var step = Step is { } index && index >= 0 && index < (Spec.Steps?.Count ?? 0) ? Spec.Steps![index] : null;
         var camera = step?.Camera;
         var actions = step?.Actions ?? [];
-        var effects = new Dictionary<string, List<Effect>>(StringComparer.Ordinal);
+        var stepped = Step != playing;
+        var resumed = wasPaused && !Paused;
 
-        for (var j = 0; j < actions.Count; j++)
+        wasPaused = Paused;
+
+        if (stepped)
         {
-            foreach (var applied in StepActions.FindEffects(actions[j], $"steps[{Step}].actions[{j}]"))
-                effects[applied.Id] = [.. effects.GetValueOrDefault(applied.Id) ?? [], applied.Effect];
+            var token = Restart(ref timeline);
+
+            playing = Step;
+            elapsed = 0;
+            holding = step?.Hold is not null && Step + 1 < Spec.Steps!.Count;
+
+            foreach (var after in actions.Select(action => action.After ?? 0).Where(after => after > 0).Distinct())
+                _ = Reach(after, token);
         }
+
+        if ((stepped || resumed) && holding && !Paused)
+            _ = Advance(step!.Hold!.Value, Restart(ref holdTimer));
+
+        if (Paused || !holding)
+            holdTimer?.Cancel();
+
+        interactions = holding ? new Dictionary<string, object>
+        {
+            ["onpointerdown"] = EventCallback.Factory.Create<PointerEventArgs>(this, Interacted),
+            ["onwheel"] = EventCallback.Factory.Create<WheelEventArgs>(this, Interacted),
+            ["onkeydown"] = EventCallback.Factory.Create<KeyboardEventArgs>(this, Interacted),
+        } : new Dictionary<string, object>();
+
+        var active = Step is { } playingStep ? StepActions.FindEffects(Spec, playingStep, elapsed) : [];
+        var effects = active.ToLookup(applied => applied.Id, applied => applied.Effect, StringComparer.Ordinal);
+        var kept = active.Where(applied => applied.Kept).ToLookup(applied => applied.Id, applied => applied.Effect, StringComparer.Ordinal);
         Func<ComponentSpec?, string?> colourOf = component => component?.Colour?.ToString().ToLowerInvariant();
         var next = Margin;
         var right = 0.0;
@@ -146,8 +189,8 @@
         {
             builder.OpenComponent(0, registration.View!);
             builder.AddComponentParameter(1, nameof(ComponentView<>.Spec), component);
-            builder.AddComponentParameter(2, nameof(ComponentView<>.Effects),
-(IReadOnlyList<Effect>)(effects.GetValueOrDefault(component.Id) ?? []));
+            builder.AddComponentParameter(2, nameof(ComponentView<>.Effects), (IReadOnlyList<Effect>)[.. effects[component.Id]]);
+            builder.AddComponentParameter(7, nameof(ComponentView<>.KeptEffects), (IReadOnlyList<Effect>)[.. kept[component.Id]]);
             builder.AddComponentParameter(3, nameof(ComponentView<>.Step), Step);
             builder.AddComponentParameter(4, nameof(ComponentView<>.Editing), component.Id == editingId);
             builder.AddComponentParameter(5, nameof(ComponentView<>.Changed), EventCallback.Factory.Create<ComponentSpec>(this, async changed =>
@@ -242,7 +285,8 @@ box.Height / 2, box, outlineOf[id], id),
         }
 
         // Each of the step's actions that has a view gets a box beside the component it is anchored on, after any earlier
-        // one on the same side of the same component, or at its place, and the camera widens to include it.
+        // one on the same side of the same component, or at its place, and the camera widens to include it. A view whose
+        // after hasn't come yet keeps its place and its share of the camera, so nothing moves when it appears.
         var filled = new Dictionary<(string Id, Side Side), double>();
         var shown = new List<Area>();
 
@@ -285,6 +329,10 @@ box.Height / 2, box, outlineOf[id], id),
 
             filled[key] = before + (place.Side is Side.Right or Side.Left ? box.Height : box.Width) + ActionGap;
             shown.Add(new Area(x, y, box.Width, box.Height));
+
+            if ((actions[j].After ?? 0) > elapsed)
+                continue;
+
             found.Add(new Placement($"steps[{Step}].actions[{j}]", actionViewOf(actions[j], registration), actionStyle, "av-component av-action", id, point is null ? place.Side.ToString() : null));
         }
 
@@ -295,7 +343,7 @@ box.Height / 2, box, outlineOf[id], id),
         var top = framed?.Min(placed => placed.Y) ?? 0;
         var area = framed is { Count: > 0 } ? new Area(left, top, framed.Max(placed => placed.X + placed.Width) - left,
 framed.Max(placed => placed.Y + placed.Height) - top) : null;
-        var emphasized = effects.Where(pair => pair.Value.OfType<Emphasize>().Any()).Select(pair => pair.Key).ToList();
+        var emphasized = active.Where(applied => applied.Effect is Emphasize).Select(applied => applied.Id).Distinct().ToList();
 
         size = string.Create(CultureInfo.InvariantCulture, $"width: {canvas.Width}px; height: {canvas.Height}px;");
         width = canvas.Width;
@@ -637,9 +685,78 @@ CanvasJson.Default.StepView);
         await SpecChanged.InvokeAsync(changed);
     }
 
+    // Called when the person presses, scrolls or types on the board while a step's hold could still move it on, which
+    // takes the hold away for the rest of the step.
+    private void Interacted()
+    {
+        holding = false;
+        interactions = new Dictionary<string, object>();
+        holdTimer?.Cancel();
+    }
+
+    // Cancels a timer's earlier waits and gives back the token for new ones.
+    private static CancellationToken Restart(ref CancellationTokenSource? timer)
+    {
+        timer?.Cancel();
+        timer?.Dispose();
+        timer = new CancellationTokenSource();
+
+        return timer.Token;
+    }
+
+    // Waits until the step has played for after milliseconds, then starts the actions waiting for it.
+    private async Task Reach(int after, CancellationToken token)
+    {
+        try
+        {
+            await Task.Delay(after, token);
+        }
+        catch (TaskCanceledException)
+        {
+            return;
+        }
+
+        await InvokeAsync(() =>
+        {
+            if (token.IsCancellationRequested)
+                return;
+
+            elapsed = Math.Max(elapsed, after);
+            OnParametersSet();
+            StateHasChanged();
+        });
+    }
+
+    // Waits out a step's hold, then asks the app for the next step, unless the board was paused or touched meanwhile.
+    private async Task Advance(int hold, CancellationToken token)
+    {
+        try
+        {
+            await Task.Delay(hold, token);
+        }
+        catch (TaskCanceledException)
+        {
+            return;
+        }
+
+        await InvokeAsync(async () =>
+        {
+            if (token.IsCancellationRequested || Paused || !holding || playing is not { } current)
+                return;
+
+            holding = false;
+            interactions = new Dictionary<string, object>();
+            await StepChanged.InvokeAsync(current + 1);
+        });
+    }
+
     public async ValueTask DisposeAsync()
     {
         editor?.Dispose();
+        timeline?.Cancel();
+        timeline?.Dispose();
+        holdTimer?.Cancel();
+        holdTimer?.Dispose();
 
         if (module is null)
             return;

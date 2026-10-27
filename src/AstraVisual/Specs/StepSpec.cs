@@ -13,4 +13,9 @@ public sealed record StepSpec
     public IReadOnlyList<string>? Camera { get; init; }
     /// <summary>What happens during the step, in order; without any, the step only moves the camera.</summary>
     public IReadOnlyList<StepActionSpec>? Actions { get; init; }
+    /// <summary>
+    /// How long the step plays before the board moves on to the next one by itself, in milliseconds from 500 to 600000;
+    /// without one, the board waits for the person. The board doesn't move on once the person pauses it or touches it.
+    /// </summary>
+    public int? Hold { get; init; }
 }

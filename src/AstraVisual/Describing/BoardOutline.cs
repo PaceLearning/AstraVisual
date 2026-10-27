@@ -97,8 +97,9 @@ public sealed class BoardOutline(BoardGeometry geometry, ComponentCatalog compon
                 })
                 .ToList();
             var does = actions.Count == 0 ? "" : $": {string.Join("; ", actions)}";
+            var hold = step.Hold is { } milliseconds ? $", hold {milliseconds}ms" : "";
 
-            outline.AppendLine($"- {i} {(step.Title is null ? "untitled" : Cut(step.Title))}, {camera}{notes}{does}");
+            outline.AppendLine($"- {i} {(step.Title is null ? "untitled" : Cut(step.Title))}, {camera}{notes}{hold}{does}");
         }
 
         return outline.ToString();

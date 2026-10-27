@@ -103,6 +103,9 @@ public sealed class BoardWriter(ComponentCatalog components, StepActionCatalog s
                     writer.WriteEndArray();
                 }
 
+                if (step.Hold is { } hold)
+                    writer.WriteNumber("hold", hold);
+
                 writer.WriteEndObject();
             }
 

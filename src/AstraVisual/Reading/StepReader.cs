@@ -11,7 +11,7 @@ public sealed class StepReader(StepActionCatalog stepActions)
     private readonly StepActionCatalog _stepActions = stepActions;
 
     /// <summary>
-    /// Reads one step, with its title, notes, camera and actions, or gives back what is wrong at <paramref name="path"/>.
+    /// Reads one step, with its title, notes, camera, actions and hold, or gives back what is wrong at <paramref name="path"/>.
     /// </summary>
     public ReadResult<StepSpec> Read(JsonElement json, string path)
     {
@@ -80,9 +80,15 @@ public sealed class StepReader(StepActionCatalog stepActions)
             }
         }
 
+        var hasHold = json.TryGetProperty("hold", out var holdJson);
+        int? hold = holdJson.ValueKind == JsonValueKind.Number && holdJson.TryGetInt32(out var milliseconds) ? milliseconds : null;
+
+        if (hasHold && holdJson.ValueKind != JsonValueKind.Null && hold is null)
+            problems.Add(new Problem(JsonPaths.Property(path, "hold"), "A step's hold must be a whole number of milliseconds, such as 3000, or left out."));
+
         if (problems.Count > 0)
             return ReadResult<StepSpec>.Fail(problems);
 
-        return new StepSpec { Title = title, Notes = notes, Camera = camera, Actions = actions };
+        return new StepSpec { Title = title, Notes = notes, Camera = camera, Actions = actions, Hold = hold };
     }
 }

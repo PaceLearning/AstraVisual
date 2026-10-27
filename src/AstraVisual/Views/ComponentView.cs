@@ -17,6 +17,13 @@ public abstract class ComponentView<TSpec> : ComponentBase where TSpec : Compone
     [Parameter]
     public IReadOnlyList<Effect> Effects { get; set; } = [];
 
+    /// <summary>
+    /// The effects in <see cref="Effects"/> that were kept from an earlier step by an action with <c>"keep"</c>. When the
+    /// step changes, a kept effect that was already on stays as it is instead of starting again.
+    /// </summary>
+    [Parameter]
+    public IReadOnlyList<Effect> KeptEffects { get; set; } = [];
+
     /// <summary>The step that is playing, or null when the board shows all of itself.</summary>
     [Parameter]
     public int? Step { get; set; }
@@ -66,8 +73,9 @@ public abstract class ComponentView<TSpec> : ComponentBase where TSpec : Compone
 
     /// <summary>
     /// Sets the parameters, then calls <see cref="IReactsToEffect{TEffect}.OnEffect"/> for each effect that just
-    /// started: every effect when the step changed, since each step plays its effects afresh, and otherwise only those
-    /// that weren't on before.
+    /// started: those that weren't on before, and when the step changed, every effect the new step applies itself, since
+    /// each step plays its own effects afresh. A kept effect carried over from an earlier step, equal by value to one that
+    /// was on, doesn't start again.
     /// </summary>
     public override Task SetParametersAsync(ParameterView parameters)
     {
@@ -76,7 +84,7 @@ public abstract class ComponentView<TSpec> : ComponentBase where TSpec : Compone
 
         parameters.SetParameterProperties(this);
 
-        foreach (var effect in Effects.Where(effect => Step != stepBefore || !before.Contains(effect)))
+        foreach (var effect in Effects.Where(effect => !before.Contains(effect) || (Step != stepBefore && !KeptEffects.Contains(effect))))
             EffectCatalog.Find(effect)?.Start(effect, this);
 
         return base.SetParametersAsync(ParameterView.Empty);

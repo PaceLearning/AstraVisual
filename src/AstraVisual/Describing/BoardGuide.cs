@@ -70,6 +70,16 @@ public sealed class BoardGuide(ComponentCatalog components, StepActionCatalog st
             - "notes" (text, optional): notes for whoever presents it, never shown on the board.
             - "camera" (a list of component ids, optional): the components the step is about, which the camera frames; without one, the whole board.
             - "actions" (a list, optional): what happens while the step plays, each a JSON object named by "do".
+            - "hold" (a number, optional): how long the step plays before the board moves on to the next step by itself, in milliseconds from 500 to 600000; without one, the board waits for the person. It never moves on while the person has paused the board or once they press, scroll or type on it.
+              Example: { "title": "Fill", "camera": ["heart"], "hold": 3000 }
+
+            ## Every step action
+
+            A step action is a JSON object named by "do", with these fields besides its own:
+            - "keep" (true or false, optional): with true, the effects the action applies stay on in every later step, until a later action applies the same effect to the same component; that later action replaces it, and without keep of its own it ends with its step. Jumping straight to a step shows the same kept effects as playing up to it. Only an action that applies effects can be kept: one that shows a view, such as a popup, shows during its own step alone, and keep on it fails checking, so repeat it in each step that should show it.
+              Example: { "do": "highlight", "components": ["cache"], "keep": true }
+            - "after" (a number, optional): how long the step plays before the action starts, in milliseconds from 0 to 10000; without one, it starts with the step. Its effects and its view appear only then, so a step can play its actions one after another. Effects kept from earlier steps are on from the start of the step.
+              Example: { "do": "highlight", "components": ["database"], "after": 800 }
 
             ## Step actions
             """);

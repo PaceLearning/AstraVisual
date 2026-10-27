@@ -6,8 +6,9 @@ namespace AstraVisual;
 /// <summary>
 /// Checks a board that was read fine against the rules the core knows on its own: component ids are unique, cameras
 /// and the fields an app marked as references point at components on the board, every effect a step applies is
-/// registered and lands on a component that reacts to it, and a canvas has a size. Failures are at the same paths as
-/// reading problems, such as <c>components[4].id</c>.
+/// registered and lands on a component that reacts to it, a canvas has a size, and a step's hold and its actions' after
+/// and keep are ones the board can play. Failures are at the same paths as reading problems, such as
+/// <c>components[4].id</c>.
 /// </summary>
 public sealed class BoardValidator : AbstractValidator<BoardSpec>
 {
@@ -38,6 +39,34 @@ public sealed class BoardValidator : AbstractValidator<BoardSpec>
             .When(board => board.Canvas is not null);
 
         RuleFor(board => board).Custom(CheckIds);
+        RuleFor(board => board).Custom(CheckTimeline);
+    }
+
+    /// <summary>
+    /// Adds a failure for each step whose hold is outside 500 to 600000 milliseconds, each action whose after is outside 0
+    /// to 10000 milliseconds, and each kept action that shows a view, since a view shows during its own step alone.
+    /// </summary>
+    private void CheckTimeline(BoardSpec board, ValidationContext<BoardSpec> context)
+    {
+        for (var i = 0; i < (board.Steps?.Count ?? 0); i++)
+        {
+            var step = board.Steps![i];
+            var actions = step.Actions ?? [];
+
+            if (step.Hold is { } hold && (hold < 500 || hold > 600000))
+                context.AddFailure(new ValidationFailure($"steps[{i}].hold", $"A step's hold is how long it plays before the board moves on, in milliseconds from 500 to 600000, not {hold}. Give one in that range, or leave it out to wait for the person."));
+
+            for (var j = 0; j < actions.Count; j++)
+            {
+                var registration = _stepActions.Find(actions[j]);
+
+                if (actions[j].After is { } after && (after < 0 || after > 10000))
+                    context.AddFailure(new ValidationFailure($"steps[{i}].actions[{j}].after", $"An action's after is how long its step plays before it starts, in milliseconds from 0 to 10000, not {after}. Give one in that range, or leave it out to start with the step."));
+
+                if (actions[j].Keep == true && registration?.View is not null)
+                    context.AddFailure(new ValidationFailure($"steps[{i}].actions[{j}].keep", $"A {registration.Name} shows a view, which only shows during its own step, so it can't be kept. Take keep away, and repeat the {registration.Name} in each step that should show it."));
+            }
+        }
     }
 
     /// <summary>
