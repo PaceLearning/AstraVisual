@@ -1,5 +1,6 @@
 import rough from "roughjs";
 import { watchDisplay } from "./drawing/display";
+import { arrowhead, edgePoint, type Outline } from "./drawing/edges";
 import { watchFit } from "./drawing/fit";
 import { seedOf } from "./drawing/seed";
 
@@ -19,6 +20,21 @@ interface Area {
   height: number;
 }
 
+interface LineEnd {
+  x: number;
+  y: number;
+  box: Area | null;
+  outline: Outline | null;
+}
+
+interface LineShape {
+  id: string;
+  from: LineEnd;
+  to: LineEnd;
+  heads: "End" | "Start" | "Both" | "None";
+  faded: boolean;
+}
+
 interface StepView {
   area: Area | null;
   focus: string[] | null;
@@ -30,6 +46,7 @@ interface Painting {
   width: number;
   height: number;
   shapes: Shape[];
+  lines: LineShape[];
   step: StepView;
   scale: number;
   placed: boolean;
@@ -40,9 +57,12 @@ interface Painting {
 const cameraMargin = 40;
 const cameraMaxScale = 2;
 
+// The space a line leaves between its end and the outline of the component it is anchored on, as Excalidraw does.
+const lineGap = 8;
+
 const paintings = new WeakMap<HTMLCanvasElement, Painting>();
 
-export function draw(frame: HTMLElement, canvas: HTMLCanvasElement, width: number, height: number, json: string, view: string): void {
+export function draw(frame: HTMLElement, canvas: HTMLCanvasElement, width: number, height: number, json: string, linesJson: string, view: string): void {
   const known = paintings.get(canvas);
   const stopDisplay = known ? null : watchDisplay(() => paint(canvas));
   const stopFit = known ? null : watchFit(frame, () => fit(canvas));
@@ -54,6 +74,7 @@ export function draw(frame: HTMLElement, canvas: HTMLCanvasElement, width: numbe
     width,
     height,
     shapes: JSON.parse(json) as Shape[],
+    lines: JSON.parse(linesJson) as LineShape[],
     step: JSON.parse(view) as StepView,
     scale: 0,
     placed: known?.placed ?? false,
@@ -152,5 +173,36 @@ function paint(canvas: HTMLCanvasElement): void {
     if (shape.outline === "Ellipse") board.ellipse(middleX, middleY, width, height, options);
 
     if (shape.outline === "Diamond") board.polygon(corners, options);
+  }
+
+  for (const line of painting.lines) {
+    context.globalAlpha = line.faded ? 0.25 : 1;
+
+    const stands = emphasized.has(line.id);
+    const options = { seed: seedOf(line.id), stroke: stands ? accent : ink, strokeWidth: stands ? 3 : 2, roughness: 1, preserveVertices: true };
+    const { from, to } = line;
+
+    // An end on a component is cut where the line leaves that component's outline, then pulled back by the gap.
+    const [x1, y1] = from.box ? edgePoint(from.box, from.outline ?? "Rectangle", to.x, to.y) : [from.x, from.y];
+    const [x2, y2] = to.box ? edgePoint(to.box, to.outline ?? "Rectangle", from.x, from.y) : [to.x, to.y];
+    const length = Math.hypot(x2 - x1, y2 - y1);
+    const startGap = from.box ? lineGap : 0;
+    const endGap = to.box ? lineGap : 0;
+
+    // Components that touch or overlap leave no room for a line between them.
+    if (length <= startGap + endGap) continue;
+
+    const ux = (x2 - x1) / length;
+    const uy = (y2 - y1) / length;
+    const startX = x1 + ux * startGap;
+    const startY = y1 + uy * startGap;
+    const endX = x2 - ux * endGap;
+    const endY = y2 - uy * endGap;
+
+    board.line(startX, startY, endX, endY, options);
+
+    if (line.heads === "End" || line.heads === "Both") board.linearPath(arrowhead(endX, endY, ux, uy), options);
+
+    if (line.heads === "Start" || line.heads === "Both") board.linearPath(arrowhead(startX, startY, -ux, -uy), options);
   }
 }

@@ -56,11 +56,15 @@
                 "size": { "width": 220, "height": 120 }, 
                 "label": "Database", 
                 "detail": "On disk" 
-            }
+            },
+            { "type": "arrow", "id": "opens", "from": "browser", "to": "app", "label": "opens" },
+            { "type": "arrow", "id": "asks", "from": "app", "to": "cache", "label": "asks" },
+            { "type": "arrow", "id": "miss", "from": "cache", "to": "database", "label": "on a miss" },
+            { "type": "arrow", "id": "fast", "from": { "x": 700, "y": 80 }, "to": "cache", "label": "fast" }
           ],
           "steps": [
             { "title": "Ask the cache", "camera": ["app", "cache"], "notes": "Memory answers in under a millisecond.", "actions": [ { "do": "highlight", "components": ["cache"] } ] },
-            { "title": "Miss, load from disk", "camera": ["cache", "database"] },
+            { "title": "Miss, load from disk", "camera": ["cache", "database"], "actions": [ { "do": "highlight", "components": ["miss"] } ] },
             { "title": "Keep the copy", "camera": ["cache"] },
             { "title": "Whole app", "camera": ["cache", "database", "app"] }
           ]

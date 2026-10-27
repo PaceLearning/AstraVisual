@@ -39,6 +39,13 @@
     transition: opacity 0.5s ease;
 }
 
+/* A line's label sits on the line, centred on its middle; its view decides how it looks. */
+.av-label {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
 /* A component the camera isn't on fades back; its outline fades on the canvas to the same opacity. */
 .av-faded {
     opacity: 0.25;

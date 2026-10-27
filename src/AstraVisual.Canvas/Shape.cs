@@ -25,9 +25,28 @@ internal sealed record Area(double X, double Y, double Width, double Height);
 internal sealed record StepView(Area? Area, IReadOnlyList<string>? Focus, IReadOnlyList<string> Emphasized);
 
 /// <summary>
+/// One end of a line the canvas paints: the point it heads from, and for an end on a component, that component's box
+/// and outline, where the line is cut.
+/// </summary>
+/// <param name="X">The end's point across, the middle of the component for an end on one.</param>
+/// <param name="Y">The end's point down.</param>
+/// <param name="Box">The box of the component the end is on, or null for an end at a place.</param>
+/// <param name="Outline">The outline of the component the end is on, or null for an end at a place.</param>
+internal sealed record LineEnd(double X, double Y, Area? Box, Outline? Outline);
+
+/// <summary>One line the canvas paints, between two ends, sent to the browser as JSON.</summary>
+/// <param name="Id">The line component's id, which seeds the wobble.</param>
+/// <param name="From">Where the line starts.</param>
+/// <param name="To">Where the line ends.</param>
+/// <param name="Heads">Which ends get an arrowhead.</param>
+/// <param name="Faded">Whether the camera is elsewhere, so the line fades back.</param>
+internal sealed record LineShape(string Id, LineEnd From, LineEnd To, LineHeads Heads, bool Faded);
+
+/// <summary>
 /// The source generated JSON information for what the board sends to the browser, so nothing is found by reflection.
 /// </summary>
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, UseStringEnumConverter = true)]
 [JsonSerializable(typeof(IReadOnlyList<Shape>))]
+[JsonSerializable(typeof(IReadOnlyList<LineShape>))]
 [JsonSerializable(typeof(StepView))]
 internal sealed partial class CanvasJson : JsonSerializerContext;

@@ -6,8 +6,10 @@
 @inject IJSRuntime JS
 
 @* Draws a board that was checked: its title above it, a canvas underneath with each component's outline, and each
-   component's view in a box at its place and size on top. Components whose type has no view are left out. With a Step,
-   the camera frames that step's components, the rest fade back, and each view gets the effects that step applies to it. *@
+   component's view in a box at its place and size on top. A component registered as a line is drawn between its
+   anchors instead, with its view, if it has one, as a label in the middle. Components whose type has no view and isn't a
+   line are left out. With a Step, the camera frames that step's components, the rest fade back, and each view gets the
+   effects that step applies to it. *@
 <figure class="av-figure">
     @if (Spec.Title is not null)
     {
@@ -32,6 +34,7 @@
     private double width;
     private double height;
     private string shapes = "[]";
+    private string lines = "[]";
     private string stepView = "{}";
     private IReadOnlyList<Placement> placements = [];
     private ElementReference frame;
@@ -48,7 +51,10 @@
     {
         var found = new List<Placement>();
         var outlines = new List<Shape>();
+        var drawn = new List<LineShape>();
+        var pending = new List<(ComponentSpec Component, ComponentRegistration Registration, Line Line)>();
         var areas = new Dictionary<string, Area>(StringComparer.Ordinal);
+        var outlineOf = new Dictionary<string, Outline>(StringComparer.Ordinal);
         var step = Step is { } index && index >= 0 && index < (Spec.Steps?.Count ?? 0) ? Spec.Steps![index] : null;
         var camera = step?.Camera;
         var actions = step?.Actions ?? [];
@@ -63,27 +69,31 @@
         var right = 0.0;
         var bottom = 0.0;
 
+        // What DynamicComponent does inside, written out because the trim analyzer refuses DynamicComponent in markup.
+        Func<ComponentSpec, ComponentRegistration, RenderFragment> viewOf = (component, registration) => builder =>
+        {
+            builder.OpenComponent(0, registration.View!);
+            builder.AddComponentParameter(1, nameof(ComponentView<>.Spec), component);
+            builder.AddComponentParameter(2, nameof(ComponentView<>.Effects), (IReadOnlyList<Effect>)(effects.GetValueOrDefault(component.Id) ?? []));
+            builder.AddComponentParameter(3, nameof(ComponentView<>.Step), Step);
+            builder.CloseComponent();
+        };
+
         foreach (var component in Spec.Components)
         {
             var registration = Catalog.Find(component);
+            var line = registration?.FindLine(component);
 
-            if (registration?.View is null || (component.Size ?? registration.DefaultSize) is not { } box)
+            // Lines are drawn once every box is placed, since they need to know where the boxes are.
+            if (registration is not null && line is not null)
+                pending.Add((component, registration, line));
+
+            if (line is not null || registration?.View is null || (component.Size ?? registration.DefaultSize) is not { } box)
                 continue;
 
             var at = component.At ?? new Point(next, Margin);
             var style = string.Create(CultureInfo.InvariantCulture, $"left: {at.X}px; top: {at.Y}px; width: {box.Width}px; height: {box.Height}px;");
-
-            IReadOnlyList<Effect> applied = effects.GetValueOrDefault(component.Id) ?? [];
-
-            // What DynamicComponent does inside, written out because the trim analyzer refuses DynamicComponent in markup.
-            RenderFragment view = builder =>
-            {
-                builder.OpenComponent(0, registration.View);
-                builder.AddComponentParameter(1, nameof(ComponentView<>.Spec), component);
-                builder.AddComponentParameter(2, nameof(ComponentView<>.Effects), applied);
-                builder.AddComponentParameter(3, nameof(ComponentView<>.Step), Step);
-                builder.CloseComponent();
-            };
+            var view = viewOf(component, registration);
 
             next = component.At is null ? next + box.Width + Margin : next;
             right = Math.Max(right, at.X + box.Width);
@@ -92,10 +102,41 @@
             var faded = camera is { Count: > 0 } && !camera.Contains(component.Id);
 
             areas[component.Id] = new Area(at.X, at.Y, box.Width, box.Height);
+            outlineOf[component.Id] = registration.Outline;
             found.Add(new Placement(component.Id, view, style, faded ? "av-component av-faded" : "av-component"));
 
             if (registration.Outline != Outline.None)
                 outlines.Add(new Shape(component.Id, at.X, at.Y, box.Width, box.Height, registration.Outline));
+        }
+
+        // An end on a component heads from that component's middle and is cut at its outline; an end at a place is used as
+        // it is. An end on a component that wasn't placed can't be drawn, and neither can its line.
+        Func<Anchor, LineEnd?> endOf = anchor => anchor switch
+        {
+            Anchor.AtPoint { Point: var point } => new LineEnd(point.X, point.Y, null, null),
+            Anchor.OnComponent { Id: var id } when areas.TryGetValue(id, out var box) => new LineEnd(box.X + box.Width / 2, box.Y + box.Height / 2, box, outlineOf[id]),
+            _ => null,
+        };
+
+        foreach (var (component, registration, line) in pending)
+        {
+            if (endOf(line.From) is not { } start || endOf(line.To) is not { } end)
+                continue;
+
+            var anchored = new[] { line.From, line.To }.OfType<Anchor.OnComponent>().Select(anchor => anchor.Id).ToList();
+            var faded = camera is { Count: > 0 } && !camera.Contains(component.Id) && (anchored.Count == 0 || !anchored.All(camera.Contains));
+            var label = registration.View is not null ? registration.DefaultSize : null;
+            var middle = new Point((start.X + end.X) / 2, (start.Y + end.Y) / 2);
+            var labelStyle = label is null ? "" : string.Create(CultureInfo.InvariantCulture, $"left: {middle.X - label.Width / 2}px; top: {middle.Y - label.Height / 2}px; width: {label.Width}px; height: {label.Height}px;");
+
+            // The line's area lets a step's camera frame it like any component.
+            areas[component.Id] = new Area(Math.Min(start.X, end.X), Math.Min(start.Y, end.Y), Math.Abs(end.X - start.X), Math.Abs(end.Y - start.Y));
+            right = Math.Max(right, Math.Max(start.X, end.X));
+            bottom = Math.Max(bottom, Math.Max(start.Y, end.Y));
+            drawn.Add(new LineShape(component.Id, start, end, line.Heads, faded));
+
+            if (label is not null)
+                found.Add(new Placement(component.Id, viewOf(component, registration), labelStyle, faded ? "av-component av-label av-faded" : "av-component av-label"));
         }
 
         var canvas = Spec.Canvas ?? new Size(right + Margin, bottom + Margin);
@@ -110,6 +151,7 @@
         width = canvas.Width;
         height = canvas.Height;
         shapes = JsonSerializer.Serialize(outlines, CanvasJson.Default.IReadOnlyListShape);
+        lines = JsonSerializer.Serialize(drawn, CanvasJson.Default.IReadOnlyListLineShape);
         stepView = JsonSerializer.Serialize(new StepView(area, area is null ? null : focus, emphasized), CanvasJson.Default.StepView);
         placements = found;
     }
@@ -118,7 +160,7 @@
     {
         module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./_content/AstraVisual.Canvas/dist/canvas.js");
 
-        await module.InvokeVoidAsync("draw", frame, ink, width, height, shapes, stepView);
+        await module.InvokeVoidAsync("draw", frame, ink, width, height, shapes, lines, stepView);
     }
 
     public async ValueTask DisposeAsync()

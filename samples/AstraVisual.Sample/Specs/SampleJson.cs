@@ -8,4 +8,5 @@ namespace AstraVisual.Sample;
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 [JsonSerializable(typeof(CardSpec))]
 [JsonSerializable(typeof(HighlightSpec))]
+[JsonSerializable(typeof(ArrowSpec))]
 internal sealed partial class SampleJson : JsonSerializerContext;

@@ -1,0 +1,9 @@
+@namespace AstraVisual.Sample
+@inherits ComponentView<ArrowSpec>
+@implements IReactsToEffect<Emphasize>
+
+@* The arrow's label, sitting on the line; the board draws the line itself. *@
+@if (Spec.Label is not null)
+{
+    <span class="label @(IsEffectActive<Emphasize>() ? "emphasized" : "")">@Spec.Label</span>
+}
