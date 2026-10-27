@@ -46,6 +46,17 @@
     justify-content: center;
 }
 
+/* A step action's view fades in when its step starts. */
+.av-action {
+    animation: av-appear 0.3s ease;
+}
+
+@keyframes av-appear {
+    from {
+        opacity: 0;
+    }
+}
+
 /* A component the camera isn't on fades back; its outline fades on the canvas to the same opacity. */
 .av-faded {
     opacity: 0.25;

@@ -8,8 +8,8 @@
 @* Draws a board that was checked: its title above it, a canvas underneath with each component's outline, and each
    component's view in a box at its place and size on top. A component registered as a line is drawn between its
    anchors instead, with its view, if it has one, as a label in the middle. Components whose type has no view and isn't a
-   line are left out. With a Step, the camera frames that step's components, the rest fade back, and each view gets the
-   effects that step applies to it. *@
+   line are left out. With a Step, the camera frames that step's components, the rest fade back, each view gets the
+   effects that step applies to it, and each of the step's actions that has a view shows beside what it is anchored on. *@
 <figure class="av-figure">
     @if (Spec.Title is not null)
     {
@@ -30,6 +30,7 @@
 
 @code {
     private const double Margin = 40;
+    private const double ActionGap = 16;
     private string size = "";
     private double width;
     private double height;
@@ -74,7 +75,8 @@
         {
             builder.OpenComponent(0, registration.View!);
             builder.AddComponentParameter(1, nameof(ComponentView<>.Spec), component);
-            builder.AddComponentParameter(2, nameof(ComponentView<>.Effects), (IReadOnlyList<Effect>)(effects.GetValueOrDefault(component.Id) ?? []));
+            builder.AddComponentParameter(2, nameof(ComponentView<>.Effects),
+(IReadOnlyList<Effect>)(effects.GetValueOrDefault(component.Id) ?? []));
             builder.AddComponentParameter(3, nameof(ComponentView<>.Step), Step);
             builder.CloseComponent();
         };
@@ -114,7 +116,8 @@
         Func<Anchor, LineEnd?> endOf = anchor => anchor switch
         {
             Anchor.AtPoint { Point: var point } => new LineEnd(point.X, point.Y, null, null),
-            Anchor.OnComponent { Id: var id } when areas.TryGetValue(id, out var box) => new LineEnd(box.X + box.Width / 2, box.Y + box.Height / 2, box, outlineOf[id]),
+            Anchor.OnComponent { Id: var id } when areas.TryGetValue(id, out var box) => new LineEnd(box.X + box.Width / 2, box.Y +
+box.Height / 2, box, outlineOf[id]),
             _ => null,
         };
 
@@ -133,7 +136,8 @@
                 _ => Math.Min(a / Math.Abs(dx), b / Math.Abs(dy)),
             };
 
-            return from.Box is null || (dx == 0 && dy == 0) ? new Point(from.X, from.Y) : new Point(from.X + dx * t, from.Y + dy * t);
+            return from.Box is null || (dx == 0 && dy == 0) ? new Point(from.X, from.Y) : new Point(from.X + dx * t, from.Y + dy *
+t);
         };
 
         foreach (var (component, registration, line) in pending)
@@ -142,15 +146,18 @@
                 continue;
 
             var anchored = new[] { line.From, line.To }.OfType<Anchor.OnComponent>().Select(anchor => anchor.Id).ToList();
-            var faded = camera is { Count: > 0 } && !camera.Contains(component.Id) && (anchored.Count == 0 || !anchored.All(camera.Contains));
+            var faded = camera is { Count: > 0 } && !camera.Contains(component.Id) && (anchored.Count == 0 ||
+!anchored.All(camera.Contains));
             var label = registration.View is not null ? registration.DefaultSize : null;
             var shownStart = cut(start, end);
             var shownEnd = cut(end, start);
             var middle = new Point((shownStart.X + shownEnd.X) / 2, (shownStart.Y + shownEnd.Y) / 2);
-            var labelStyle = label is null ? "" : string.Create(CultureInfo.InvariantCulture, $"left: {middle.X - label.Width / 2}px; top: {middle.Y - label.Height / 2}px; width: {label.Width}px; height: {label.Height}px;");
+            var labelStyle = label is null ? "" : string.Create(CultureInfo.InvariantCulture, $"left: {middle.X - label.Width /
+2}px; top: {middle.Y - label.Height / 2}px; width: {label.Width}px; height: {label.Height}px;");
 
             // The line's area lets a step's camera frame it like any component.
-            areas[component.Id] = new Area(Math.Min(start.X, end.X), Math.Min(start.Y, end.Y), Math.Abs(end.X - start.X), Math.Abs(end.Y - start.Y));
+            areas[component.Id] = new Area(Math.Min(start.X, end.X), Math.Min(start.Y, end.Y), Math.Abs(end.X - start.X),
+Math.Abs(end.Y - start.Y));
             right = Math.Max(right, Math.Max(start.X, end.X));
             bottom = Math.Max(bottom, Math.Max(start.Y, end.Y));
             drawn.Add(new LineShape(component.Id, start, end, line.Heads, faded));
@@ -159,12 +166,58 @@
                 found.Add(new Placement(component.Id, viewOf(component, registration), labelStyle, faded ? "av-component av-label av-faded" : "av-component av-label"));
         }
 
+        // Each of the step's actions that has a view gets a box beside the component it is anchored on, after any earlier
+        // one on the same side of the same component, or at its place, and the camera widens to include it.
+        var filled = new Dictionary<(string Id, Side Side), double>();
+        var shown = new List<Area>();
+
+        Func<StepActionSpec, StepActionRegistration, RenderFragment> actionViewOf = (action, registration) => builder =>
+        {
+            builder.OpenComponent(0, registration.View!);
+            builder.AddComponentParameter(1, nameof(StepActionView<>.Spec), action);
+            builder.AddComponentParameter(2, nameof(StepActionView<>.Step), Step ?? 0);
+            builder.CloseComponent();
+        };
+
+        for (var j = 0; j < actions.Count; j++)
+        {
+            var registration = StepActions.Find(actions[j]);
+            var place = registration?.FindPlace(actions[j]);
+            var id = place?.At is Anchor.OnComponent on ? on.Id : null;
+            var target = id is null ? null : areas.GetValueOrDefault(id);
+            var point = place?.At is Anchor.AtPoint { Point: var at } ? at : null;
+
+            if (registration?.View is null || registration.DefaultSize is not { } box || place is null || (target is null && point is null))
+                continue;
+
+            var key = (id ?? "", place.Side);
+            var before = filled.GetValueOrDefault(key);
+            var x = point?.X ?? place.Side switch
+            {
+                Side.Right => target!.X + target.Width + ActionGap,
+                Side.Left => target!.X - box.Width - ActionGap,
+                _ => target!.X + before,
+            };
+            var y = point?.Y ?? place.Side switch
+            {
+                Side.Above => target!.Y - box.Height - ActionGap,
+                Side.Below => target!.Y + target.Height + ActionGap,
+                _ => target!.Y + before,
+            };
+            var actionStyle = string.Create(CultureInfo.InvariantCulture, $"left: {x}px; top: {y}px; width: {box.Width}px; height: {box.Height}px;");
+
+            filled[key] = before + (place.Side is Side.Right or Side.Left ? box.Height : box.Width) + ActionGap;
+            shown.Add(new Area(x, y, box.Width, box.Height));
+            found.Add(new Placement($"steps[{Step}].actions[{j}]", actionViewOf(actions[j], registration), actionStyle, "av-component av-action"));
+        }
+
         var canvas = Spec.Canvas ?? new Size(right + Margin, bottom + Margin);
         var focus = camera?.Where(areas.ContainsKey).ToList();
-        var framed = focus?.Select(id => areas[id]).ToList();
+        var framed = focus is { Count: > 0 } ? focus.Select(id => areas[id]).Concat(shown).ToList() : null;
         var left = framed?.Min(placed => placed.X) ?? 0;
         var top = framed?.Min(placed => placed.Y) ?? 0;
-        var area = framed is { Count: > 0 } ? new Area(left, top, framed.Max(placed => placed.X + placed.Width) - left, framed.Max(placed => placed.Y + placed.Height) - top) : null;
+        var area = framed is { Count: > 0 } ? new Area(left, top, framed.Max(placed => placed.X + placed.Width) - left,
+framed.Max(placed => placed.Y + placed.Height) - top) : null;
         var emphasized = effects.Where(pair => pair.Value.OfType<Emphasize>().Any()).Select(pair => pair.Key).ToList();
 
         size = string.Create(CultureInfo.InvariantCulture, $"width: {canvas.Width}px; height: {canvas.Height}px;");
@@ -172,7 +225,8 @@
         height = canvas.Height;
         shapes = JsonSerializer.Serialize(outlines, CanvasJson.Default.IReadOnlyListShape);
         lines = JsonSerializer.Serialize(drawn, CanvasJson.Default.IReadOnlyListLineShape);
-        stepView = JsonSerializer.Serialize(new StepView(area, area is null ? null : focus, emphasized), CanvasJson.Default.StepView);
+        stepView = JsonSerializer.Serialize(new StepView(area, area is null ? null : focus, emphasized),
+CanvasJson.Default.StepView);
         placements = found;
     }
 
@@ -199,6 +253,6 @@
         }
     }
 
-    /// <summary>One component's view, the box it sits in, and its classes, which fade it when the camera is elsewhere.</summary>
+    /// <summary>One view, the box it sits in, and its classes, which fade it when the camera is elsewhere.</summary>
     private sealed record Placement(string Id, RenderFragment View, string Style, string Class);
 }

@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 using FluentValidation;
@@ -15,17 +16,34 @@ public abstract record StepActionRegistration
     /// <summary>The record the action's JSON is read into.</summary>
     public abstract Type Spec { get; }
 
+    /// <summary>
+    /// The <see cref="StepActionView{TSpec}"/> that draws the action while its step plays; without one, the action only
+    /// applies effects. The annotation keeps the whole view when the app is trimmed, which is what Blazor asks of any
+    /// component it builds from a type.
+    /// </summary>
+    [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)]
+    public Type? View { get; init; }
+
+    /// <summary>The size of the box the action's view sits in, in board units.</summary>
+    public Size? DefaultSize { get; init; }
+
     /// <summary>Reads <paramref name="json"/> into this type's record, or gives back what is wrong at <paramref name="path"/>.</summary>
     public abstract ReadResult<StepActionSpec> Read(JsonElement json, string path);
 
     /// <summary>Checks <paramref name="spec"/> against this type's own rules, giving back what is wrong at <paramref name="path"/>.</summary>
     public abstract IReadOnlyList<Problem> Validate(StepActionSpec spec, string path);
 
-    /// <summary>Every component id <paramref name="spec"/> points at, at its path inside <paramref name="path"/>.</summary>
+    /// <summary>
+    /// Every component id <paramref name="spec"/> points at, at its path inside <paramref name="path"/>: the fields it
+    /// marked as references, and the component its view is anchored on.
+    /// </summary>
     public abstract IReadOnlyList<Reference> FindReferences(StepActionSpec spec, string path);
 
     /// <summary>Every effect <paramref name="spec"/> applies, with each target's path inside <paramref name="path"/>.</summary>
     public abstract IReadOnlyList<AppliedEffect> FindEffects(StepActionSpec spec, string path);
+
+    /// <summary>Where <paramref name="spec"/>'s view goes, or null when it has no place or its anchor is missing.</summary>
+    public abstract Place? FindPlace(StepActionSpec spec);
 }
 
 /// <summary>
@@ -45,6 +63,9 @@ public sealed record StepActionRegistration<TSpec> : StepActionRegistration wher
 
     /// <summary>The effects the action applies, such as a highlight emphasizing its components; without them, it applies none.</summary>
     public StepEffects<TSpec>? Effects { get; init; }
+
+    /// <summary>Where the action's view goes, such as to the right of a component; without it, the view isn't placed.</summary>
+    public SpecPlace<TSpec>? Place { get; init; }
 
     /// <inheritdoc/>
     public override Type Spec => typeof(TSpec);
@@ -74,10 +95,14 @@ public sealed record StepActionRegistration<TSpec> : StepActionRegistration wher
     /// <inheritdoc/>
     public override IReadOnlyList<Reference> FindReferences(StepActionSpec spec, string path)
     {
-        if (References is null || spec is not TSpec typed)
+        if (spec is not TSpec typed)
             return [];
 
-        return [.. References.Find(typed).Select(reference => reference with { Path = JsonPaths.Property(path, reference.Path) })];
+        var place = Place?.Find(typed);
+        IReadOnlyList<Reference> marked = References?.Find(typed) ?? [];
+        IReadOnlyList<Reference> anchored = place?.At is Anchor.OnComponent on ? [new Reference(place.AtPath, on.Id)] : [];
+
+        return [.. marked.Concat(anchored).Select(reference => reference with { Path = JsonPaths.Property(path, reference.Path) })];
     }
 
     /// <inheritdoc/>
@@ -87,5 +112,11 @@ public sealed record StepActionRegistration<TSpec> : StepActionRegistration wher
             return [];
 
         return [.. Effects.Find(typed).Select(applied => applied with { Path = JsonPaths.Property(path, applied.Path) })];
+    }
+
+    /// <inheritdoc/>
+    public override Place? FindPlace(StepActionSpec spec)
+    {
+        return spec is TSpec typed ? Place?.Find(typed) : null;
     }
 }

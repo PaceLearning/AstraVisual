@@ -63,7 +63,7 @@
             { "type": "arrow", "id": "fast", "from": { "x": 700, "y": 80 }, "to": "cache", "label": "fast" }
           ],
           "steps": [
-            { "title": "Ask the cache", "camera": ["app", "cache"], "notes": "Memory answers in under a millisecond.", "actions": [ { "do": "highlight", "components": ["cache"] } ] },
+            { "title": "Ask the cache", "camera": ["app", "cache"], "notes": "Memory answers in under a millisecond.", "actions": [ { "do": "highlight", "components": ["cache"] }, { "do": "popup", "at": "cache", "text": "Memory answers in under a millisecond." } ] },
             { "title": "Miss, load from disk", "camera": ["cache", "database"], "actions": [ { "do": "highlight", "components": ["miss"] } ] },
             { "title": "Keep the copy", "camera": ["cache"] },
             { "title": "Whole app", "camera": ["cache", "database", "app"] }

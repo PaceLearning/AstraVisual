@@ -91,5 +91,25 @@ public static class RegistrationExtension
 
             return services;
         }
+
+        /// <summary>
+        /// Registers a type of step action that is drawn by <typeparamref name="TView"/> while its step plays, in a box of
+        /// <paramref name="defaultSize"/> placed where <paramref name="place"/> says, found in JSON by
+        /// <paramref name="name"/>, read with <paramref name="json"/> and, when given, checked with
+        /// <paramref name="validator"/> and <paramref name="references"/>, applying the effects <paramref name="effects"/>
+        /// says.
+        /// </summary>
+        /// <typeparam name="TSpec">The record the action's JSON is read into.</typeparam>
+        /// <typeparam name="TView">The Razor view that draws the action.</typeparam>
+        public IServiceCollection AddStepAction<TSpec, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] TView>(string name, JsonTypeInfo<TSpec> json, Size defaultSize, IValidator<TSpec>? validator = null, SpecReferences<TSpec>? references = null, StepEffects<TSpec>? effects = null, SpecPlace<TSpec>? place = null) where TSpec : StepActionSpec where TView : StepActionView<TSpec>
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(name);
+            ArgumentNullException.ThrowIfNull(json);
+            ArgumentNullException.ThrowIfNull(defaultSize);
+
+            services.AddSingleton<StepActionRegistration>(new StepActionRegistration<TSpec> { Name = name, Json = json, Validator = validator, References = references, Effects = effects, Place = place, View = typeof(TView), DefaultSize = defaultSize });
+
+            return services;
+        }
     }
 }

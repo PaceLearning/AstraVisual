@@ -27,6 +27,12 @@ public sealed class StepActionCatalog
         return _stepActions.GetValueOrDefault(name);
     }
 
+    /// <summary>The registration <paramref name="stepAction"/> was read with, or null when there is none.</summary>
+    public StepActionRegistration? Find(StepActionSpec stepAction)
+    {
+        return _stepActions.Values.FirstOrDefault(registration => registration.Spec == stepAction.GetType());
+    }
+
     /// <summary>
     /// Checks <paramref name="stepAction"/> against the rules of the registration it was read with, giving back what is
     /// wrong at <paramref name="path"/>.

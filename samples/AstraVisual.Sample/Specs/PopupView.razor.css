@@ -1,0 +1,11 @@
+.popup {
+    height: 100%;
+    box-sizing: border-box;
+    padding: 8px 12px;
+    border-radius: 8px;
+    background: var(--av-surface);
+    color: var(--av-fg);
+    box-shadow: var(--av-sticky-shadow);
+    font-family: var(--av-hand);
+    font-size: 16px;
+}
