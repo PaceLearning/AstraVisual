@@ -13,28 +13,29 @@ namespace AstraVisual.Mcp;
 /// </summary>
 /// <remarks>
 /// Builds the tools over the boards in <paramref name="store"/>, describing them with <paramref name="guide"/>, checking
-/// them with <paramref name="checker"/>, writing them with <paramref name="writer"/> and deleting components with
-/// <paramref name="deleter"/>.
+/// them with <paramref name="checker"/>, writing them with <paramref name="writer"/>, outlining them with
+/// <paramref name="outline"/> and deleting components with <paramref name="deleter"/>.
 /// </remarks>
 [McpServerToolType]
-public sealed class BoardTools(IBoardStore store, BoardGuide guide, BoardChecker checker, BoardWriter writer, BoardDeleter deleter)
+public sealed class BoardTools(IBoardStore store, BoardGuide guide, BoardChecker checker, BoardWriter writer, BoardOutline outline, BoardDeleter deleter)
 {
     // How to use the tools together, after the guide.
     private const string Work = """
         ## Working on a board
 
-        Use list_boards to find the board and get_board to see what is on it. For a small change, use the tools that change
-        a piece at a time: add_components, update_component, remove_components, and add_step, update_step, remove_step and
-        move_step; they keep everything else on the board as it is, including what a person drew meanwhile. To rewrite the
-        whole board, change its JSON, check_board until it has no problems, then set_board. Keep the ids of things you
-        don't mean to change, so lines and steps that point at them still work. Every change is checked first, and nothing
-        is saved while a problem is left.
+        Use list_boards to find the board, then get_outline for a short summary of what is on it and where, and get_board
+        when you need its whole JSON. For a small change, use the tools that change a piece at a time: add_components,
+        update_component, remove_components, and add_step, update_step, remove_step and move_step; they keep everything
+        else on the board as it is, including what a person drew meanwhile. To rewrite the whole board, change its JSON,
+        check_board until it has no problems, then set_board. Keep the ids of things you don't mean to change, so lines and
+        steps that point at them still work. Every change is checked first, and nothing is saved while a problem is left.
         """;
 
     private readonly IBoardStore _store = store;
     private readonly BoardGuide _guide = guide;
     private readonly BoardChecker _checker = checker;
     private readonly BoardWriter _writer = writer;
+    private readonly BoardOutline _outline = outline;
     private readonly BoardDeleter _deleter = deleter;
 
     /// <summary>How to write a board with the app's pieces.</summary>
@@ -66,6 +67,18 @@ public sealed class BoardTools(IBoardStore store, BoardGuide guide, BoardChecker
             return $"There is no board '{id}'. Use list_boards to find the ids.";
 
         return _writer.Write(board);
+    }
+
+    /// <summary>A short outline of one board.</summary>
+    [McpServerTool(Name = "get_outline", ReadOnly = true), Description("Gives back a short outline of a board, much smaller than its JSON: its title and canvas, each component's id, type, place and size and its own text, and each step's title, camera and actions. Read this first to see what is on a board and where; use get_board when you need the whole JSON.")]
+    public async Task<string> GetOutline([Description("The board's id, from list_boards.")] string id, CancellationToken cancellation)
+    {
+        var board = await _store.GetAsync(id, cancellation);
+
+        if (board is null)
+            return $"There is no board '{id}'. Use list_boards to find the ids.";
+
+        return _outline.Write(board);
     }
 
     /// <summary>What is wrong with a board, without saving it.</summary>
