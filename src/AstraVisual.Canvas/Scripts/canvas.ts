@@ -510,9 +510,23 @@ function paint(painting: Painting): void {
     // Components that touch or overlap leave no room for a line between them.
     if (!room) continue;
 
+    // The line is cut where its label sits, so the words float with nothing behind them.
+    const words = label && (label.textContent?.trim() || label.querySelector("input")) ? label : null;
+
+    context.save();
+
+    if (words) {
+      context.beginPath();
+      context.rect(-1e5, -1e5, 2e5, 2e5);
+      context.rect(middleX - words.offsetWidth / 2, middleY - words.offsetHeight / 2, words.offsetWidth, words.offsetHeight);
+      context.clip("evenodd");
+    }
+
     if (via) board.curve([[startX, startY], [via.x, via.y], [endX, endY]], options);
 
     if (!via) board.line(startX, startY, endX, endY, options);
+
+    context.restore();
 
     if (line.heads === "End" || line.heads === "Both") board.linearPath(arrowhead(endX, endY, endUx, endUy), options);
 

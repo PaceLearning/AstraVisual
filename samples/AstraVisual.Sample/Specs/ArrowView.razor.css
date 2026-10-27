@@ -1,7 +1,7 @@
-/* The label covers the line under it with the paper colour, so the words read cleanly. */
+/* The label floats on the line, which the board cuts where the label sits. */
 .label {
     padding: 0 6px;
-    background: var(--av-paper);
+    background: transparent;
     color: var(--av-fg);
     font-family: var(--av-hand);
     font-size: 16px;
