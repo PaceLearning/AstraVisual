@@ -9,6 +9,7 @@ import { arrowhead, edgePoint, type Box, type Outline } from "./drawing/edges";
 import { watchFit } from "./drawing/fit";
 import { watchKeys } from "./drawing/keys";
 import { watchLines, type Bend, type DrawnLine, type LineEdit } from "./drawing/lines";
+import { watchPan } from "./drawing/pan";
 import { watchResize } from "./drawing/resize";
 import { seedOf } from "./drawing/seed";
 import { watchSelect } from "./drawing/select";
@@ -60,6 +61,7 @@ interface StepView {
   area: Area | null;
   focus: string[] | null;
   emphasized: string[];
+  index: number | null;
 }
 
 // The board's C# side, which the script tells about what a person did.
@@ -109,6 +111,10 @@ interface Painting {
   boxing: Box | null;
   // A box whose corner handle is being dragged, with its size so far, so its outline and lines follow it.
   resizing: { id: string; box: Box } | null;
+  // The person's own pan, in screen pixels, and zoom, as a factor, on top of where the step's camera puts the board.
+  view: { x: number; y: number; zoom: number };
+  // The paint waiting for a person to stop zooming.
+  sharpen: number;
   editor: Editor | null;
   stop: () => void;
 }
@@ -116,6 +122,14 @@ interface Painting {
 // The space the camera leaves around the components it frames, in board units, and how far it may zoom in.
 const cameraMargin = 40;
 const cameraMaxScale = 2;
+
+// How far a person may zoom out and in, as a factor of where the camera puts the board.
+const zoomLeast = 0.1;
+const zoomMost = 5;
+
+// The largest canvas painted, along a side and in all, since a bigger one is slow or fails to draw at all.
+const canvasMostSide = 16384;
+const canvasMostPixels = 32 * 1024 * 1024;
 
 // The space a line leaves between its end and the outline of the component it is anchored on, as Excalidraw does.
 const lineGap = 8;
@@ -138,6 +152,7 @@ export function draw(
   editor: Editor | null,
 ): void {
   const painting = paintings.get(canvas) ?? start(frame, canvas);
+  const step = JSON.parse(view) as StepView;
 
   // A drag moved boxes ahead of the board; now the board has drawn them where they belong.
   for (const element of frame.querySelectorAll<HTMLElement>(".av-component")) element.style.translate = "";
@@ -156,8 +171,10 @@ export function draw(
     shapes: JSON.parse(json) as Shape[],
     lines: JSON.parse(linesJson) as LineShape[],
     strokes: JSON.parse(strokesJson) as StrokeShape[],
-    step: JSON.parse(view) as StepView,
+    step,
     scale: 0,
+    // Another step moves the camera there, and takes away the person's own pan and zoom.
+    view: step.index === painting.step.index ? painting.view : { x: 0, y: 0, zoom: 1 },
     tool,
     selection,
     offset: null,
@@ -190,7 +207,7 @@ function start(frame: HTMLElement, canvas: HTMLCanvasElement): Painting {
     shapes: [],
     lines: [],
     strokes: [],
-    step: { area: null, focus: null, emphasized: [] },
+    step: { area: null, focus: null, emphasized: [], index: null },
     scale: 0,
     placed: false,
     tool: null,
@@ -206,6 +223,8 @@ function start(frame: HTMLElement, canvas: HTMLCanvasElement): Painting {
     editing: null,
     boxing: null,
     resizing: null,
+    view: { x: 0, y: 0, zoom: 1 },
+    sharpen: 0,
     editor: null,
     stop: () => {},
   };
@@ -234,7 +253,27 @@ function start(frame: HTMLElement, canvas: HTMLCanvasElement): Painting {
   const stopDisplay = watchDisplay(() => paint(painting));
   const stopFit = watchFit(frame, () => fit(painting));
 
-  // Editing listens first, so a press that stops editing is seen before lines and the select tool act on it.
+  // Panning listens before everything else, so a press that pans isn't also a tool's.
+  const stopPan = watchPan(frame, {
+    looking: () => painting.tool === null,
+    pan: (dx, dy) => {
+      painting.view = { ...painting.view, x: painting.view.x + dx, y: painting.view.y + dy };
+      fit(painting, true);
+    },
+    // The point under the pointer stays under it: the board's place moves toward the pointer as much as it zooms.
+    zoom: (factor, clientX, clientY) => {
+      const before = painting.view;
+      const zoom = Math.min(zoomMost, Math.max(zoomLeast, before.zoom * factor));
+      const box = frame.getBoundingClientRect();
+      const across = clientX - box.left - frame.clientLeft;
+      const down = clientY - box.top - frame.clientTop;
+
+      painting.view = { x: across - (across - before.x) * (zoom / before.zoom), y: down - (down - before.y) * (zoom / before.zoom), zoom };
+      fit(painting, true);
+    },
+  });
+
+  // Editing listens next, so a press that stops editing is seen before lines and the select tool act on it.
   const stopEdit = watchEdit(frame, {
     canEdit: () => painting.tool === "select",
     edit: (id) => void painting.editor?.invokeMethodAsync("Edit", id),
@@ -333,6 +372,8 @@ function start(frame: HTMLElement, canvas: HTMLCanvasElement): Painting {
   painting.stop = () => {
     stopDisplay();
     stopFit();
+    stopPan();
+    clearTimeout(painting.sharpen);
     stopEdit();
     stopLines();
     stopResize();
@@ -349,8 +390,9 @@ function start(frame: HTMLElement, canvas: HTMLCanvasElement): Painting {
 
 // The frame takes the height of the whole board shrunk to the frame's width, never past its own size, since a
 // transform doesn't change how much room an element takes on the page. Without a camera area the board fills it that
-// way; with one, the board moves and zooms so the area sits in the middle of the frame.
-function fit(painting: Painting): void {
+// way; with one, the board moves and zooms so the area sits in the middle of the frame. The person's own pan and zoom go
+// on top, and when they move the board it jumps there instead of animating.
+function fit(painting: Painting, jump = false): void {
   const board = painting.canvas.parentElement;
   const frameWidth = painting.frame.clientWidth;
 
@@ -365,22 +407,30 @@ function fit(painting: Painting): void {
     width: area.width + cameraMargin * 2,
     height: area.height + cameraMargin * 2,
   };
-  const scale = framed ? Math.min(frameWidth / framed.width, frameHeight / framed.height, cameraMaxScale) : whole;
-  const x = framed ? frameWidth / 2 - (framed.x + framed.width / 2) * scale : 0;
-  const y = framed ? frameHeight / 2 - (framed.y + framed.height / 2) * scale : 0;
+  const camera = framed ? Math.min(frameWidth / framed.width, frameHeight / framed.height, cameraMaxScale) : whole;
+  const view = painting.view;
+  const scale = camera * view.zoom;
+  const x = view.x + view.zoom * (framed ? frameWidth / 2 - (framed.x + framed.width / 2) * camera : 0);
+  const y = view.y + view.zoom * (framed ? frameHeight / 2 - (framed.y + framed.height / 2) * camera : 0);
 
   // The first placing jumps straight there; after that the board's transition animates each move.
-  if (!painting.placed) board.style.transition = "none";
+  if (!painting.placed || jump) board.style.transition = "none";
   board.style.transform = `translate(${x}px, ${y}px) scale(${scale})`;
   painting.frame.style.height = `${frameHeight}px`;
-  if (!painting.placed) void board.offsetWidth;
+  if (!painting.placed || jump) void board.offsetWidth;
   board.style.transition = "";
   painting.placed = true;
 
   if (scale === painting.scale) return;
 
   painting.scale = scale;
-  paint(painting);
+  clearTimeout(painting.sharpen);
+
+  // Each paint makes the canvas again at the new size, so while a person zooms it waits for a pause, and the browser
+  // stretches the last paint until then.
+  if (jump) painting.sharpen = setTimeout(() => paint(painting), 150);
+
+  if (!jump) paint(painting);
 }
 
 function paint(painting: Painting): void {
@@ -390,8 +440,8 @@ function paint(painting: Painting): void {
   if (!context || painting.scale === 0) return;
 
   // The canvas gets one pixel per screen pixel at the board's scale and draws scaled, so lines stay sharp at any
-  // density and any fit. Setting its size also clears it.
-  const density = (devicePixelRatio || 1) * painting.scale;
+  // density and any fit, up to the largest canvas painted. Setting its size also clears it.
+  const density = Math.min((devicePixelRatio || 1) * painting.scale, canvasMostSide / Math.max(painting.width, painting.height), Math.sqrt(canvasMostPixels / (painting.width * painting.height)));
   canvas.width = Math.round(painting.width * density);
   canvas.height = Math.round(painting.height * density);
   context.setTransform(density, 0, 0, density, 0, 0);

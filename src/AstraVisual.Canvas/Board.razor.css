@@ -54,6 +54,24 @@
     cursor: crosshair;
 }
 
+/* Without a tool, the board is dragged around to look at it. With Space held, it is dragged around with any tool. */
+.av-looking {
+    user-select: none;
+    touch-action: none;
+    cursor: grab;
+}
+
+.av-looking .av-component,
+.av-frame[data-pan="grab"],
+.av-frame[data-pan="grab"] .av-component {
+    cursor: grab;
+}
+
+.av-frame[data-pan="grabbing"],
+.av-frame[data-pan="grabbing"] .av-component {
+    cursor: grabbing;
+}
+
 .av-component {
     position: absolute;
     box-sizing: border-box;
