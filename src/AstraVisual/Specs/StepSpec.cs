@@ -12,5 +12,5 @@ public sealed record StepSpec
     /// <summary>The ids of the components the step is about, which the camera fits; without one, the whole board.</summary>
     public IReadOnlyList<string>? Camera { get; init; }
     /// <summary>What happens during the step, in order; without any, the step only moves the camera.</summary>
-    public IReadOnlyList<StepActionSpec>? Do { get; init; }
+    public IReadOnlyList<StepActionSpec>? Actions { get; init; }
 }

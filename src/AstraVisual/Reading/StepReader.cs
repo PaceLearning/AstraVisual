@@ -55,20 +55,20 @@ public sealed class StepReader(StepActionCatalog stepActions)
             }
         }
 
-        var doPath = JsonPaths.Property(path, "do");
-        var hasDo = json.TryGetProperty("do", out var doJson);
-        List<StepActionSpec>? actions = doJson.ValueKind == JsonValueKind.Array ? [] : null;
+        var actionsPath = JsonPaths.Property(path, "actions");
+        var hasActions = json.TryGetProperty("actions", out var actionsJson);
+        List<StepActionSpec>? actions = actionsJson.ValueKind == JsonValueKind.Array ? [] : null;
 
-        if (hasDo && doJson.ValueKind is not (JsonValueKind.Null or JsonValueKind.Array))
-            problems.Add(new Problem(doPath, "A step's do must be a list of step actions."));
+        if (hasActions && actionsJson.ValueKind is not (JsonValueKind.Null or JsonValueKind.Array))
+            problems.Add(new Problem(actionsPath, "A step's actions must be a list of step actions."));
 
         if (actions is not null)
         {
             var i = 0;
 
-            foreach (var entry in doJson.EnumerateArray())
+            foreach (var entry in actionsJson.EnumerateArray())
             {
-                var read = _stepActions.Read(entry, $"{doPath}[{i}]");
+                var read = _stepActions.Read(entry, $"{actionsPath}[{i}]");
 
                 if (read is ReadResult<StepActionSpec>.Failed failed)
                     problems.AddRange(failed.Problems);
@@ -83,6 +83,6 @@ public sealed class StepReader(StepActionCatalog stepActions)
         if (problems.Count > 0)
             return ReadResult<StepSpec>.Fail(problems);
 
-        return new StepSpec { Title = title, Notes = notes, Camera = camera, Do = actions };
+        return new StepSpec { Title = title, Notes = notes, Camera = camera, Actions = actions };
     }
 }

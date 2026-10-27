@@ -69,7 +69,7 @@ public sealed class BoardValidator : AbstractValidator<BoardSpec>
         for (var i = 0; i < (board.Steps?.Count ?? 0); i++)
         {
             var camera = board.Steps![i].Camera;
-            var actions = board.Steps[i].Do ?? [];
+            var actions = board.Steps[i].Actions ?? [];
 
             for (var j = 0; j < (camera?.Count ?? 0); j++)
             {
@@ -79,7 +79,7 @@ public sealed class BoardValidator : AbstractValidator<BoardSpec>
 
             for (var j = 0; j < actions.Count; j++)
             {
-                var references = _stepActions.FindReferences(actions[j], $"steps[{i}].do[{j}]");
+                var references = _stepActions.FindReferences(actions[j], $"steps[{i}].actions[{j}]");
                 var referenced = references.Select(reference => reference.Path).ToHashSet(StringComparer.Ordinal);
 
                 foreach (var reference in references)
@@ -88,7 +88,7 @@ public sealed class BoardValidator : AbstractValidator<BoardSpec>
                         context.AddFailure(new ValidationFailure(reference.Path, $"There is no component '{reference.Id}' on the board."));
                 }
 
-                foreach (var applied in _stepActions.FindEffects(actions[j], $"steps[{i}].do[{j}]"))
+                foreach (var applied in _stepActions.FindEffects(actions[j], $"steps[{i}].actions[{j}]"))
                 {
                     var effect = _effects.Find(applied.Effect);
                     var name = applied.Effect.GetType().Name;

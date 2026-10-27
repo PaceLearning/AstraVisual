@@ -2,7 +2,7 @@ namespace AstraVisual;
 
 /// <summary>
 /// An effect a step action applies to one component, at the path of that component's id, such as
-/// <c>components[1]</c> inside a highlight or <c>steps[0].do[0].components[1]</c> on the board.
+/// <c>components[1]</c> inside a highlight or <c>steps[0].actions[0].components[1]</c> on the board.
 /// </summary>
 /// <param name="Path">Where the component's id is, written the way the JSON is nested.</param>
 /// <param name="Id">The id of the component the effect lands on.</param>

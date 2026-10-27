@@ -51,12 +51,12 @@
         var areas = new Dictionary<string, Area>(StringComparer.Ordinal);
         var step = Step is { } index && index >= 0 && index < (Spec.Steps?.Count ?? 0) ? Spec.Steps![index] : null;
         var camera = step?.Camera;
-        var actions = step?.Do ?? [];
+        var actions = step?.Actions ?? [];
         var effects = new Dictionary<string, List<Effect>>(StringComparer.Ordinal);
 
         for (var j = 0; j < actions.Count; j++)
         {
-            foreach (var applied in StepActions.FindEffects(actions[j], $"steps[{Step}].do[{j}]"))
+            foreach (var applied in StepActions.FindEffects(actions[j], $"steps[{Step}].actions[{j}]"))
                 effects[applied.Id] = [.. effects.GetValueOrDefault(applied.Id) ?? [], applied.Effect];
         }
         var next = Margin;

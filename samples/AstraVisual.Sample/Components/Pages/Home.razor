@@ -59,7 +59,7 @@
             }
           ],
           "steps": [
-            { "title": "Ask the cache", "camera": ["app", "cache"], "notes": "Memory answers in under a millisecond.", "do": [ { "do": "highlight", "components": ["cache"] } ] },
+            { "title": "Ask the cache", "camera": ["app", "cache"], "notes": "Memory answers in under a millisecond.", "actions": [ { "do": "highlight", "components": ["cache"] } ] },
             { "title": "Miss, load from disk", "camera": ["cache", "database"] },
             { "title": "Keep the copy", "camera": ["cache"] },
             { "title": "Whole app", "camera": ["cache", "database", "app"] }
@@ -82,7 +82,7 @@
                 "title": "Ask the cache", 
                 "camera": ["app", "cache"], 
                 "notes": "Memory answers in under a millisecond.", 
-                "do": 
+                "actions": 
                     [ 
                         { "do": "highlight", "components": ["cache"] } 
                     ] 

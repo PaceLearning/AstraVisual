@@ -28,10 +28,10 @@ public sealed class BoardChecker(BoardReader reader, BoardValidator validator, C
 
         for (var i = 0; i < (board.Steps?.Count ?? 0); i++)
         {
-            var actions = board.Steps![i].Do ?? [];
+            var actions = board.Steps![i].Actions ?? [];
 
             for (var j = 0; j < actions.Count; j++)
-                problems.AddRange(stepActionsCatalog.Validate(actions[j], $"steps[{i}].do[{j}]"));
+                problems.AddRange(stepActionsCatalog.Validate(actions[j], $"steps[{i}].actions[{j}]"));
         }
 
         problems.AddRange(validator.Validate(board).Errors.Select(failure => new Problem(JsonPaths.Validation("", failure.PropertyName), failure.ErrorMessage)));
