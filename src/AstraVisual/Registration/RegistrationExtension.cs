@@ -43,15 +43,15 @@ public static class RegistrationExtension
         /// <summary>
         /// Registers a type of component, found in JSON by <paramref name="name"/>, read with <paramref name="json"/>
         /// and, when given, checked with <paramref name="validator"/> and with <paramref name="references"/> saying which
-        /// fields hold component ids.
+        /// fields hold component ids, and drawn as a line when <paramref name="line"/> is given.
         /// </summary>
         /// <typeparam name="TSpec">The record the component's JSON is read into.</typeparam>
-        public IServiceCollection AddComponent<TSpec>(string name, JsonTypeInfo<TSpec> json, IValidator<TSpec>? validator = null, SpecReferences<TSpec>? references = null) where TSpec : ComponentSpec
+        public IServiceCollection AddComponent<TSpec>(string name, JsonTypeInfo<TSpec> json, IValidator<TSpec>? validator = null, SpecReferences<TSpec>? references = null, SpecLine<TSpec>? line = null) where TSpec : ComponentSpec
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(name);
             ArgumentNullException.ThrowIfNull(json);
 
-            services.AddSingleton<ComponentRegistration>(new ComponentRegistration<TSpec> { Name = name, Json = json, Validator = validator, References = references });
+            services.AddSingleton<ComponentRegistration>(new ComponentRegistration<TSpec> { Name = name, Json = json, Validator = validator, References = references, Line = line });
 
             return services;
         }
@@ -60,17 +60,18 @@ public static class RegistrationExtension
         /// Registers a type of component that is drawn on the board by <typeparamref name="TView"/> over a hand drawn
         /// <paramref name="outline"/>, at <paramref name="defaultSize"/> when it gives no size, found in JSON by
         /// <paramref name="name"/>, read with <paramref name="json"/> and, when given, checked with
-        /// <paramref name="validator"/> and with <paramref name="references"/> saying which fields hold component ids.
+        /// <paramref name="validator"/> and with <paramref name="references"/> saying which fields hold component ids. With
+        /// <paramref name="line"/> it is drawn as a line instead, with the view as its label in the middle.
         /// </summary>
         /// <typeparam name="TSpec">The record the component's JSON is read into.</typeparam>
         /// <typeparam name="TView">The Razor view that draws the component's words.</typeparam>
-        public IServiceCollection AddComponent<TSpec, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] TView>(string name, JsonTypeInfo<TSpec> json, Size defaultSize, IValidator<TSpec>? validator = null, SpecReferences<TSpec>? references = null, Outline outline = Outline.Rectangle) where TSpec : ComponentSpec where TView : ComponentView<TSpec>
+        public IServiceCollection AddComponent<TSpec, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] TView>(string name, JsonTypeInfo<TSpec> json, Size defaultSize, IValidator<TSpec>? validator = null, SpecReferences<TSpec>? references = null, Outline outline = Outline.Rectangle, SpecLine<TSpec>? line = null) where TSpec : ComponentSpec where TView : ComponentView<TSpec>
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(name);
             ArgumentNullException.ThrowIfNull(json);
             ArgumentNullException.ThrowIfNull(defaultSize);
 
-            services.AddSingleton<ComponentRegistration>(new ComponentRegistration<TSpec> { Name = name, Json = json, Validator = validator, References = references, View = typeof(TView), DefaultSize = defaultSize, Outline = outline });
+            services.AddSingleton<ComponentRegistration>(new ComponentRegistration<TSpec> { Name = name, Json = json, Validator = validator, References = references, View = typeof(TView), DefaultSize = defaultSize, Outline = outline, Line = line });
 
             return services;
         }

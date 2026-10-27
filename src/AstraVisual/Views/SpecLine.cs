@@ -1,0 +1,51 @@
+using System.Linq.Expressions;
+
+namespace AstraVisual;
+
+/// <summary>
+/// Says that a component is a line between two anchors instead of a box, the way <see cref="SpecReferences{TSpec}"/>
+/// says which fields hold component ids. The board draws the line and stops it at the outline of any component it is
+/// anchored on, and checking makes sure those components are on the board.
+/// </summary>
+/// <typeparam name="TSpec">The component that is a line.</typeparam>
+public abstract class SpecLine<TSpec>
+{
+    private Func<TSpec, Line?> _find = _ => null;
+    private LineHeads _heads = LineHeads.End;
+
+    /// <summary>Marks the fields that hold where the line starts and where it ends.</summary>
+    protected void Between(Expression<Func<TSpec, Anchor?>> from, Expression<Func<TSpec, Anchor?>> to)
+    {
+        if (from.Body is not MemberExpression fromMember || to.Body is not MemberExpression toMember)
+            throw new ArgumentException("A line's ends need to be properties of the component, such as arrow => arrow.From and arrow => arrow.To.");
+
+        var fromName = JsonPaths.Validation("", fromMember.Member.Name);
+        var toName = JsonPaths.Validation("", toMember.Member.Name);
+        var getFrom = from.Compile();
+        var getTo = to.Compile();
+
+        _find = spec => getFrom(spec) is { } start && getTo(spec) is { } end ? new Line(start, fromName, end, toName, _heads) : null;
+    }
+
+    /// <summary>Sets which ends get an arrowhead; without this, the end does.</summary>
+    protected void Heads(LineHeads heads)
+    {
+        _heads = heads;
+    }
+
+    /// <summary>The line <paramref name="spec"/> draws, or null when one of its ends is missing.</summary>
+    public Line? Find(TSpec spec)
+    {
+        return _find(spec);
+    }
+}
+
+/// <summary>
+/// A line between two anchors, with the path of each end inside its component, such as <c>from</c>.
+/// </summary>
+/// <param name="From">Where the line starts.</param>
+/// <param name="FromPath">The path of the start inside the component.</param>
+/// <param name="To">Where the line ends.</param>
+/// <param name="ToPath">The path of the end inside the component.</param>
+/// <param name="Heads">Which ends get an arrowhead.</param>
+public sealed record Line(Anchor From, string FromPath, Anchor To, string ToPath, LineHeads Heads);

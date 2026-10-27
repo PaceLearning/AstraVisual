@@ -36,8 +36,14 @@ public abstract record ComponentRegistration
     /// <summary>Checks <paramref name="spec"/> against this type's own rules, giving back what is wrong at <paramref name="path"/>.</summary>
     public abstract IReadOnlyList<Problem> Validate(ComponentSpec spec, string path);
 
-    /// <summary>Every component id <paramref name="spec"/> points at, at its path inside <paramref name="path"/>.</summary>
+    /// <summary>
+    /// Every component id <paramref name="spec"/> points at, at its path inside <paramref name="path"/>: the fields it
+    /// marked as references, and the ends of its line that are anchored on a component.
+    /// </summary>
     public abstract IReadOnlyList<Reference> FindReferences(ComponentSpec spec, string path);
+
+    /// <summary>The line <paramref name="spec"/> draws, or null when it is a box or one of its ends is missing.</summary>
+    public abstract Line? FindLine(ComponentSpec spec);
 }
 
 /// <summary>
@@ -54,6 +60,9 @@ public sealed record ComponentRegistration<TSpec> : ComponentRegistration where 
 
     /// <summary>The fields that hold component ids, such as an arrow's <c>from</c>; without them, the component points at nothing.</summary>
     public SpecReferences<TSpec>? References { get; init; }
+
+    /// <summary>Makes the component a line between two anchors, such as an arrow; without it, the component is a box.</summary>
+    public SpecLine<TSpec>? Line { get; init; }
 
     /// <inheritdoc/>
     public override Type Spec => typeof(TSpec);
@@ -83,9 +92,23 @@ public sealed record ComponentRegistration<TSpec> : ComponentRegistration where 
     /// <inheritdoc/>
     public override IReadOnlyList<Reference> FindReferences(ComponentSpec spec, string path)
     {
-        if (References is null || spec is not TSpec typed)
+        if (spec is not TSpec typed)
             return [];
 
-        return [.. References.Find(typed).Select(reference => reference with { Path = JsonPaths.Property(path, reference.Path) })];
+        var line = Line?.Find(typed);
+        IReadOnlyList<Reference> marked = References?.Find(typed) ?? [];
+        IReadOnlyList<Reference> ends =
+        [
+            .. line?.From is Anchor.OnComponent from ? [new Reference(line.FromPath, from.Id)] : Array.Empty<Reference>(),
+            .. line?.To is Anchor.OnComponent to ? [new Reference(line.ToPath, to.Id)] : Array.Empty<Reference>(),
+        ];
+
+        return [.. marked.Concat(ends).Select(reference => reference with { Path = JsonPaths.Property(path, reference.Path) })];
+    }
+
+    /// <inheritdoc/>
+    public override Line? FindLine(ComponentSpec spec)
+    {
+        return spec is TSpec typed ? Line?.Find(typed) : null;
     }
 }
