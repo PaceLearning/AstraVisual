@@ -9,14 +9,16 @@ namespace AstraVisual;
 /// component saying what it is, where it is and its own text, and one line for each step saying what it frames and does.
 /// It reads each piece through the registration it was read with, so it knows every app's pieces without naming any.
 /// </summary>
-/// <remarks>Builds the outline, which reads components with <paramref name="components"/> and step actions with <paramref name="stepActions"/>.</remarks>
-public sealed class BoardOutline(ComponentCatalog components, StepActionCatalog stepActions)
+/// <remarks>
+/// Builds the outline, which measures boards with <paramref name="geometry"/>, reads components with
+/// <paramref name="components"/> and step actions with <paramref name="stepActions"/>.
+/// </remarks>
+public sealed class BoardOutline(BoardGeometry geometry, ComponentCatalog components, StepActionCatalog stepActions)
 {
-    // The gap the board leaves around a box it lays out itself, in a row from its top left corner.
-    private const double Margin = 40;
     // How many characters of a text field the outline keeps.
     private const int TextLength = 40;
 
+    private readonly BoardGeometry _geometry = geometry;
     private readonly ComponentCatalog _components = components;
     private readonly StepActionCatalog _stepActions = stepActions;
 
@@ -39,7 +41,7 @@ public sealed class BoardOutline(ComponentCatalog components, StepActionCatalog 
         var canvas = board.Canvas is { } size ? $"on a {number(size.Width)}x{number(size.Height)} canvas" : "on an open canvas";
         var steps = board.Steps ?? [];
         var outline = new StringBuilder();
-        var next = Margin;
+        var layout = _geometry.Measure(board);
 
         outline.AppendLine($"{title} {canvas}, with {board.Components.Count} components and {steps.Count} steps.");
         outline.AppendLine();
@@ -57,20 +59,20 @@ public sealed class BoardOutline(ComponentCatalog components, StepActionCatalog 
             var box = component.Size ?? registration.DefaultSize;
             var sized = box is null ? "" : $" size {number(box.Width)}x{number(box.Height)}";
             var laidOut = line is null && points is null && component.At is null && registration.View is not null && box is not null;
+            var placed = laidOut ? layout.Components.FirstOrDefault(each => each.Id == component.Id)?.Box : null;
             var place = (line, points, component.At) switch
             {
                 ({ } between, _, _) => $"from {end(between.From)} to {end(between.To)}{(between.Via is { } via ? $" via {number(via.X)},{number(via.Y)}" : "")}",
                 (_, { Count: > 0 } through, _) => $"{through.Count} points in {number(through.Min(point => point.X))},{number(through.Min(point => point.Y))} {number(through.Max(point => point.X) - through.Min(point => point.X))}x{number(through.Max(point => point.Y) - through.Min(point => point.Y))}",
                 (_, { }, _) => "no points",
                 (_, _, { } at) => $"at {number(at.X)},{number(at.Y)}{sized}",
-                _ when laidOut => $"laid out by the board at {number(next)},{number(Margin)}{sized}",
+                _ when placed is not null => $"laid out by the board at {number(placed.X)},{number(placed.Y)}{sized}",
                 _ => "not drawn, since it has no place and no view",
             };
             HashSet<string> skipped = ["id", "at", "size", "colour", .. line is null ? Array.Empty<string>() : [line.FromPath, line.ToPath]];
             var references = registration.FindReferences(component, "").Select(reference => reference.Path).ToHashSet(StringComparer.Ordinal);
             IReadOnlyList<string> parts = [place, .. component.Colour is { } colour ? [$"colour {colour.ToString().ToLowerInvariant()}"] : Array.Empty<string>(), .. Fields(json, references, skipped)];
 
-            next = laidOut ? next + box!.Width + Margin : next;
             outline.AppendLine($"- {component.Id}: {registration.Name} {string.Join(", ", parts)}");
         }
 

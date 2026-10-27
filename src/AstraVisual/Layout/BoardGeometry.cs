@@ -8,9 +8,8 @@ namespace AstraVisual;
 /// <remarks>Builds the geometry, which reads components with <paramref name="components"/>.</remarks>
 public sealed class BoardGeometry(ComponentCatalog components)
 {
-    // The gap the board leaves around a box it lays out itself, in a row from its top left corner, and around everything
-    // on a board that has no canvas.
-    private const double Margin = 40;
+    /// <summary>The gap, in board units, the board leaves around a box it lays out itself and around everything on a board that has no canvas.</summary>
+    public const double Margin = 40;
     // How far a stroke's box reaches past its points, so a person can grab it.
     private const double StrokePadding = 6;
 
@@ -21,9 +20,9 @@ public sealed class BoardGeometry(ComponentCatalog components)
     /// and sized by its size or its type's default size, and a box without <c>at</c> where the board lays it out, in a row
     /// along the top. A stroke takes the box around its points, padded by 6. A line takes the box around the middles of
     /// the components it joins, or its ends at a place, and its bend, with those points as its path, and its label is
-    /// centred on its bend or its middle.
-    /// Boxes and strokes come first, in the board's order, then lines. A component the board doesn't draw is left out,
-    /// and the canvas is the board's own or, without one, the size that fits everything with a margin of 40.
+    /// centred on its bend or its middle. Boxes and strokes come first, in the board's order, then lines. A component the
+    /// board doesn't draw is left out, and the canvas is the board's own or, without one, the size that fits everything
+    /// with a margin of 40.
     /// </summary>
     public BoardLayout Measure(BoardSpec board)
     {

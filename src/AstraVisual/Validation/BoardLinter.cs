@@ -14,9 +14,6 @@ namespace AstraVisual;
 /// </remarks>
 public sealed class BoardLinter(BoardGeometry geometry, ComponentCatalog components, StepActionCatalog stepActions)
 {
-    // The gap the board keeps around everything, which a canvas grown to fit a component leaves past it.
-    private const double Margin = 40;
-
     private readonly BoardGeometry _geometry = geometry;
     private readonly ComponentCatalog _components = components;
     private readonly StepActionCatalog _stepActions = stepActions;
@@ -82,7 +79,7 @@ public sealed class BoardLinter(BoardGeometry geometry, ComponentCatalog compone
             if (edges.Count == 0)
                 return null;
 
-            var grow = right > canvas.Width || bottom > canvas.Height ? $", or make the canvas at least {number(Math.Ceiling(Math.Max(canvas.Width, right + Margin)))}x{number(Math.Ceiling(Math.Max(canvas.Height, bottom + Margin)))}" : "";
+            var grow = right > canvas.Width || bottom > canvas.Height ? $", or make the canvas at least {number(Math.Ceiling(Math.Max(canvas.Width, right + BoardGeometry.Margin)))}x{number(Math.Ceiling(Math.Max(canvas.Height, bottom + BoardGeometry.Margin)))}" : "";
 
             return $"'{each.Id}' reaches past the canvas's {list(edges)} {(edges.Count == 1 ? "edge" : "edges")}, so part of it doesn't show. Move it inside the {number(canvas.Width)}x{number(canvas.Height)} canvas{grow}.";
         }).OfType<string>();

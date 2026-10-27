@@ -8,10 +8,9 @@ namespace AstraVisual.Mcp;
 
 /// <summary>
 /// The MCP tools that let an AI work on an app's boards: read the guide written from each piece's descriptor, list,
-/// create and delete boards, read and check one, find free room on it, warn about what looks wrong on it, and change it,
-/// whole or a piece at a time.
-/// Every change is checked before it is saved, so a board that breaks a rule is never kept. The app hosts the tools
-/// however it likes and says where boards live with an <see cref="IBoardStore"/>.
+/// create and delete boards, read and check one, find free room on it, warn about what looks wrong on it, and change
+/// it, whole or a piece at a time. Every change is checked before it is saved, so a board that breaks a rule is never
+/// kept. The app hosts the tools however it likes and says where boards live with an <see cref="IBoardStore"/>.
 /// </summary>
 /// <remarks>
 /// Builds the tools over the boards in <paramref name="store"/>, describing them with <paramref name="guide"/>, checking
@@ -123,7 +122,7 @@ public sealed class BoardTools(IBoardStore store, BoardGuide guide, BoardChecker
         if (board.Canvas is null)
             return $"{box} fits at {at}, just past everything on board '{id}', which grows to fit it. {use}";
 
-        return $"{box} doesn't fit anywhere free inside the {number(layout.Canvas.Width)}x{number(layout.Canvas.Height)} canvas, so it goes past everything on board '{id}', at {at}. {use} Make the canvas at least {number(Math.Max(layout.Canvas.Width, space.At.X + width + 40))}x{number(Math.Max(layout.Canvas.Height, space.At.Y + height + 40))} so it shows.";
+        return $"{box} doesn't fit anywhere free inside the {number(layout.Canvas.Width)}x{number(layout.Canvas.Height)} canvas, so it goes past everything on board '{id}', at {at}. {use} Make the canvas at least {number(Math.Max(layout.Canvas.Width, space.At.X + width + BoardGeometry.Margin))}x{number(Math.Max(layout.Canvas.Height, space.At.Y + height + BoardGeometry.Margin))} so it shows.";
     }
 
     /// <summary>What looks wrong on a board that passes the checks.</summary>
