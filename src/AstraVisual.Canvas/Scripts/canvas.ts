@@ -1,4 +1,5 @@
 import rough from "roughjs";
+import { watchDisplay } from "./drawing/display";
 import { seedOf } from "./drawing/seed";
 
 interface Shape {
@@ -10,16 +11,44 @@ interface Shape {
   outline: "Rectangle" | "Ellipse" | "Diamond";
 }
 
-export function draw(canvas: HTMLCanvasElement, json: string): void {
-  const shapes = JSON.parse(json) as Shape[];
+interface Painting {
+  width: number;
+  height: number;
+  shapes: Shape[];
+  stop: () => void;
+}
+
+const paintings = new WeakMap<HTMLCanvasElement, Painting>();
+
+export function draw(canvas: HTMLCanvasElement, width: number, height: number, json: string): void {
+  const stop = paintings.get(canvas)?.stop ?? watchDisplay(() => paint(canvas));
+
+  paintings.set(canvas, { width, height, shapes: JSON.parse(json) as Shape[], stop });
+  paint(canvas);
+}
+
+export function release(canvas: HTMLCanvasElement): void {
+  paintings.get(canvas)?.stop();
+  paintings.delete(canvas);
+}
+
+function paint(canvas: HTMLCanvasElement): void {
+  const painting = paintings.get(canvas);
   const context = canvas.getContext("2d");
+
+  if (!painting || !context) return;
+
+  // The canvas gets one pixel per screen pixel and draws scaled, so lines stay sharp at any density. Setting its size
+  // also clears it.
+  const density = devicePixelRatio || 1;
+  canvas.width = Math.round(painting.width * density);
+  canvas.height = Math.round(painting.height * density);
+  context.setTransform(density, 0, 0, density, 0, 0);
+
   const ink = getComputedStyle(canvas).getPropertyValue("--av-ink").trim() || "#1e1e1e";
   const board = rough.canvas(canvas);
-  
-  if (!context) return;
-  context.clearRect(0, 0, canvas.width, canvas.height);
 
-  for (const shape of shapes) {
+  for (const shape of painting.shapes) {
     const options = { seed: seedOf(shape.id), stroke: ink, strokeWidth: 2, roughness: 1, preserveVertices: true };
     const { x, y, width, height } = shape;
     const middleX = x + width / 2;
@@ -40,7 +69,7 @@ export function draw(canvas: HTMLCanvasElement, json: string): void {
 
     if (shape.outline === "Rectangle") board.path(rounded, options);
 
-    if (shape.outline === "Ellipse") board.ellipse(middleX, middleY, shape.width, shape.height, options);
+    if (shape.outline === "Ellipse") board.ellipse(middleX, middleY, width, height, options);
 
     if (shape.outline === "Diamond") board.polygon(corners, options);
   }

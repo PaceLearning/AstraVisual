@@ -12,7 +12,7 @@
         <figcaption class="av-title">@Spec.Title</figcaption>
     }
     <div class="av-board" style="@size">
-        <canvas class="av-ink" width="@width" height="@height" @ref="ink"></canvas>
+        <canvas class="av-ink" @ref="ink"></canvas>
         @foreach (var placement in placements)
         {
             <div class="av-component" data-id="@placement.Id" style="@placement.Style">
@@ -25,8 +25,8 @@
 @code {
     private const double Margin = 40;
     private string size = "";
-    private int width;
-    private int height;
+    private double width;
+    private double height;
     private string shapes = "[]";
     private IReadOnlyList<Placement> placements = [];
     private ElementReference ink;
@@ -72,8 +72,8 @@
         var canvas = Spec.Canvas ?? new Size(right + Margin, bottom + Margin);
 
         size = string.Create(CultureInfo.InvariantCulture, $"width: {canvas.Width}px; height: {canvas.Height}px;");
-        width = (int)Math.Ceiling(canvas.Width);
-        height = (int)Math.Ceiling(canvas.Height);
+        width = canvas.Width;
+        height = canvas.Height;
         shapes = JsonSerializer.Serialize(outlines, CanvasJson.Default.IReadOnlyListShape);
         placements = found;
     }
@@ -82,7 +82,7 @@
     {
         module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./_content/AstraVisual.Canvas/dist/canvas.js");
 
-        await module.InvokeVoidAsync("draw", ink, shapes);
+        await module.InvokeVoidAsync("draw", ink, width, height, shapes);
     }
 
     public async ValueTask DisposeAsync()
@@ -93,6 +93,7 @@
         // The circuit may already be gone when a page closes, and then there is nothing left to free.
         try
         {
+            await module.InvokeVoidAsync("release", ink);
             await module.DisposeAsync();
         }
         catch (JSDisconnectedException)
