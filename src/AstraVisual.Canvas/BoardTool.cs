@@ -28,9 +28,12 @@ public abstract record BoardTool
     /// <param name="Make">Makes the line from its id and its two anchors.</param>
     public sealed record ConnectTool(Func<string, Anchor, Anchor, ComponentSpec> Make) : BoardTool;
 
-    /// <summary>Drawing freehand creates a stroke along the pointer's path.</summary>
+    /// <summary>
+    /// Drawing freehand creates a stroke along the pointer's path, with a pen's pressure at each point when drawn with a
+    /// pen. The tool stays picked afterwards, so a person can keep drawing, as in Excalidraw.
+    /// </summary>
     /// <param name="Make">Makes the stroke from its id and the points it passes through.</param>
-    public sealed record DrawTool(Func<string, IReadOnlyList<Point>, ComponentSpec> Make) : BoardTool;
+    public sealed record DrawTool(Func<string, IReadOnlyList<StrokePoint>, ComponentSpec> Make) : BoardTool;
 
     /// <summary>The tool that selects and moves components.</summary>
     public static BoardTool Select { get; } = new SelectTool();
@@ -48,7 +51,7 @@ public abstract record BoardTool
     }
 
     /// <summary>A tool that creates the stroke <paramref name="make"/> makes along a freehand path.</summary>
-    public static BoardTool Draw(Func<string, IReadOnlyList<Point>, ComponentSpec> make)
+    public static BoardTool Draw(Func<string, IReadOnlyList<StrokePoint>, ComponentSpec> make)
     {
         return new DrawTool(make);
     }

@@ -1,7 +1,9 @@
+import { getStroke } from "perfect-freehand";
 import rough from "roughjs";
 import { watchDisplay } from "./drawing/display";
 import { watchConnect, type ConnectEnd } from "./drawing/connect";
 import { watchCreate } from "./drawing/create";
+import { watchDraw, type StrokePoint } from "./drawing/draw";
 import { watchEdit } from "./drawing/edit";
 import { arrowhead, edgePoint, type Box, type Outline } from "./drawing/edges";
 import { watchFit } from "./drawing/fit";
@@ -43,6 +45,12 @@ interface LineShape {
   via: Bend | null;
 }
 
+interface StrokeShape {
+  id: string;
+  points: StrokePoint[];
+  faded: boolean;
+}
+
 interface StepView {
   area: Area | null;
   focus: string[] | null;
@@ -63,6 +71,7 @@ interface Painting {
   height: number;
   shapes: Shape[];
   lines: LineShape[];
+  strokes: StrokeShape[];
   step: StepView;
   scale: number;
   placed: boolean;
@@ -80,6 +89,8 @@ interface Painting {
   linking: { from: ConnectEnd; to: ConnectEnd } | null;
   // Where each line was last drawn, so a press can pick it and its ends can be dragged.
   drawn: Map<string, DrawnLine>;
+  // The stroke being drawn with the draw tool, until the board has it.
+  drawing: StrokePoint[] | null;
   // A line whose ends or bend are being dragged, drawn with them until the board has them.
   editing: ({ id: string } & LineEdit) | null;
   editor: Editor | null;
@@ -102,6 +113,7 @@ export function draw(
   height: number,
   json: string,
   linesJson: string,
+  strokesJson: string,
   view: string,
   tool: string | null,
   createJson: string | null,
@@ -119,6 +131,7 @@ export function draw(
     height,
     shapes: JSON.parse(json) as Shape[],
     lines: JSON.parse(linesJson) as LineShape[],
+    strokes: JSON.parse(strokesJson) as StrokeShape[],
     step: JSON.parse(view) as StepView,
     scale: 0,
     tool,
@@ -128,6 +141,7 @@ export function draw(
     create: createJson ? (JSON.parse(createJson) as { outline: Outline; width: number; height: number }) : null,
     preview: null,
     linking: null,
+    drawing: null,
     editing: null,
     editor,
   });
@@ -148,6 +162,7 @@ function start(frame: HTMLElement, canvas: HTMLCanvasElement): Painting {
     height: 0,
     shapes: [],
     lines: [],
+    strokes: [],
     step: { area: null, focus: null, emphasized: [] },
     scale: 0,
     placed: false,
@@ -158,6 +173,7 @@ function start(frame: HTMLElement, canvas: HTMLCanvasElement): Painting {
     create: null,
     preview: null,
     linking: null,
+    drawing: null,
     drawn: new Map(),
     editing: null,
     editor: null,
@@ -242,6 +258,15 @@ function start(frame: HTMLElement, canvas: HTMLCanvasElement): Painting {
     },
     connected: (from, to) => void painting.editor?.invokeMethodAsync("Connected", from.id, from.x, from.y, to.id, to.x, to.y),
   });
+  const stopDraw = watchDraw(frame, {
+    canDraw: () => painting.tool === "draw",
+    toBoard,
+    preview: (points) => {
+      painting.drawing = points;
+      paint(painting);
+    },
+    drew: (points) => void painting.editor?.invokeMethodAsync("Drew", points.flatMap((point) => [point.x, point.y, point.pressure ?? -1])),
+  });
 
   painting.stop = () => {
     stopDisplay();
@@ -251,6 +276,7 @@ function start(frame: HTMLElement, canvas: HTMLCanvasElement): Painting {
     stopSelect();
     stopCreate();
     stopConnect();
+    stopDraw();
   };
   paintings.set(canvas, painting);
 
@@ -355,6 +381,37 @@ function paint(painting: Painting): void {
 
     if (outline === "Diamond") board.polygon(corners, options);
   };
+
+  // A freehand stroke, filled the way perfect-freehand outlines it: thicker and thinner with a pen's pressure, or with
+  // the drawing's speed where there was no pen.
+  const paintStroke = (points: StrokePoint[], dx: number, dy: number, colour: string): void => {
+    const pen = points.every((point) => point.pressure !== null);
+    const outline = getStroke(points.map((point) => [point.x + dx, point.y + dy, point.pressure ?? 0.5]), { size: 6, thinning: 0.6, smoothing: 0.5, streamline: 0.5, simulatePressure: !pen });
+    const first = outline[0];
+
+    if (!first) return;
+
+    context.beginPath();
+    context.moveTo(first[0] ?? 0, first[1] ?? 0);
+
+    for (const [x, y] of outline.slice(1)) context.lineTo(x ?? 0, y ?? 0);
+
+    context.closePath();
+    context.fillStyle = colour;
+    context.fill();
+  };
+
+  for (const stroke of painting.strokes) {
+    context.globalAlpha = stroke.faded ? 0.25 : 1;
+
+    const [dx, dy] = shifted(stroke.id, 0, 0);
+    paintStroke(stroke.points, dx, dy, emphasized.has(stroke.id) ? accent : ink);
+  }
+
+  if (painting.drawing) {
+    context.globalAlpha = 1;
+    paintStroke(painting.drawing, 0, 0, ink);
+  }
 
   for (const shape of painting.shapes) {
     context.globalAlpha = focus && !focus.has(shape.id) ? 0.25 : 1;

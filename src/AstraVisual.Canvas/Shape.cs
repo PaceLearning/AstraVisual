@@ -45,6 +45,12 @@ internal sealed record LineEnd(double X, double Y, Area? Box, Outline? Outline, 
 /// <param name="Via">The point the line bends through, or null for a straight line.</param>
 internal sealed record LineShape(string Id, LineEnd From, LineEnd To, LineHeads Heads, bool Faded, bool Editable, Point? Via);
 
+/// <summary>One freehand stroke the canvas paints, sent to the browser as JSON.</summary>
+/// <param name="Id">The stroke component's id.</param>
+/// <param name="Points">The points it passes through, with a pen's pressure where it was drawn with one.</param>
+/// <param name="Faded">Whether the camera is elsewhere, so the stroke fades back.</param>
+internal sealed record StrokeShape(string Id, IReadOnlyList<StrokePoint> Points, bool Faded);
+
 /// <summary>What the create tool makes, so the canvas can draw the box being dragged out in its outline.</summary>
 /// <param name="Outline">The outline of the component the tool creates.</param>
 /// <param name="Width">Its default width, used when a person clicks instead of dragging.</param>
@@ -57,6 +63,7 @@ internal sealed record CreateShape(Outline Outline, double Width, double Height)
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, UseStringEnumConverter = true)]
 [JsonSerializable(typeof(IReadOnlyList<Shape>))]
 [JsonSerializable(typeof(IReadOnlyList<LineShape>))]
+[JsonSerializable(typeof(IReadOnlyList<StrokeShape>))]
 [JsonSerializable(typeof(StepView))]
 [JsonSerializable(typeof(CreateShape))]
 internal sealed partial class CanvasJson : JsonSerializerContext;

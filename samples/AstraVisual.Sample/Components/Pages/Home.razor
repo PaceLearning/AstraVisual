@@ -17,6 +17,7 @@
             <button class="@(tool == BoardTool.Select ? "on" : "")" @onclick="() => tool = BoardTool.Select">Select</button>
             <button class="@(tool == card ? "on" : "")" @onclick="() => tool = card">Card</button>
             <button class="@(tool == arrow ? "on" : "")" @onclick="() => tool = arrow">Arrow</button>
+            <button class="@(tool == pen ? "on" : "")" @onclick="() => tool = pen">Pen</button>
         </nav>
         <Board @bind-Spec="board" @bind-Step="step" @bind-Selection="selected" @bind-Tool="tool" />
         <nav class="steps">
@@ -108,9 +109,10 @@
     private BoardTool? tool;
     private IReadOnlyList<string> selected = [];
 
-    // The sample's own tools: a person drags out a new card, or draws an arrow between two things.
+    // The sample's own tools: a person drags out a new card, draws an arrow between two things, or draws with a pen.
     private readonly BoardTool card = BoardTool.Create((id, at, size) => new CardSpec { Id = id, At = at, Size = size, Label = "New card" });
     private readonly BoardTool arrow = BoardTool.Connect((id, from, to) => new ArrowSpec { Id = id, From = from, To = to });
+    private readonly BoardTool pen = BoardTool.Draw((id, points) => new StrokeSpec { Id = id, Points = points });
     private int? step;
     private ReadResult<BoardSpec>? result2;
 

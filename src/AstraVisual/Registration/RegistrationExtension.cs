@@ -43,15 +43,16 @@ public static class RegistrationExtension
         /// <summary>
         /// Registers a type of component, found in JSON by <paramref name="name"/>, read with <paramref name="json"/>
         /// and, when given, checked with <paramref name="validator"/> and with <paramref name="references"/> saying which
-        /// fields hold component ids, and drawn as a line when <paramref name="line"/> is given.
+        /// fields hold component ids, and drawn as a line when <paramref name="line"/> is given, or as a freehand stroke
+        /// when <paramref name="stroke"/> is.
         /// </summary>
         /// <typeparam name="TSpec">The record the component's JSON is read into.</typeparam>
-        public IServiceCollection AddComponent<TSpec>(string name, JsonTypeInfo<TSpec> json, IValidator<TSpec>? validator = null, SpecReferences<TSpec>? references = null, SpecLine<TSpec>? line = null) where TSpec : ComponentSpec
+        public IServiceCollection AddComponent<TSpec>(string name, JsonTypeInfo<TSpec> json, IValidator<TSpec>? validator = null, SpecReferences<TSpec>? references = null, SpecLine<TSpec>? line = null, SpecStroke<TSpec>? stroke = null) where TSpec : ComponentSpec
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(name);
             ArgumentNullException.ThrowIfNull(json);
 
-            services.AddSingleton<ComponentRegistration>(new ComponentRegistration<TSpec> { Name = name, Json = json, Validator = validator, References = references, Line = line });
+            services.AddSingleton<ComponentRegistration>(new ComponentRegistration<TSpec> { Name = name, Json = json, Validator = validator, References = references, Line = line, Stroke = stroke });
 
             return services;
         }

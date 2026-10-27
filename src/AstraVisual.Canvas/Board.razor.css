@@ -98,6 +98,11 @@
     cursor: grab;
 }
 
+/* A stroke is painted on the canvas; its box is only there to select and move it, so it shows nothing itself. */
+.av-stroke {
+    background: transparent;
+}
+
 /* A step action's view fades in when its step starts. */
 .av-action {
     animation: av-appear 0.3s ease;

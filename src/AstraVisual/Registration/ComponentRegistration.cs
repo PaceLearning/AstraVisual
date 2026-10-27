@@ -50,6 +50,12 @@ public abstract record ComponentRegistration
 
     /// <summary>A copy of the line <paramref name="spec"/> with new ends and bend, or null when it isn't a line that can be changed.</summary>
     public abstract ComponentSpec? Reanchor(ComponentSpec spec, Anchor from, Anchor to, Point? via);
+
+    /// <summary>The points of the stroke <paramref name="spec"/> draws, or null when it isn't a stroke.</summary>
+    public abstract IReadOnlyList<StrokePoint>? FindStroke(ComponentSpec spec);
+
+    /// <summary>A copy of the stroke <paramref name="spec"/> through new points, or null when it isn't a stroke that can be moved.</summary>
+    public abstract ComponentSpec? Repoint(ComponentSpec spec, IReadOnlyList<StrokePoint> points);
 }
 
 /// <summary>
@@ -69,6 +75,9 @@ public sealed record ComponentRegistration<TSpec> : ComponentRegistration where 
 
     /// <summary>Makes the component a line between two anchors, such as an arrow; without it, the component is a box.</summary>
     public SpecLine<TSpec>? Line { get; init; }
+
+    /// <summary>Makes the component a freehand stroke through a list of points, such as a pen mark.</summary>
+    public SpecStroke<TSpec>? Stroke { get; init; }
 
     /// <inheritdoc/>
     public override Type Spec => typeof(TSpec);
@@ -125,5 +134,17 @@ public sealed record ComponentRegistration<TSpec> : ComponentRegistration where 
     public override ComponentSpec? Reanchor(ComponentSpec spec, Anchor from, Anchor to, Point? via)
     {
         return spec is TSpec typed ? Line?.Reanchor(typed, from, to, via) : null;
+    }
+
+    /// <inheritdoc/>
+    public override IReadOnlyList<StrokePoint>? FindStroke(ComponentSpec spec)
+    {
+        return spec is TSpec typed ? Stroke?.Find(typed) : null;
+    }
+
+    /// <inheritdoc/>
+    public override ComponentSpec? Repoint(ComponentSpec spec, IReadOnlyList<StrokePoint> points)
+    {
+        return spec is TSpec typed ? Stroke?.Repoint(typed, points) : null;
     }
 }
