@@ -11,7 +11,7 @@ namespace AstraVisual;
 /// its retarget points at an anchor it can reach, a part anchor such as <c>"cell#nucleus"</c> names a part its
 /// component has when the component's type says which parts it has, an effect passes its own check against the component
 /// it lands on, a camera rectangle has a size, a canvas has a size, and a step's hold and its actions' after and keep are
-/// ones the board can play. Failures are at the same paths as reading problems, such as
+/// ones the board can play, and an action's side is on one whose view is anchored on a component. Failures are at the same paths as reading problems, such as
 /// <c>components[4].id</c>.
 /// </summary>
 public sealed class BoardValidator : AbstractValidator<BoardSpec>
@@ -44,6 +44,7 @@ public sealed class BoardValidator : AbstractValidator<BoardSpec>
 
         RuleFor(board => board).Custom(CheckIds);
         RuleFor(board => board).Custom(CheckTimeline);
+        RuleFor(board => board).Custom(CheckSides);
     }
 
     /// <summary>
@@ -69,6 +70,33 @@ public sealed class BoardValidator : AbstractValidator<BoardSpec>
 
                 if (actions[j].Keep == true && registration?.View is not null)
                     context.AddFailure(new ValidationFailure($"steps[{i}].actions[{j}].keep", $"A {registration.Name} shows a view, which only shows during its own step, so it can't be kept. Take keep away, and repeat the {registration.Name} in each step that should show it."));
+            }
+        }
+    }
+
+    /// <summary>
+    /// Adds a failure for each action with a side that shows no view, or whose view is placed at a point on the board
+    /// rather than beside a component, since a side only says where a view goes around the component it is anchored on.
+    /// </summary>
+    private void CheckSides(BoardSpec board, ValidationContext<BoardSpec> context)
+    {
+        for (var i = 0; i < (board.Steps?.Count ?? 0); i++)
+        {
+            var actions = board.Steps![i].Actions ?? [];
+
+            for (var j = 0; j < actions.Count; j++)
+            {
+                var registration = _stepActions.Find(actions[j]);
+                var place = registration?.FindPlace(actions[j]);
+
+                if (actions[j].ViewSide is null || registration is null)
+                    continue;
+
+                if (registration.View is null || place is null)
+                    context.AddFailure(new ValidationFailure($"steps[{i}].actions[{j}].side", $"A {registration.Name} shows no view beside a component, so it has no side. Take side away."));
+
+                if (place?.At is Anchor.AtPoint)
+                    context.AddFailure(new ValidationFailure($"steps[{i}].actions[{j}].side", $"This {registration.Name} is placed at a point on the board, where its view sits with its top left corner on the point, so side does nothing. Anchor it on a component, or take side away."));
             }
         }
     }

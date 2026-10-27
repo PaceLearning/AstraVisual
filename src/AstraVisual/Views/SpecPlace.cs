@@ -11,6 +11,12 @@ public abstract class SpecPlace<TSpec>
 {
     private Func<TSpec, Place?> _find = _ => null;
 
+    /// <summary>
+    /// The side of a component the view goes on unless the action's own <c>"side"</c> says otherwise, or null until
+    /// <see cref="Near"/> marks the anchor.
+    /// </summary>
+    public Side? DefaultSide { get; private set; }
+
     /// <summary>Marks the field that holds where the view is anchored, and which side of a component it goes on.</summary>
     protected void Near(Expression<Func<TSpec, Anchor?>> at, Side side)
     {
@@ -19,6 +25,8 @@ public abstract class SpecPlace<TSpec>
 
         var name = JsonPaths.Validation("", member.Member.Name);
         var get = at.Compile();
+
+        DefaultSide = side;
 
         _find = spec => get(spec) is { } anchor ? new Place(anchor, name, side) : null;
     }

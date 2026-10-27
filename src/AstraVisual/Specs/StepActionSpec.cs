@@ -4,8 +4,8 @@ namespace AstraVisual;
 
 /// <summary>
 /// Something that happens during a step, such as a highlight or a popup. Each type of action is a record deriving from
-/// this one, named in JSON by <c>"do"</c>. Every action can also say whether its effects stay on in later steps and how
-/// long into its step it starts.
+/// this one, named in JSON by <c>"do"</c>. Every action can also say whether its effects stay on in later steps, how
+/// long into its step it starts, and which side of its anchor its view goes on.
 /// </summary>
 public abstract record StepActionSpec
 {
@@ -22,4 +22,12 @@ public abstract record StepActionSpec
     /// </summary>
     [JsonPropertyName("after")]
     public int? After { get; init; }
+
+    /// <summary>
+    /// Which side of the component it is anchored on this action's view goes on, overriding the side its type was
+    /// registered with; <see cref="Side.Auto"/> picks the side with the most free room. Without one, the registered side.
+    /// Only an action whose view is anchored on a component can have one.
+    /// </summary>
+    [JsonPropertyName("side")]
+    public Side? ViewSide { get; init; }
 }

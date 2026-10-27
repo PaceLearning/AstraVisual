@@ -93,17 +93,20 @@ public static class RegistrationExtension
         /// <c>code =&gt; [.. code.Lines.Select((_, i) =&gt; $"line {i + 1}")]</c>, the board check refuses part anchors such as
         /// <c>"search#9"</c> to parts it doesn't have, and the guide lists them. The view marks each part in its markup
         /// with a <c>data-part</c> attribute holding the part's position counting from 1 or its name, so the board can
-        /// measure where it is.
+        /// measure where it is. With <paramref name="outlinePath"/> and an <paramref name="outline"/> of
+        /// <see cref="Outline.Path"/>, the board sketches the SVG path it gives from the spec as the outline, written in a
+        /// square 100 units wide and 100 tall stretched to the component's size; see
+        /// <see cref="ComponentRegistration{TSpec}.OutlinePath"/>.
         /// </summary>
         /// <typeparam name="TSpec">The record the component's JSON is read into.</typeparam>
         /// <typeparam name="TView">The Razor view that draws the component's words.</typeparam>
-        public IServiceCollection AddComponent<TSpec, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] TView>(string name, JsonTypeInfo<TSpec> json, Size defaultSize, IValidator<TSpec>? validator = null, SpecReferences<TSpec>? references = null, Outline outline = Outline.Rectangle, SpecLine<TSpec>? line = null, SpecDescriptor<TSpec>? descriptor = null, Func<TSpec, IReadOnlyList<string>>? parts = null) where TSpec : ComponentSpec where TView : ComponentView<TSpec>
+        public IServiceCollection AddComponent<TSpec, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] TView>(string name, JsonTypeInfo<TSpec> json, Size defaultSize, IValidator<TSpec>? validator = null, SpecReferences<TSpec>? references = null, Outline outline = Outline.Rectangle, SpecLine<TSpec>? line = null, SpecDescriptor<TSpec>? descriptor = null, Func<TSpec, IReadOnlyList<string>>? parts = null, Func<TSpec, string>? outlinePath = null) where TSpec : ComponentSpec where TView : ComponentView<TSpec>
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(name);
             ArgumentNullException.ThrowIfNull(json);
             ArgumentNullException.ThrowIfNull(defaultSize);
 
-            services.AddSingleton<ComponentRegistration>(new ComponentRegistration<TSpec> { Name = name, Json = json, Validator = validator, References = references, View = typeof(TView), DefaultSize = defaultSize, Outline = outline, Line = line, Descriptor = descriptor, Parts = parts });
+            services.AddSingleton<ComponentRegistration>(new ComponentRegistration<TSpec> { Name = name, Json = json, Validator = validator, References = references, View = typeof(TView), DefaultSize = defaultSize, Outline = outline, Line = line, Descriptor = descriptor, Parts = parts, OutlinePath = outlinePath });
 
             return services;
         }

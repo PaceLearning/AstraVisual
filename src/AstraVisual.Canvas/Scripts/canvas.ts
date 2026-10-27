@@ -5,7 +5,7 @@ import { watchConnect, type ConnectEnd } from "./drawing/connect";
 import { watchCreate } from "./drawing/create";
 import { watchDraw, type StrokePoint } from "./drawing/draw";
 import { watchEdit } from "./drawing/edit";
-import { arrowhead, edgePoint, type Box, type Outline } from "./drawing/edges";
+import { arrowhead, edgePoint, scalePath, type Box, type Outline } from "./drawing/edges";
 import { watchFit } from "./drawing/fit";
 import { watchKeys } from "./drawing/keys";
 import { middleOf, watchLines, type Bend, type DrawnLine, type LineEdit } from "./drawing/lines";
@@ -21,8 +21,10 @@ interface Shape {
   y: number;
   width: number;
   height: number;
-  outline: "Rectangle" | "Ellipse" | "Diamond";
+  outline: Outline;
   colour: string | null;
+  // For a Path outline, its SVG path in a square of 100 units, stretched to the box.
+  path?: string | null;
 }
 
 interface Area {
@@ -39,6 +41,7 @@ interface LineEnd {
   outline: Outline | null;
   id: string | null;
   parts?: string[] | null;
+  path?: string | null;
 }
 
 interface LineShape {
@@ -136,7 +139,7 @@ interface Painting {
   // The label of each line, by the line's id, which the script places since it draws the lines.
   labels: Map<string, HTMLElement>;
   // What the create tool makes: its outline and default size, or null when the tool doesn't create.
-  create: { outline: Outline; width: number; height: number } | null;
+  create: { outline: Outline; width: number; height: number; path?: string | null } | null;
   // The palette name of what the tool makes, which it is drawn in while a person makes it, or null for ink.
   colour: string | null;
   // The box being dragged out with the create tool, drawn with the outline of what it will create.
@@ -295,7 +298,7 @@ export function draw(
     shortcuts,
     offset: null,
     labels: new Map([...frame.querySelectorAll<HTMLElement>(".av-label[data-id]")].map((label) => [label.dataset.id ?? "", label])),
-    create: createJson ? (JSON.parse(createJson) as { outline: Outline; width: number; height: number }) : null,
+    create: createJson ? (JSON.parse(createJson) as { outline: Outline; width: number; height: number; path?: string | null }) : null,
     colour,
     preview: null,
     linking: null,
@@ -725,8 +728,8 @@ function paint(painting: Painting): void {
     if (moving) element.style.translate = `${offset.dx}px ${offset.dy}px`;
   }
 
-  // Sketches one outline in a box, with Excalidraw's rounded rectangles.
-  const sketch = (outline: Outline, x: number, y: number, width: number, height: number, options: { seed: number; stroke: string; strokeWidth: number; roughness: number; preserveVertices: boolean }): void => {
+  // Sketches one outline in a box, with Excalidraw's rounded rectangles, or along a Path outline's own path stretched to it.
+  const sketch = (outline: Outline, x: number, y: number, width: number, height: number, options: { seed: number; stroke: string; strokeWidth: number; roughness: number; preserveVertices: boolean }, path?: string | null): void => {
     const middleX = x + width / 2;
     const middleY = y + height / 2;
     const corners: [number, number][] = [
@@ -748,6 +751,10 @@ function paint(painting: Painting): void {
     if (outline === "Ellipse") board.ellipse(middleX, middleY, width, height, options);
 
     if (outline === "Diamond") board.polygon(corners, options);
+
+    const traced = outline === "Path" && path ? scalePath(path, { x, y, width, height }) : null;
+
+    if (traced) board.path(traced, options);
   };
 
   // A freehand stroke, filled the way perfect-freehand outlines it: thicker and thinner with a pen's pressure, or with
@@ -788,7 +795,7 @@ function paint(painting: Painting): void {
     const stands = emphasized.has(shape.id);
     const [x, y] = shifted(shape.id, shape.x, shape.y);
     const box = resizing?.id === shape.id ? resizing.box : { x, y, width: shape.width, height: shape.height };
-    sketch(shape.outline, box.x, box.y, box.width, box.height, { seed: seedOf(shape.id), stroke: stands ? accent : colourOf(shape.colour), strokeWidth: stands ? 3 : 2, roughness: 1, preserveVertices: true });
+    sketch(shape.outline, box.x, box.y, box.width, box.height, { seed: seedOf(shape.id), stroke: stands ? accent : colourOf(shape.colour), strokeWidth: stands ? 3 : 2, roughness: 1, preserveVertices: true }, shape.path);
   }
 
   // The box being dragged out with the create tool, in the outline of what it will create; a component without an
@@ -798,7 +805,7 @@ function paint(painting: Painting): void {
 
   if (preview && making) {
     context.globalAlpha = 0.7;
-    sketch(making.outline, preview.x, preview.y, preview.width, preview.height, { seed: 1, stroke: colourOf(painting.colour), strokeWidth: 2, roughness: 1, preserveVertices: true });
+    sketch(making.outline, preview.x, preview.y, preview.width, preview.height, { seed: 1, stroke: colourOf(painting.colour), strokeWidth: 2, roughness: 1, preserveVertices: true }, making.path);
   }
 
   if (preview && making?.outline === "None") {
@@ -809,10 +816,11 @@ function paint(painting: Painting): void {
   }
 
   // The box and outline of a component on the board, from its view's box, for a line end that is on it.
-  const boxOf = (id: string | null): { box: Box; outline: Outline } | null => {
+  const boxOf = (id: string | null): { box: Box; outline: Outline; path: string | null } | null => {
     const element = id ? boardElement?.querySelector<HTMLElement>(`.av-component[data-id="${CSS.escape(id)}"]:not(.av-label):not(.av-action)`) : null;
+    const shape = painting.shapes.find((each) => each.id === id);
 
-    return element ? { box: { x: element.offsetLeft, y: element.offsetTop, width: element.offsetWidth, height: element.offsetHeight }, outline: painting.shapes.find((shape) => shape.id === id)?.outline ?? "Rectangle" } : null;
+    return element ? { box: { x: element.offsetLeft, y: element.offsetTop, width: element.offsetWidth, height: element.offsetHeight }, outline: shape?.outline ?? "Rectangle", path: shape?.path ?? null } : null;
   };
 
   // A line end from an anchor being dragged: on a component it heads from the component's middle, at a place it is the place.
@@ -820,7 +828,7 @@ function paint(painting: Painting): void {
     const found = boxOf(end.id);
 
     return found
-      ? { x: found.box.x + found.box.width / 2, y: found.box.y + found.box.height / 2, box: found.box, outline: found.outline, id: end.id }
+      ? { x: found.box.x + found.box.width / 2, y: found.box.y + found.box.height / 2, box: found.box, outline: found.outline, id: end.id, path: found.path }
       : { x: end.x, y: end.y, box: null, outline: null, id: null };
   };
   const anchorOf = (end: LineEnd): ConnectEnd => ({ id: end.id, x: end.x, y: end.y });
@@ -850,8 +858,8 @@ function paint(painting: Painting): void {
 
     // An end on a component is cut where the line leaves that component's outline, heading toward the first or last
     // point it passes through if there is one, then pulled back by the gap along the way the line leaves it.
-    const [x1, y1] = from.box ? edgePoint(from.box, from.outline ?? "Rectangle", first?.x ?? to.x, first?.y ?? to.y) : [from.x, from.y];
-    const [x2, y2] = to.box ? edgePoint(to.box, to.outline ?? "Rectangle", last?.x ?? from.x, last?.y ?? from.y) : [to.x, to.y];
+    const [x1, y1] = from.box ? edgePoint(from.box, from.outline ?? "Rectangle", first?.x ?? to.x, first?.y ?? to.y, from.path) : [from.x, from.y];
+    const [x2, y2] = to.box ? edgePoint(to.box, to.outline ?? "Rectangle", last?.x ?? from.x, last?.y ?? from.y, to.path) : [to.x, to.y];
     const [awayX, awayY] = first ? [first.x - x1, first.y - y1] : [x2 - x1, y2 - y1];
     const [intoX, intoY] = last ? [x2 - last.x, y2 - last.y] : [x2 - x1, y2 - y1];
     const away = Math.hypot(awayX, awayY);
@@ -933,8 +941,8 @@ function paint(painting: Painting): void {
     const fromY = start ? start.box.y + start.box.height / 2 : linking.from.y;
     const toX = finish ? finish.box.x + finish.box.width / 2 : linking.to.x;
     const toY = finish ? finish.box.y + finish.box.height / 2 : linking.to.y;
-    const [x1, y1] = start ? edgePoint(start.box, start.outline, toX, toY) : [fromX, fromY];
-    const [x2, y2] = finish ? edgePoint(finish.box, finish.outline, fromX, fromY) : [toX, toY];
+    const [x1, y1] = start ? edgePoint(start.box, start.outline, toX, toY, start.path) : [fromX, fromY];
+    const [x2, y2] = finish ? edgePoint(finish.box, finish.outline, fromX, fromY, finish.path) : [toX, toY];
     const length = Math.hypot(x2 - x1, y2 - y1);
     const startGap = start ? lineGap : 0;
     const endGap = finish ? lineGap : 0;

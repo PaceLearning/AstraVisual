@@ -31,6 +31,16 @@ public abstract record ComponentRegistration
     /// <summary>The shape the board sketches under the component's view.</summary>
     public Outline Outline { get; init; } = Outline.Rectangle;
 
+    /// <summary>
+    /// The SVG path the board sketches as <paramref name="spec"/>'s outline when its type's outline is
+    /// <see cref="Outline.Path"/>, in a square 100 units wide and 100 tall stretched to the component's size, or null when
+    /// it has none.
+    /// </summary>
+    public virtual string? FindOutlinePath(ComponentSpec spec)
+    {
+        return null;
+    }
+
     /// <summary>Reads <paramref name="json"/> into this type's record, or gives back what is wrong at <paramref name="path"/>.</summary>
     public abstract ReadResult<ComponentSpec> Read(JsonElement json, string path);
 
@@ -135,8 +145,28 @@ public sealed record ComponentRegistration<TSpec> : ComponentRegistration where 
     /// </summary>
     public Func<TSpec, IReadOnlyList<string>>? Parts { get; init; }
 
+    /// <summary>
+    /// Gives the SVG path of the component's outline from its spec when <see cref="ComponentRegistration.Outline"/> is
+    /// <see cref="Outline.Path"/>, such as <c>_ =&gt; "M 50 0 C 90 0 100 40 100 60 C 100 90 70 100 50 100 C 20 100 0 80 0 50 C 0 20 20 0 50 0 Z"</c>
+    /// for a lumpy cell, or one built from the spec's own fields. It is written in a square 100 units wide and 100 tall,
+    /// with 0,0 at the component's top left and 100,100 at its bottom right, and the canvas stretches it to the
+    /// component's size, so a path for a circle draws an oval on a box that isn't square. Every SVG path command works,
+    /// in capitals for places in the square or in lowercase for steps from the last point; the flags of an arc are written
+    /// as separate numbers, and an arc that is turned is only stretched approximately. The canvas sketches it with the
+    /// rough stroke of every outline, in the accent colour and thicker under <see cref="Emphasize"/>, and a line anchored
+    /// on the component ends where it crosses the path, or at the component's box when the path can't be read or the line
+    /// doesn't cross it. Without a path the board sketches no outline.
+    /// </summary>
+    public Func<TSpec, string>? OutlinePath { get; init; }
+
     /// <inheritdoc/>
     public override Type Spec => typeof(TSpec);
+
+    /// <inheritdoc/>
+    public override string? FindOutlinePath(ComponentSpec spec)
+    {
+        return spec is TSpec typed ? OutlinePath?.Invoke(typed) : null;
+    }
 
     /// <inheritdoc/>
     public override ReadResult<ComponentSpec> Read(JsonElement json, string path)

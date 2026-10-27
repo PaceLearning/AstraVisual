@@ -31,6 +31,12 @@ public abstract record StepActionRegistration
     /// </summary>
     public Size? DefaultSize { get; init; }
 
+    /// <summary>
+    /// The side of a component the action's view goes on unless the action's own <c>"side"</c> says otherwise, or null
+    /// when its view isn't placed beside a component.
+    /// </summary>
+    public virtual Side? DefaultSide => null;
+
     /// <summary>Reads <paramref name="json"/> into this type's record, or gives back what is wrong at <paramref name="path"/>.</summary>
     public abstract ReadResult<StepActionSpec> Read(JsonElement json, string path);
 
@@ -92,6 +98,9 @@ public sealed record StepActionRegistration<TSpec> : StepActionRegistration wher
 
     /// <inheritdoc/>
     public override Type Spec => typeof(TSpec);
+
+    /// <inheritdoc/>
+    public override Side? DefaultSide => Place?.DefaultSide;
 
     /// <inheritdoc/>
     public override ReadResult<StepActionSpec> Read(JsonElement json, string path)

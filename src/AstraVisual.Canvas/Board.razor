@@ -6,6 +6,7 @@
 @inject StepActionCatalog StepActions
 @inject BoardDeleter Deleter
 @inject BoardCopier Copier
+@inject BoardGeometry Geometry
 @inject IJSRuntime JS
 
 @* Draws a board that was checked: its title above it, a canvas underneath with each component's outline, and each
@@ -24,7 +25,9 @@
    the canvas script slides its end to. A line may curve through several points as well as bend through one. An anchor on
    a part, such as "cell#nucleus", puts a step action's view beside the element the component's view marks with a
    matching data-part, and ends a line at it, once the canvas script measures it; a camera may name parts and
-   rectangles as well as components, and fits them all. *@
+   rectangles as well as components, and fits them all. A step action's own side wins over the side its type was
+   registered with, and the side auto is worked out here, by BoardGeometry, from where everything else sits. A component
+   whose outline is Path is sketched along the SVG path its registration gives, stretched to its box. *@
 <figure class="@(Fill ? "av-figure av-filling" : "av-figure")">
     @if (Spec.Title is not null)
     {
@@ -151,7 +154,7 @@
         var drawn = new List<LineShape>();
         var pending = new List<(ComponentSpec Component, ComponentRegistration Registration, Line Line)>();
         var areas = new Dictionary<string, Area>(StringComparer.Ordinal);
-        var outlineOf = new Dictionary<string, Outline>(StringComparer.Ordinal);
+        var outlineOf = new Dictionary<string, (Outline Outline, string? Path)>(StringComparer.Ordinal);
         var placed = new Dictionary<string, Point>(StringComparer.Ordinal);
         var step = Step is { } index && index >= 0 && index < (Spec.Steps?.Count ?? 0) ? Spec.Steps![index] : null;
         var framedAnchors = (step?.Camera ?? []).Select(Anchor.OnComponent.Parse).ToList();
@@ -280,14 +283,18 @@
             if (!faded)
                 focused.Add(component.Id);
 
+            // A Path outline without a path has nothing to sketch, so it is drawn as no outline.
+            var outlinePath = registration.Outline == Outline.Path ? registration.FindOutlinePath(component) : null;
+            var outline = registration.Outline == Outline.Path && string.IsNullOrWhiteSpace(outlinePath) ? Outline.None : registration.Outline;
+
             areas[component.Id] = new Area(at.X, at.Y, box.Width, box.Height);
-            outlineOf[component.Id] = registration.Outline;
+            outlineOf[component.Id] = (outline, outlinePath);
             // A person's drag moves the component's own place, not the place a step moves it to.
             placed[component.Id] = spot;
             found.Add(new Placement(component.Id, view, style, faded ? "av-component av-faded" : "av-component"));
 
-            if (registration.Outline != Outline.None)
-                outlines.Add(new Shape(component.Id, at.X, at.Y, box.Width, box.Height, registration.Outline, colourOf(component)));
+            if (outline != Outline.None)
+                outlines.Add(new Shape(component.Id, at.X, at.Y, box.Width, box.Height, outline, colourOf(component), outlinePath));
         }
 
         // The data-part values that can mark a part in its component's view: the part as written, and its name or its
@@ -313,7 +320,7 @@
         {
             Anchor.AtPoint { Point: var point } => new LineEnd(point.X, point.Y, null, null, null),
             Anchor.OnComponent { Id: var id } on when areas.TryGetValue(id, out var box) => new LineEnd(box.X + box.Width / 2, box.Y +
-box.Height / 2, box, outlineOf[id], id, partsOf(on)),
+box.Height / 2, box, outlineOf[id].Outline, id, partsOf(on), outlineOf[id].Path),
             _ => null,
         };
 
@@ -356,6 +363,8 @@ box.Height / 2, box, outlineOf[id], id, partsOf(on)),
         // part starts beside the whole component, and the canvas script moves it beside the part once it measures it.
         var filled = new Dictionary<(string Id, Side Side), double>();
         var shown = new List<Area>();
+        // Auto sides are worked out from the board as this step shows it, measured only when some view asks for one.
+        var layout = actions.Any(action => (action.ViewSide ?? StepActions.Find(action)?.DefaultSide) == Side.Auto) ? Geometry.Measure(Spec, active) : null;
 
         Func<StepActionSpec, StepActionRegistration, RenderFragment> actionViewOf = (action, registration) => builder =>
         {
@@ -378,15 +387,17 @@ box.Height / 2, box, outlineOf[id], id, partsOf(on)),
             if (registration?.View is null || registration.DefaultSize is not { } box || place is null || (target is null && point is null))
                 continue;
 
-            var key = (on?.Written ?? "", place.Side);
+            var asked = actions[j].ViewSide ?? place.Side;
+            var side = asked == Side.Auto && target is not null && layout is not null ? Geometry.FindSide(layout, new Box(target.X, target.Y, target.Width, target.Height), box, place.Side, id, [.. shown.Select(each => new Box(each.X, each.Y, each.Width, each.Height))]) : asked;
+            var key = (on?.Written ?? "", side);
             var before = filled.GetValueOrDefault(key);
-            var x = point?.X ?? place.Side switch
+            var x = point?.X ?? side switch
             {
                 Side.Right => target!.X + target.Width + ActionGap,
                 Side.Left => target!.X - box.Width - ActionGap,
                 _ => target!.X + before,
             };
-            var y = point?.Y ?? place.Side switch
+            var y = point?.Y ?? side switch
             {
                 Side.Above => target!.Y - box.Height - ActionGap,
                 Side.Below => target!.Y + target.Height + ActionGap,
@@ -396,13 +407,13 @@ box.Height / 2, box, outlineOf[id], id, partsOf(on)),
             // component, so this place and the camera, which allows for the whole size, only need to be close.
             var actionStyle = string.Create(CultureInfo.InvariantCulture, $"left: {x}px; top: {y}px; width: max-content; max-width: {box.Width}px;");
 
-            filled[key] = before + (place.Side is Side.Right or Side.Left ? box.Height : box.Width) + ActionGap;
+            filled[key] = before + (side is Side.Right or Side.Left ? box.Height : box.Width) + ActionGap;
             shown.Add(new Area(x, y, box.Width, box.Height));
 
             if ((actions[j].After ?? 0) > elapsed)
                 continue;
 
-            found.Add(new Placement($"steps[{Step}].actions[{j}]", actionViewOf(actions[j], registration), actionStyle, "av-component av-action", id, point is null ? place.Side.ToString() : null, parts is null ? null : JsonSerializer.Serialize(parts, CanvasJson.Default.IReadOnlyListString)));
+            found.Add(new Placement($"steps[{Step}].actions[{j}]", actionViewOf(actions[j], registration), actionStyle, "av-component av-action", id, point is null ? side.ToString() : null, parts is null ? null : JsonSerializer.Serialize(parts, CanvasJson.Default.IReadOnlyListString)));
         }
 
         var canvas = Spec.Canvas ?? new Size(right + Margin, bottom + Margin);
@@ -433,7 +444,10 @@ CanvasJson.Default.StepView);
         var probe = Tool is BoardTool.CreateTool make ? make.Make("probe", new Point(0, 0), null) : null;
         var making = probe is null ? null : Catalog.Find(probe);
 
-        createShape = making?.DefaultSize is { } made ? JsonSerializer.Serialize(new CreateShape(making.Outline, made.Width, made.Height), CanvasJson.Default.CreateShape) : null;
+        var madePath = making?.Outline == Outline.Path ? making.FindOutlinePath(probe!) : null;
+        var madeOutline = making?.Outline == Outline.Path && string.IsNullOrWhiteSpace(madePath) ? Outline.None : making?.Outline;
+
+        createShape = making?.DefaultSize is { } made ? JsonSerializer.Serialize(new CreateShape(madeOutline ?? Outline.Rectangle, made.Width, made.Height, madePath), CanvasJson.Default.CreateShape) : null;
         createName = making?.Name ?? "component";
 
         // The connect tool is tried the same way, to learn the name of the line it makes, for its ids.

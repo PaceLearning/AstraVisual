@@ -12,7 +12,9 @@ namespace AstraVisual.Canvas;
 /// <param name="Height">How tall the component's box is.</param>
 /// <param name="Outline">The shape to sketch.</param>
 /// <param name="Colour">The palette name to sketch it in, such as red, or null for the board's ink.</param>
-internal sealed record Shape(string Id, double X, double Y, double Width, double Height, Outline Outline, string? Colour);
+/// <param name="Path">For a Path outline, the SVG path to sketch, in a square 100 units wide and tall that the canvas
+/// stretches to the box; null for any other outline.</param>
+internal sealed record Shape(string Id, double X, double Y, double Width, double Height, Outline Outline, string? Colour, string? Path = null);
 
 /// <summary>A rectangle on the board, in board units.</summary>
 internal sealed record Area(double X, double Y, double Width, double Height);
@@ -50,7 +52,9 @@ internal sealed record CameraPart(string Id, IReadOnlyList<string> Parts, Area F
 /// <param name="Id">The id of the component the end is on, so the end follows it while it is dragged.</param>
 /// <param name="Parts">For an end on a part, the data-part values that mark the part in the component's view, so the
 /// canvas ends the line at the part's box instead; null for an end on a whole component or a place.</param>
-internal sealed record LineEnd(double X, double Y, Area? Box, Outline? Outline, string? Id, IReadOnlyList<string>? Parts = null);
+/// <param name="Path">For an end on a component with a Path outline, its SVG path in the square of 100 units, so the
+/// canvas cuts the line where it crosses the path; null otherwise.</param>
+internal sealed record LineEnd(double X, double Y, Area? Box, Outline? Outline, string? Id, IReadOnlyList<string>? Parts = null, string? Path = null);
 
 /// <summary>One line the canvas paints, between two ends, sent to the browser as JSON.</summary>
 /// <param name="Id">The line component's id, which seeds the wobble.</param>
@@ -84,7 +88,8 @@ internal sealed record StrokeShape(string Id, IReadOnlyList<StrokePoint> Points,
 /// <param name="Outline">The outline of the component the tool creates.</param>
 /// <param name="Width">Its default width, used when a person clicks instead of dragging.</param>
 /// <param name="Height">Its default height.</param>
-internal sealed record CreateShape(Outline Outline, double Width, double Height);
+/// <param name="Path">For a Path outline, the SVG path of what the tool creates, in the square of 100 units.</param>
+internal sealed record CreateShape(Outline Outline, double Width, double Height, string? Path = null);
 
 /// <summary>
 /// The source generated JSON information for what the board sends to the browser, so nothing is found by reflection.

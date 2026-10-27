@@ -96,6 +96,8 @@ public sealed class BoardGuide(ComponentCatalog components, StepActionCatalog st
               Example: { "do": "highlight", "components": ["cache"], "keep": true }
             - "after" (a number, optional): how long the step plays before the action starts, in milliseconds from 0 to 10000; without one, it starts with the step. Its effects and its view appear only then, so a step can play its actions one after another. Effects kept from earlier steps are on from the start of the step.
               Example: { "do": "highlight", "components": ["database"], "after": 800 }
+            - "side" (text, optional): for an action that shows a view beside a component, such as a popup, which side of that component the view goes on: "left", "right", "above", "below", or "auto"; without one, the side its type uses, said under it below. A view to the left or right lines up with the component's top, and one above or below with its left edge. "auto" picks the side where the most free room is left once the view is in, so the view covers as little of the board as it can; use it when you don't know what is around the component. Several views on the same side of the same component stack. Side on an action without a view, or with its view at a place on the board, fails checking.
+              Example: { "do": "popup", "at": "cache", "text": "Hits stay in memory", "side": "auto" }
 
             ## Step actions
             """);
@@ -112,6 +114,9 @@ public sealed class BoardGuide(ComponentCatalog components, StepActionCatalog st
 
             foreach (var field in piece.Fields)
                 guide.AppendLine($"""- "{field.Name}" ({Words(field.Type)}, {(field.Required ? "required" : "optional")}){(field.Meaning is null ? "" : ": " + field.Meaning)}""");
+
+            if (registration.View is not null && registration.DefaultSide is { } side)
+                guide.AppendLine($"""Its view goes {(side is Side.Right or Side.Left ? $"to the {side.ToString().ToLowerInvariant()} of" : side == Side.Auto ? "on the side with the most free room around" : $"{side.ToString().ToLowerInvariant()}")} what it is anchored on, unless "side" says otherwise.""");
 
             if (piece.Example is { } example)
                 guide.AppendLine($"Example: {Written("do", piece.Name, example)}");
