@@ -89,6 +89,8 @@ interface Painting {
   placed: boolean;
   tool: string | null;
   selection: string[];
+  // The single keys the app picks a tool with.
+  shortcuts: string[];
   // How far the components being dragged have moved so far, so their outlines and lines follow them.
   offset: { ids: Set<string>; dx: number; dy: number } | null;
   // The label of each line, by the line's id, which the script places since it draws the lines.
@@ -149,6 +151,7 @@ export function draw(
   createJson: string | null,
   colour: string | null,
   selection: string[],
+  shortcuts: string[],
   editor: Editor | null,
 ): void {
   const painting = paintings.get(canvas) ?? start(frame, canvas);
@@ -177,6 +180,7 @@ export function draw(
     view: step.index === painting.step.index ? painting.view : { x: 0, y: 0, zoom: 1 },
     tool,
     selection,
+    shortcuts,
     offset: null,
     labels: new Map([...frame.querySelectorAll<HTMLElement>(".av-label[data-id]")].map((label) => [label.dataset.id ?? "", label])),
     create: createJson ? (JSON.parse(createJson) as { outline: Outline; width: number; height: number }) : null,
@@ -212,6 +216,7 @@ function start(frame: HTMLElement, canvas: HTMLCanvasElement): Painting {
     placed: false,
     tool: null,
     selection: [],
+    shortcuts: [],
     offset: null,
     labels: new Map(),
     create: null,
@@ -363,8 +368,16 @@ function start(frame: HTMLElement, canvas: HTMLCanvasElement): Painting {
   });
   const stopKeys = watchKeys(frame, {
     canKey: () => painting.tool !== null,
+    shortcuts: () => painting.shortcuts,
+    busy: () => painting.preview !== null || painting.linking !== null || painting.drawing !== null || painting.editing !== null || painting.boxing !== null || painting.resizing !== null,
     selection: () => painting.selection,
+    shortcut: (key) => void painting.editor?.invokeMethodAsync("Shortcut", key),
+    clear: () => select([]),
     delete: () => void painting.editor?.invokeMethodAsync("Delete"),
+    duplicate: () => void painting.editor?.invokeMethodAsync("Duplicate"),
+    copy: () => void painting.editor?.invokeMethodAsync("Copy"),
+    cut: () => void painting.editor?.invokeMethodAsync("Cut"),
+    paste: () => void painting.editor?.invokeMethodAsync("Paste"),
     undo: () => void painting.editor?.invokeMethodAsync("Undo"),
     redo: () => void painting.editor?.invokeMethodAsync("Redo"),
   });

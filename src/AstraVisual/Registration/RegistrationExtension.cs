@@ -27,6 +27,7 @@ public static class RegistrationExtension
             services.TryAddSingleton<BoardValidator>();
             services.TryAddSingleton<BoardChecker>();
             services.TryAddSingleton<BoardDeleter>();
+            services.TryAddSingleton<BoardCopier>();
             services.AddEffect<Emphasize>();
 
             return services;

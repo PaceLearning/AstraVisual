@@ -19,3 +19,12 @@
 .swatch.on {
     box-shadow: 0 0 0 2px var(--av-accent);
 }
+
+/* The key that picks a tool sits small and muted after its name. */
+.tools [data-key]::after {
+    content: attr(data-key);
+    margin-left: 4px;
+    font-family: var(--av-mono);
+    font-size: 0.75em;
+    color: var(--av-muted);
+}

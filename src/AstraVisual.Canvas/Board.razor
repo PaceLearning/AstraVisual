@@ -5,6 +5,7 @@
 @inject ComponentCatalog Catalog
 @inject StepActionCatalog StepActions
 @inject BoardDeleter Deleter
+@inject BoardCopier Copier
 @inject IJSRuntime JS
 
 @* Draws a board that was checked: its title above it, a canvas underneath with each component's outline, and each
@@ -40,6 +41,7 @@
     private const double Margin = 40;
     private const double ActionGap = 16;
     private const int UndoLimit = 100;
+    private const double CopyOffset = 20;
     private string size = "";
     private double width;
     private double height;
@@ -64,6 +66,9 @@
     // The boards before each change a person made, the latest last, and the boards those changes undid.
     private IReadOnlyList<BoardSpec> undos = [];
     private IReadOnlyList<BoardSpec> redos = [];
+    // What a person copied, as it was then, and how many times it was pasted since, so each paste lands further along.
+    private IReadOnlyList<ComponentSpec> clipboard = [];
+    private int pastes;
     [Parameter, EditorRequired]
     public BoardSpec Spec { get; set; } = default!;
     [Parameter]
@@ -78,6 +83,10 @@
     // app that wants to keep the tool, like Excalidraw's lock, doesn't bind it.
     [Parameter]
     public EventCallback<BoardTool?> ToolChanged { get; set; }
+    // Single lowercase keys that pick a tool, such as "v" for the select tool; a key given null takes the tool away, so
+    // the board can only be looked at. They are raised through ToolChanged.
+    [Parameter]
+    public IReadOnlyDictionary<string, BoardTool?>? Shortcuts { get; set; }
     // Raised with the new board once a person finishes changing it, so an app can write @bind-Spec.
     [Parameter]
     public EventCallback<BoardSpec> SpecChanged { get; set; }
@@ -308,7 +317,7 @@ CanvasJson.Default.StepView);
         module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./_content/AstraVisual.Canvas/dist/canvas.js");
         editor ??= DotNetObjectReference.Create(this);
 
-        await module.InvokeVoidAsync("draw", frame, ink, width, height, shapes, lines, strokes, stepView, Tool switch { BoardTool.SelectTool => "select", BoardTool.CreateTool => "create", BoardTool.ConnectTool => "connect", BoardTool.DrawTool => "draw", _ => null }, createShape, toolColour, selected, editor);
+        await module.InvokeVoidAsync("draw", frame, ink, width, height, shapes, lines, strokes, stepView, Tool switch { BoardTool.SelectTool => "select", BoardTool.CreateTool => "create", BoardTool.ConnectTool => "connect", BoardTool.DrawTool => "draw", _ => null }, createShape, toolColour, selected, Shortcuts?.Keys.ToArray() ?? [], editor);
     }
 
     // Called by the canvas script once a box is dragged out, or a click made, with the create tool. The app's function
@@ -468,6 +477,69 @@ CanvasJson.Default.StepView);
 
         selected = [];
         await Change(changed);
+        await SelectionChanged.InvokeAsync(selected);
+        StateHasChanged();
+    }
+
+    // Called by the canvas script when a person presses a key the app gave a tool, outside any text field.
+    [JSInvokable]
+    public async Task Shortcut(string key)
+    {
+        if (Shortcuts is null || !Shortcuts.TryGetValue(key, out var tool))
+            return;
+
+        await ToolChanged.InvokeAsync(tool);
+    }
+
+    // Called by the canvas script when a person presses Ctrl+D with something selected. The copies land a little down and
+    // to the right, with fresh ids, and become the selection.
+    [JSInvokable]
+    public async Task Duplicate()
+    {
+        // A component the board laid out itself has no place yet, so its copy is given the place it is drawn at.
+        var picked = Spec.Components.Where(component => selected.Contains(component.Id)).Select(component => component.At is null && placedAt.TryGetValue(component.Id, out var at) ? component with { At = at } : component).ToList();
+        var copies = Copier.Copy(Spec, picked, new Point(CopyOffset, CopyOffset));
+
+        if (copies.Count == 0)
+            return;
+
+        selected = [.. copies.Select(copy => copy.Id)];
+        await Change(Spec with { Components = [.. Spec.Components, .. copies] });
+        await SelectionChanged.InvokeAsync(selected);
+        StateHasChanged();
+    }
+
+    // Called by the canvas script when a person presses Ctrl+C with something selected. The board keeps the components as
+    // they are now, so a later paste brings them back even after they changed or went.
+    [JSInvokable]
+    public void Copy()
+    {
+        clipboard = [.. Spec.Components.Where(component => selected.Contains(component.Id)).Select(component => component.At is null && placedAt.TryGetValue(component.Id, out var at) ? component with { At = at } : component)];
+        pastes = 0;
+    }
+
+    // Called by the canvas script when a person presses Ctrl+X with something selected: a copy, then a delete.
+    [JSInvokable]
+    public async Task Cut()
+    {
+        Copy();
+        await Delete();
+    }
+
+    // Called by the canvas script when a person presses Ctrl+V. What was copied comes back with fresh ids, each paste a
+    // little further down and to the right, and becomes the selection.
+    [JSInvokable]
+    public async Task Paste()
+    {
+        var offset = CopyOffset * (pastes + 1);
+        var copies = Copier.Copy(Spec, clipboard, new Point(offset, offset));
+
+        if (copies.Count == 0)
+            return;
+
+        pastes++;
+        selected = [.. copies.Select(copy => copy.Id)];
+        await Change(Spec with { Components = [.. Spec.Components, .. copies] });
         await SelectionChanged.InvokeAsync(selected);
         StateHasChanged();
     }

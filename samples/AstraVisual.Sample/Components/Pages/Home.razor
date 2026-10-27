@@ -13,12 +13,12 @@
         var steps = board.Steps ?? [];
 
         <nav class="tools">
-            <button class="@(tool is null ? "on" : "")" @onclick="() => tool = null">Look</button>
-            <button class="@(tool == BoardTool.Select ? "on" : "")" @onclick="() => tool = BoardTool.Select">Select</button>
-            <button class="@(tool == card ? "on" : "")" @onclick="() => tool = card">Card</button>
-            <button class="@(tool == arrow ? "on" : "")" @onclick="() => tool = arrow">Arrow</button>
-            <button class="@(tool == pen ? "on" : "")" @onclick="() => tool = pen">Pen</button>
-            <button class="@(tool == note ? "on" : "")" @onclick="() => tool = note">Note</button>
+            <button class="@(tool is null ? "on" : "")" data-key="h" @onclick="() => tool = null">Look</button>
+            <button class="@(tool == BoardTool.Select ? "on" : "")" data-key="v" @onclick="() => tool = BoardTool.Select">Select</button>
+            <button class="@(tool == card ? "on" : "")" data-key="r" @onclick="() => tool = card">Card</button>
+            <button class="@(tool == arrow ? "on" : "")" data-key="a" @onclick="() => tool = arrow">Arrow</button>
+            <button class="@(tool == pen ? "on" : "")" data-key="p" @onclick="() => tool = pen">Pen</button>
+            <button class="@(tool == note ? "on" : "")" data-key="n" @onclick="() => tool = note">Note</button>
             <span class="swatches">
                 @foreach (var swatch in Enum.GetValues<Palette>())
                 {
@@ -28,7 +28,7 @@
                 }
             </span>
         </nav>
-        <Board @bind-Spec="board" @bind-Step="step" @bind-Selection="selected" @bind-Tool="tool" />
+        <Board @bind-Spec="board" @bind-Step="step" @bind-Selection="selected" @bind-Tool="tool" Shortcuts="shortcuts" />
         <nav class="steps">
             <button @onclick="() => step = step > 0 ? step - 1 : null" disabled="@(step is null)">Previous</button>
             <span>@(step is { } index ? $"Step {index + 1} of {steps.Count}: {steps[index].Title}" : "The whole board")</span>
@@ -127,6 +127,8 @@
     private readonly BoardTool arrow;
     private readonly BoardTool pen;
     private readonly BoardTool note;
+    // The key that picks each tool, shown on its button; h takes the tool away, to only look.
+    private readonly IReadOnlyDictionary<string, BoardTool?> shortcuts;
     private int? step;
     private ReadResult<BoardSpec>? result2;
 
@@ -136,6 +138,7 @@
         arrow = BoardTool.Connect((id, from, to) => new ArrowSpec { Id = id, From = from, To = to, Colour = colour });
         pen = BoardTool.Draw((id, points) => new StrokeSpec { Id = id, Points = points, Colour = colour });
         note = BoardTool.Create((id, at, size) => new NoteSpec { Id = id, At = at, Size = size, Text = "", Colour = colour }, edit: true);
+        shortcuts = new Dictionary<string, BoardTool?> { ["v"] = BoardTool.Select, ["r"] = card, ["a"] = arrow, ["p"] = pen, ["n"] = note, ["h"] = null };
     }
 
     // Picking a swatch colours what is made next, and recolours what is selected.
