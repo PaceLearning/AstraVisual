@@ -48,6 +48,17 @@
     // Nothing inside the board changes the step yet; it is here so an app can write @bind-Step.
     [Parameter]
     public EventCallback<int?> StepChanged { get; set; }
+    // What the pointer does; without a tool the board can only be looked at.
+    [Parameter]
+    public BoardTool? Tool { get; set; }
+    // Raised with the new board once a person finishes changing it, so an app can write @bind-Spec.
+    [Parameter]
+    public EventCallback<BoardSpec> SpecChanged { get; set; }
+    // The ids of the selected components, so an app can write @bind-Selection and build steps from them.
+    [Parameter]
+    public IReadOnlyList<string> Selection { get; set; } = [];
+    [Parameter]
+    public EventCallback<IReadOnlyList<string>> SelectionChanged { get; set; }
     protected override void OnParametersSet()
     {
         var found = new List<Placement>();
