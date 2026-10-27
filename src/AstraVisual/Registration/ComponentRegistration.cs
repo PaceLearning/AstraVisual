@@ -191,10 +191,7 @@ public sealed record ComponentRegistration<TSpec> : ComponentRegistration where 
     public override PieceDescription Describe()
     {
         // The fields every component has are described once, by the guide.
-        var fields = Json.Properties
-            .Where(property => property.AttributeProvider is not MemberInfo { DeclaringType: var declaring } || declaring != typeof(ComponentSpec))
-            .Select(property => new FieldDescription(property.Name, property.PropertyType, property.IsRequired, property.AttributeProvider is MemberInfo member ? Descriptor?.Fields.GetValueOrDefault(member.Name) : null))
-            .ToList();
+        var fields = FieldDescription.Describe(typeof(TSpec), Json.Properties.Where(property => property.AttributeProvider is not MemberInfo { DeclaringType: var declaring } || declaring != typeof(ComponentSpec)), (shape, property) => Descriptor?.Meaning(shape, property));
         JsonElement? example = Descriptor?.ExampleSpec is { } shown ? JsonSerializer.SerializeToElement(shown, Json) : null;
 
         return new PieceDescription(Name, Descriptor?.Purpose, fields, example) { HasParts = Parts is not null, ExampleParts = Descriptor?.ExampleSpec is { } parted ? Parts?.Invoke(parted) : null };

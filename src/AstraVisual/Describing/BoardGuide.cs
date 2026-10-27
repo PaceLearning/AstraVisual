@@ -66,8 +66,7 @@ public sealed class BoardGuide(ComponentCatalog components, StepActionCatalog st
             if (piece.Purpose is not null)
                 guide.AppendLine(piece.Purpose);
 
-            foreach (var field in piece.Fields)
-                guide.AppendLine($"""- "{field.Name}" ({Words(field.Type)}, {(field.Required ? "required" : "optional")}){(field.Meaning is null ? "" : ": " + field.Meaning)}""");
+            guide.Append(Fields(piece.Fields, ""));
 
             if (piece.HasParts)
                 guide.AppendLine($"""Parts: it has parts, which come from its own fields in order; anchor on one with its id, a # and the part's position counting from 1 or its name, such as "id#1" for the first.{(piece.ExampleParts is { Count: > 0 } named ? $" The example's parts are: {string.Join(", ", named.Select((part, i) => $"{i + 1} {part}"))}." : "")}""");
@@ -112,8 +111,7 @@ public sealed class BoardGuide(ComponentCatalog components, StepActionCatalog st
             if (piece.Purpose is not null)
                 guide.AppendLine(piece.Purpose);
 
-            foreach (var field in piece.Fields)
-                guide.AppendLine($"""- "{field.Name}" ({Words(field.Type)}, {(field.Required ? "required" : "optional")}){(field.Meaning is null ? "" : ": " + field.Meaning)}""");
+            guide.Append(Fields(piece.Fields, ""));
 
             if (registration.View is not null && registration.DefaultSide is { } side)
                 guide.AppendLine($"""Its view goes {(side is Side.Right or Side.Left ? $"to the {side.ToString().ToLowerInvariant()} of" : side == Side.Auto ? "on the side with the most free room around" : $"{side.ToString().ToLowerInvariant()}")} what it is anchored on, unless "side" says otherwise.""");
@@ -134,18 +132,42 @@ public sealed class BoardGuide(ComponentCatalog components, StepActionCatalog st
         return guide.ToString();
     }
 
-    // A type in words the AI reads, such as "a list, each a place" for a list of points.
-    private static string Words(Type type)
+    // One line for each field, such as - "label" (text, required): its meaning, with the fields of a record it holds on
+    // lines of their own under it, indented one more step for each record deeper.
+    private static string Fields(IReadOnlyList<FieldDescription> fields, string indent)
+    {
+        var lines = new StringBuilder();
+
+        foreach (var field in fields)
+        {
+            lines.AppendLine($"""{indent}- "{field.Name}" ({Words(field.Type, field.Fields is not null ? "an object with the fields below" : field.Repeats is { } above ? above.Length == 0 ? "an object with the same fields as this piece" : $"an object with the same fields as \"{above}\" above" : null)}, {(field.Required ? "required" : "optional")}){(field.Meaning is null ? "" : ": " + field.Meaning)}""");
+
+            if (field.Fields is not null)
+                lines.Append(Fields(field.Fields, indent + "  "));
+        }
+
+        return lines.ToString();
+    }
+
+    // A type in words the AI reads, such as "a list, each a place" for a list of points, or "an object of text to text"
+    // for a dictionary. A record the guide explains around it is said in the words in record, such as "an object with
+    // the fields below".
+    private static string Words(Type type, string? record)
     {
         var inner = Nullable.GetUnderlyingType(type) ?? type;
-        var lists = new[] { typeof(IReadOnlyList<>), typeof(IReadOnlyCollection<>), typeof(IEnumerable<>), typeof(IList<>), typeof(List<>) };
+        var lists = new[] { typeof(IReadOnlyList<>), typeof(IReadOnlyCollection<>), typeof(IEnumerable<>), typeof(IList<>), typeof(ICollection<>), typeof(List<>), typeof(HashSet<>), typeof(IReadOnlySet<>), typeof(ISet<>) };
+        var maps = new[] { typeof(IReadOnlyDictionary<,>), typeof(IDictionary<,>), typeof(Dictionary<,>) };
         var item = inner.IsArray ? inner.GetElementType() : inner.IsGenericType && lists.Contains(inner.GetGenericTypeDefinition()) ? inner.GetGenericArguments()[0] : null;
+        var pair = inner.IsGenericType && maps.Contains(inner.GetGenericTypeDefinition()) ? inner.GetGenericArguments() : null;
 
         if (item == typeof(string))
             return "a list of text";
 
         if (item is not null)
-            return $"a list, each {Words(item)}";
+            return $"a list, each {Words(item, record)}";
+
+        if (pair is not null)
+            return $"an object of {Words(pair[0], null)} to {Words(pair[1], record)}";
 
         return inner switch
         {
@@ -158,6 +180,7 @@ public sealed class BoardGuide(ComponentCatalog components, StepActionCatalog st
             _ when inner == typeof(Palette) => "a colour name",
             _ when inner == typeof(StrokePoint) => """a point, { "x": 100, "y": 50, "pressure": 0.5 } with pressure optional""",
             _ when inner.IsEnum => $"one of {string.Join(", ", Enum.GetNames(inner).Select(name => name.ToLowerInvariant()))}",
+            _ when record is not null => record,
             _ => inner.Name,
         };
     }

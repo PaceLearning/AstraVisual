@@ -125,10 +125,7 @@ public sealed record StepActionRegistration<TSpec> : StepActionRegistration wher
     public override PieceDescription Describe()
     {
         // The fields every step action has are described once, by the guide.
-        var fields = Json.Properties
-            .Where(property => property.AttributeProvider is not MemberInfo { DeclaringType: var declaring } || declaring != typeof(StepActionSpec))
-            .Select(property => new FieldDescription(property.Name, property.PropertyType, property.IsRequired, property.AttributeProvider is MemberInfo member ? Descriptor?.Fields.GetValueOrDefault(member.Name) : null))
-            .ToList();
+        var fields = FieldDescription.Describe(typeof(TSpec), Json.Properties.Where(property => property.AttributeProvider is not MemberInfo { DeclaringType: var declaring } || declaring != typeof(StepActionSpec)), (shape, property) => Descriptor?.Meaning(shape, property));
         JsonElement? example = Descriptor?.ExampleSpec is { } shown ? JsonSerializer.SerializeToElement(shown, Json) : null;
 
         return new PieceDescription(Name, Descriptor?.Purpose, fields, example);
