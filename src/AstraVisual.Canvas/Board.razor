@@ -11,14 +11,16 @@
     {
         <figcaption class="av-title">@Spec.Title</figcaption>
     }
-    <div class="av-board" style="@size">
-        <canvas class="av-ink" @ref="ink"></canvas>
-        @foreach (var placement in placements)
-        {
-            <div class="av-component" data-id="@placement.Id" style="@placement.Style">
-                @placement.View
-            </div>
-        }
+    <div class="av-frame" @ref="frame">
+        <div class="av-board" style="@size">
+            <canvas class="av-ink" @ref="ink"></canvas>
+            @foreach (var placement in placements)
+            {
+                <div class="av-component" data-id="@placement.Id" style="@placement.Style">
+                    @placement.View
+                </div>
+            }
+        </div>
     </div>
 </figure>
 
@@ -29,6 +31,7 @@
     private double height;
     private string shapes = "[]";
     private IReadOnlyList<Placement> placements = [];
+    private ElementReference frame;
     private ElementReference ink;
     private IJSObjectReference? module;
     [Parameter, EditorRequired]
@@ -82,7 +85,7 @@
     {
         module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./_content/AstraVisual.Canvas/dist/canvas.js");
 
-        await module.InvokeVoidAsync("draw", ink, width, height, shapes);
+        await module.InvokeVoidAsync("draw", frame, ink, width, height, shapes);
     }
 
     public async ValueTask DisposeAsync()

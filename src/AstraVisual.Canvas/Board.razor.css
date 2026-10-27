@@ -10,10 +10,16 @@
     color: var(--av-fg);
 }
 
+/* The frame takes the width it is given; the script scales the board down to fit it and sets the frame's height. */
+.av-frame {
+    overflow: hidden;
+}
+
 /* The board is one box in board units: the canvas fills it underneath, and each component's box sits on top at its
    place. */
 .av-board {
     position: relative;
+    transform-origin: 0 0;
     background: var(--av-paper);
     color: var(--av-fg);
 }
