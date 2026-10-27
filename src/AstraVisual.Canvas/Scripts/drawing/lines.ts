@@ -1,14 +1,31 @@
 import type { ConnectEnd } from "./connect";
 
-// Where a line was last drawn: its visible ends, and its two ends as anchors, a component id or a place.
+// A point a line bends through.
+export interface Bend {
+  x: number;
+  y: number;
+}
+
+// Where a line was last drawn: its visible ends, the middle where its bend handle sits, its two ends as anchors, a
+// component id or a place, and the point it bends through, if any.
 export interface DrawnLine {
   startX: number;
   startY: number;
   endX: number;
   endY: number;
+  middleX: number;
+  middleY: number;
   from: ConnectEnd;
   to: ConnectEnd;
+  via: Bend | null;
   editable: boolean;
+}
+
+// The new ends and bend of a line being dragged.
+export interface LineEdit {
+  from: ConnectEnd;
+  to: ConnectEnd;
+  via: Bend | null;
 }
 
 export interface LineHandlers {
@@ -24,10 +41,10 @@ export interface LineHandlers {
   selection(): string[];
   // Called when the selection changes.
   select(ids: string[]): void;
-  // Called while dragging with the line's ends so far, and with null when the drag ends.
-  preview(edit: { id: string; from: ConnectEnd; to: ConnectEnd } | null): void;
-  // Called once when a drag ends with the line's new ends.
-  reanchored(id: string, from: ConnectEnd, to: ConnectEnd): void;
+  // Called while dragging with the line's ends and bend so far, and with null when the drag ends.
+  preview(edit: ({ id: string } & LineEdit) | null): void;
+  // Called once when a drag ends with the line's new ends and bend.
+  reanchored(id: string, edit: LineEdit): void;
 }
 
 // How close, in board units, a press has to be to a line, or to the handle at one of its ends, to pick it.
@@ -42,12 +59,20 @@ function distanceToSegment(x: number, y: number, x1: number, y1: number, x2: num
   return Math.hypot(x - (x1 + t * (x2 - x1)), y - (y1 + t * (y2 - y1)));
 }
 
+// How far a point is from a drawn line: a straight line, or a bent one followed through its bend.
+function distanceToLine(x: number, y: number, line: DrawnLine): number {
+  return line.via
+    ? Math.min(distanceToSegment(x, y, line.startX, line.startY, line.via.x, line.via.y), distanceToSegment(x, y, line.via.x, line.via.y, line.endX, line.endY))
+    : distanceToSegment(x, y, line.startX, line.startY, line.endX, line.endY);
+}
+
 // With the select tool, a press on a line or its label selects the line, and dragging it moves the whole line, which
-// lets go of the components it was attached to, as in Excalidraw. A selected line shows a handle at each end; dragging
-// a handle moves that end, which attaches to a component it is dropped on. Presses that aren't on a line are left to
-// the select tool, so this has to start listening before it. Returns a function that stops listening.
+// lets go of the components it was attached to, as in Excalidraw. A selected line shows a handle at each end and one in
+// its middle; dragging an end handle moves that end, which attaches to a component it is dropped on, and dragging the
+// middle handle bends the line through the pointer. Presses that aren't on a line are left to the select tool, so this
+// has to start listening before it. Returns a function that stops listening.
 export function watchLines(frame: HTMLElement, handlers: LineHandlers): () => void {
-  let drag: { pointer: number; id: string; end: "from" | "to" | null; line: DrawnLine; startX: number; startY: number; edit: { from: ConnectEnd; to: ConnectEnd } | null } | null = null;
+  let drag: { pointer: number; id: string; end: "from" | "to" | "via" | null; line: DrawnLine; startX: number; startY: number; edit: LineEdit | null } | null = null;
 
   const down = (event: PointerEvent): void => {
     const target = event.target as Element | null;
@@ -65,10 +90,11 @@ export function watchLines(frame: HTMLElement, handlers: LineHandlers): () => vo
       .flatMap(({ id, line }) => [
         { id, line, end: "from" as const, distance: Math.hypot(x - line.startX, y - line.startY) },
         { id, line, end: "to" as const, distance: Math.hypot(x - line.endX, y - line.endY) },
+        { id, line, end: "via" as const, distance: Math.hypot(x - line.middleX, y - line.middleY) },
       ])
       .filter((each) => each.distance <= handleReach)
       .sort((a, b) => a.distance - b.distance)[0];
-    const near = onBox ? undefined : [...lines].find(([, line]) => distanceToSegment(x, y, line.startX, line.startY, line.endX, line.endY) <= reach)?.[0];
+    const near = onBox ? undefined : [...lines].find(([, line]) => distanceToLine(x, y, line) <= reach)?.[0];
     const id = handle?.id ?? label ?? near ?? null;
     const line = id ? lines.get(id) : undefined;
 
@@ -96,13 +122,16 @@ export function watchLines(frame: HTMLElement, handlers: LineHandlers): () => vo
     const dropped: ConnectEnd = { id: over, x, y };
     const line = drag.line;
 
-    // Dragging a handle moves that end, onto a component under the pointer or to the pointer itself; the other end stays.
-    // Dragging the line moves both ends, which become places where the line showed, as in Excalidraw.
-    const from = drag.end === "from" ? dropped : drag.end === "to" ? line.from : { id: null, x: line.startX + dx, y: line.startY + dy };
-    const to = drag.end === "to" ? dropped : drag.end === "from" ? line.to : { id: null, x: line.endX + dx, y: line.endY + dy };
+    // Dragging an end handle moves that end, onto a component under the pointer or to the pointer itself, and dragging the
+    // middle handle bends the line through the pointer; the rest stays. Dragging the line moves both ends, which become
+    // places where the line showed, as in Excalidraw, and its bend with them.
+    const moving = drag.end === null;
+    const from = drag.end === "from" ? dropped : moving ? { id: null, x: line.startX + dx, y: line.startY + dy } : line.from;
+    const to = drag.end === "to" ? dropped : moving ? { id: null, x: line.endX + dx, y: line.endY + dy } : line.to;
+    const via = drag.end === "via" ? { x, y } : moving && line.via ? { x: line.via.x + dx, y: line.via.y + dy } : line.via;
     const attachedToItself = from.id !== null && from.id === to.id;
 
-    drag.edit = attachedToItself ? drag.edit : { from, to };
+    drag.edit = attachedToItself ? drag.edit : { from, to, via };
 
     if (drag.edit) handlers.preview({ id: drag.id, ...drag.edit });
   };
@@ -114,7 +143,7 @@ export function watchLines(frame: HTMLElement, handlers: LineHandlers): () => vo
     drag = null;
     handlers.preview(null);
 
-    if (finished.edit) handlers.reanchored(finished.id, finished.edit.from, finished.edit.to);
+    if (finished.edit) handlers.reanchored(finished.id, finished.edit);
   };
 
   frame.addEventListener("pointerdown", down);

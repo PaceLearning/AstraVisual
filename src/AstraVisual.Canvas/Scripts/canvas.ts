@@ -4,7 +4,7 @@ import { watchConnect, type ConnectEnd } from "./drawing/connect";
 import { watchCreate } from "./drawing/create";
 import { arrowhead, edgePoint, type Box, type Outline } from "./drawing/edges";
 import { watchFit } from "./drawing/fit";
-import { watchLines, type DrawnLine } from "./drawing/lines";
+import { watchLines, type Bend, type DrawnLine, type LineEdit } from "./drawing/lines";
 import { seedOf } from "./drawing/seed";
 import { watchSelect } from "./drawing/select";
 
@@ -39,6 +39,7 @@ interface LineShape {
   heads: "End" | "Start" | "Both" | "None";
   faded: boolean;
   editable: boolean;
+  via: Bend | null;
 }
 
 interface StepView {
@@ -78,8 +79,8 @@ interface Painting {
   linking: { from: ConnectEnd; to: ConnectEnd } | null;
   // Where each line was last drawn, so a press can pick it and its ends can be dragged.
   drawn: Map<string, DrawnLine>;
-  // A line whose ends are being dragged, drawn with its new ends until the board has them.
-  editing: { id: string; from: ConnectEnd; to: ConnectEnd } | null;
+  // A line whose ends or bend are being dragged, drawn with them until the board has them.
+  editing: ({ id: string } & LineEdit) | null;
   editor: Editor | null;
   stop: () => void;
 }
@@ -198,7 +199,7 @@ function start(frame: HTMLElement, canvas: HTMLCanvasElement): Painting {
       painting.editing = edit;
       paint(painting);
     },
-    reanchored: (id, from, to) => void painting.editor?.invokeMethodAsync("Reanchored", id, from.id, from.x, from.y, to.id, to.x, to.y),
+    reanchored: (id, { from, to, via }) => void painting.editor?.invokeMethodAsync("Reanchored", id, from.id, from.x, from.y, to.id, to.x, to.y, via?.x ?? null, via?.y ?? null),
   });
   const stopSelect = watchSelect(frame, {
     canSelect: () => painting.tool === "select",
@@ -401,40 +402,50 @@ function paint(painting: Painting): void {
     const edited = editing?.id === line.id ? editing : null;
     const from = edited ? endOf(edited.from) : shiftedEnd(line.from);
     const to = edited ? endOf(edited.to) : shiftedEnd(line.to);
+    const via = edited ? edited.via : line.via;
 
-
-    // An end on a component is cut where the line leaves that component's outline, then pulled back by the gap.
-    const [x1, y1] = from.box ? edgePoint(from.box, from.outline ?? "Rectangle", to.x, to.y) : [from.x, from.y];
-    const [x2, y2] = to.box ? edgePoint(to.box, to.outline ?? "Rectangle", from.x, from.y) : [to.x, to.y];
-    const length = Math.hypot(x2 - x1, y2 - y1);
-    const label = painting.labels.get(line.id);
-
-    // The label sits in the middle of the part of the line that shows, so it follows the line wherever it goes.
-    if (label) {
-      label.style.left = `${(x1 + x2) / 2 - label.offsetWidth / 2}px`;
-      label.style.top = `${(y1 + y2) / 2 - label.offsetHeight / 2}px`;
-      label.style.visibility = "visible";
-    }
+    // An end on a component is cut where the line leaves that component's outline, heading toward the bend if there is
+    // one, then pulled back by the gap along the way the line leaves it.
+    const [x1, y1] = from.box ? edgePoint(from.box, from.outline ?? "Rectangle", via?.x ?? to.x, via?.y ?? to.y) : [from.x, from.y];
+    const [x2, y2] = to.box ? edgePoint(to.box, to.outline ?? "Rectangle", via?.x ?? from.x, via?.y ?? from.y) : [to.x, to.y];
+    const [awayX, awayY] = via ? [via.x - x1, via.y - y1] : [x2 - x1, y2 - y1];
+    const [intoX, intoY] = via ? [x2 - via.x, y2 - via.y] : [x2 - x1, y2 - y1];
+    const away = Math.hypot(awayX, awayY);
+    const into = Math.hypot(intoX, intoY);
     const startGap = from.box ? lineGap : 0;
     const endGap = to.box ? lineGap : 0;
-    const room = length > startGap + endGap;
-    const ux = room ? (x2 - x1) / length : 0;
-    const uy = room ? (y2 - y1) / length : 0;
-    const startX = x1 + ux * startGap;
-    const startY = y1 + uy * startGap;
-    const endX = x2 - ux * endGap;
-    const endY = y2 - uy * endGap;
+    const room = via ? away > startGap && into > endGap : away > startGap + endGap;
+    const startUx = room ? awayX / away : 0;
+    const startUy = room ? awayY / away : 0;
+    const endUx = room ? intoX / into : 0;
+    const endUy = room ? intoY / into : 0;
+    const startX = x1 + startUx * startGap;
+    const startY = y1 + startUy * startGap;
+    const endX = x2 - endUx * endGap;
+    const endY = y2 - endUy * endGap;
+    const middleX = via?.x ?? (startX + endX) / 2;
+    const middleY = via?.y ?? (startY + endY) / 2;
+    const label = painting.labels.get(line.id);
 
-    painting.drawn.set(line.id, { startX, startY, endX, endY, from: anchorOf(line.from), to: anchorOf(line.to), editable: line.editable });
+    // The label sits in the middle of the line: on its bend, or halfway along the part that shows.
+    if (label) {
+      label.style.left = `${middleX - label.offsetWidth / 2}px`;
+      label.style.top = `${middleY - label.offsetHeight / 2}px`;
+      label.style.visibility = "visible";
+    }
+
+    painting.drawn.set(line.id, { startX, startY, endX, endY, middleX, middleY, from: anchorOf(line.from), to: anchorOf(line.to), via: line.via, editable: line.editable });
 
     // Components that touch or overlap leave no room for a line between them.
     if (!room) continue;
 
-    board.line(startX, startY, endX, endY, options);
+    if (via) board.curve([[startX, startY], [via.x, via.y], [endX, endY]], options);
 
-    if (line.heads === "End" || line.heads === "Both") board.linearPath(arrowhead(endX, endY, ux, uy), options);
+    if (!via) board.line(startX, startY, endX, endY, options);
 
-    if (line.heads === "Start" || line.heads === "Both") board.linearPath(arrowhead(startX, startY, -ux, -uy), options);
+    if (line.heads === "End" || line.heads === "Both") board.linearPath(arrowhead(endX, endY, endUx, endUy), options);
+
+    if (line.heads === "Start" || line.heads === "Both") board.linearPath(arrowhead(startX, startY, -startUx, -startUy), options);
   }
 
   // The line being drawn with the connect tool. An end on a component heads from its middle and is cut at its outline,
@@ -498,13 +509,13 @@ function paint(painting: Painting): void {
 
   context.setLineDash([]);
 
-  // A selected line shows a round handle at each end, which can be dragged when the line can be moved.
+  // A selected line shows a round handle at each end, and one in its middle that bends it, when the line can be changed.
   context.fillStyle = getComputedStyle(canvas).getPropertyValue("--av-paper").trim() || "#ffffff";
 
   for (const [id, line] of painting.drawn) {
     if (!selected.has(id)) continue;
 
-    for (const [x, y] of [[line.startX, line.startY], [line.endX, line.endY]]) {
+    for (const [x, y] of [[line.startX, line.startY], [line.endX, line.endY], ...(line.editable ? [[line.middleX, line.middleY]] : [])]) {
       context.beginPath();
       context.arc(x ?? 0, y ?? 0, 5, 0, Math.PI * 2);
       context.fill();

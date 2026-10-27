@@ -48,8 +48,8 @@ public abstract record ComponentRegistration
     /// <summary>Whether a person can move the ends of this type's lines on the board.</summary>
     public abstract bool CanReanchor { get; }
 
-    /// <summary>A copy of the line <paramref name="spec"/> with new ends, or null when it isn't a line that can be moved.</summary>
-    public abstract ComponentSpec? Reanchor(ComponentSpec spec, Anchor from, Anchor to);
+    /// <summary>A copy of the line <paramref name="spec"/> with new ends and bend, or null when it isn't a line that can be changed.</summary>
+    public abstract ComponentSpec? Reanchor(ComponentSpec spec, Anchor from, Anchor to, Point? via);
 }
 
 /// <summary>
@@ -122,8 +122,8 @@ public sealed record ComponentRegistration<TSpec> : ComponentRegistration where 
     public override bool CanReanchor => Line?.CanReanchor ?? false;
 
     /// <inheritdoc/>
-    public override ComponentSpec? Reanchor(ComponentSpec spec, Anchor from, Anchor to)
+    public override ComponentSpec? Reanchor(ComponentSpec spec, Anchor from, Anchor to, Point? via)
     {
-        return spec is TSpec typed ? Line?.Reanchor(typed, from, to) : null;
+        return spec is TSpec typed ? Line?.Reanchor(typed, from, to, via) : null;
     }
 }

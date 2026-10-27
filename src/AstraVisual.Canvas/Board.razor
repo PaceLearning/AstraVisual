@@ -159,11 +159,13 @@ box.Height / 2, box, outlineOf[id], id),
             var labelStyle = label is null ? "" : string.Create(CultureInfo.InvariantCulture, $"width: {label.Width}px; height: {label.Height}px;");
 
             // The line's area lets a step's camera frame it like any component.
-            areas[component.Id] = new Area(Math.Min(start.X, end.X), Math.Min(start.Y, end.Y), Math.Abs(end.X - start.X),
-Math.Abs(end.Y - start.Y));
-            right = Math.Max(right, Math.Max(start.X, end.X));
-            bottom = Math.Max(bottom, Math.Max(start.Y, end.Y));
-            drawn.Add(new LineShape(component.Id, start, end, line.Heads, faded, registration.CanReanchor));
+            var xs = new[] { start.X, end.X, line.Via?.X ?? start.X };
+            var ys = new[] { start.Y, end.Y, line.Via?.Y ?? start.Y };
+
+            areas[component.Id] = new Area(xs.Min(), ys.Min(), xs.Max() - xs.Min(), ys.Max() - ys.Min());
+            right = Math.Max(right, xs.Max());
+            bottom = Math.Max(bottom, ys.Max());
+            drawn.Add(new LineShape(component.Id, start, end, line.Heads, faded, registration.CanReanchor, line.Via));
 
             if (label is not null)
                 found.Add(new Placement(component.Id, viewOf(component, registration), labelStyle, faded ? "av-component av-label av-faded" : "av-component av-label"));
@@ -303,15 +305,17 @@ CanvasJson.Default.StepView);
         StateHasChanged();
     }
 
-    // Called by the canvas script once a person drags a line's end, or the whole line. An end dropped on a component is
-    // anchored on it; any other end is a place on the board. The app's own copy function gives the line its new ends.
+    // Called by the canvas script once a person drags a line's end, bends it, or drags the whole line. An end dropped on
+    // a component is anchored on it; any other end is a place on the board. The app's own copy function gives the line its
+    // new ends and bend.
     [JSInvokable]
-    public async Task Reanchored(string id, string? fromId, double fromX, double fromY, string? toId, double toX, double toY)
+    public async Task Reanchored(string id, string? fromId, double fromX, double fromY, string? toId, double toX, double toY, double? viaX, double? viaY)
     {
         var line = Spec.Components.FirstOrDefault(component => component.Id == id);
         Anchor from = fromId is not null ? new Anchor.OnComponent(fromId) : new Anchor.AtPoint(new Point(Math.Round(fromX), Math.Round(fromY)));
         Anchor to = toId is not null ? new Anchor.OnComponent(toId) : new Anchor.AtPoint(new Point(Math.Round(toX), Math.Round(toY)));
-        var moved = line is null ? null : Catalog.Find(line)?.Reanchor(line, from, to);
+        var via = viaX is { } bendX && viaY is { } bendY ? new Point(Math.Round(bendX), Math.Round(bendY)) : null;
+        var moved = line is null ? null : Catalog.Find(line)?.Reanchor(line, from, to, via);
 
         if (line is null || moved is null)
             return;

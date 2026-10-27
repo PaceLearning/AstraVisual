@@ -16,4 +16,7 @@ public sealed record ArrowSpec : ComponentSpec
 
     /// <summary>A word or two on the arrow, such as asks.</summary>
     public string? Label { get; init; }
+
+    /// <summary>The point the arrow bends through, or none for a straight arrow.</summary>
+    public Point? Via { get; init; }
 }
