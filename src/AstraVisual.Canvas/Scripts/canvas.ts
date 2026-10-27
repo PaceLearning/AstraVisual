@@ -62,6 +62,11 @@ interface Editor {
   invokeMethodAsync(method: string, ...args: unknown[]): Promise<unknown>;
 }
 
+// Blazor's own script, which wraps bytes so C# can read them as a stream.
+declare const DotNet: {
+  createJSStreamReference(data: ArrayBufferView): unknown;
+};
+
 // Everything the script knows about one board. There is one per canvas for as long as the board lives: the first draw
 // makes it and starts listening, and each later draw updates it in place, so the listeners can hold on to it.
 interface Painting {
@@ -265,7 +270,8 @@ function start(frame: HTMLElement, canvas: HTMLCanvasElement): Painting {
       painting.drawing = points;
       paint(painting);
     },
-    drew: (points) => void painting.editor?.invokeMethodAsync("Drew", points.flatMap((point) => [point.x, point.y, point.pressure ?? -1])),
+    // A long stroke is bigger than one Blazor message may be, so its points go as a stream of bytes.
+    drew: (points) => void painting.editor?.invokeMethodAsync("Drew", DotNet.createJSStreamReference(new Float32Array(points.flatMap((point) => [point.x, point.y, point.pressure ?? -1])))),
   });
 
   painting.stop = () => {

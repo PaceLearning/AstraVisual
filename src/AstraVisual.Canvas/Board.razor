@@ -1,4 +1,5 @@
 @using System.Globalization
+@using System.Runtime.InteropServices
 @using System.Text.Json
 @implements IAsyncDisposable
 @inject ComponentCatalog Catalog
@@ -369,13 +370,23 @@ CanvasJson.Default.StepView);
         StateHasChanged();
     }
 
-    // Called by the canvas script once a stroke is drawn with the draw tool, with each point as three numbers: across, down,
-    // and a pen's pressure, or below 0 when it wasn't drawn with a pen. The app's function makes the stroke with a fresh
-    // id, such as stroke-2, and the tool stays picked, so a person can keep drawing.
+    // Called by the canvas script once a stroke is drawn with the draw tool, with each point as three floats: across, down,
+    // and a pen's pressure, or below 0 when it wasn't drawn with a pen. They come as a stream, since a long stroke is bigger
+    // than one Blazor message may be. The app's function makes the stroke with a fresh id, such as stroke-2, and the tool
+    // stays picked, so a person can keep drawing.
     [JSInvokable]
-    public async Task Drew(double[] coordinates)
+    public async Task Drew(IJSStreamReference stream)
     {
-        if (Tool is not BoardTool.DrawTool pen || coordinates.Length < 3)
+        if (Tool is not BoardTool.DrawTool pen)
+            return;
+
+        await using var read = await stream.OpenReadStreamAsync();
+        using var bytes = new MemoryStream();
+        await read.CopyToAsync(bytes);
+
+        var coordinates = MemoryMarshal.Cast<byte, float>(bytes.ToArray()).ToArray();
+
+        if (coordinates.Length < 3)
             return;
 
         var points = coordinates.Chunk(3).Select(each => new StrokePoint(Math.Round(each[0], 1), Math.Round(each[1], 1), each[2] < 0 ? null : Math.Round(each[2], 2))).ToList();
