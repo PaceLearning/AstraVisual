@@ -10,7 +10,10 @@ public static class McpExtension
 {
     extension(IMcpServerBuilder builder)
     {
-        /// <summary>Adds the tools that read the guide, list, read, outline, check and save the app's boards.</summary>
+        /// <summary>
+        /// Adds the tools that read the guide, list, read, outline, check and save the app's boards and find free room on
+        /// them.
+        /// </summary>
         public IMcpServerBuilder WithAstraVisualTools()
         {
             return builder.WithTools<BoardTools>();

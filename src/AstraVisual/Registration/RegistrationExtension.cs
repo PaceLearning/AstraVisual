@@ -27,6 +27,7 @@ public static class RegistrationExtension
             services.TryAddSingleton<BoardWriter>();
             services.TryAddSingleton<BoardGuide>();
             services.TryAddSingleton<BoardOutline>();
+            services.TryAddSingleton<BoardGeometry>();
             services.TryAddSingleton<BoardValidator>();
             services.TryAddSingleton<BoardChecker>();
             services.TryAddSingleton<BoardDeleter>();
