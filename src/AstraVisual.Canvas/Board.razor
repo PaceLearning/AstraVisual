@@ -118,6 +118,24 @@
             _ => null,
         };
 
+        // Where a line from an end heads toward another point and leaves the end's outline, the same cut the canvas makes,
+        // so a label can sit in the middle of the part of the line that shows.
+        Func<LineEnd, LineEnd, Point> cut = (from, toward) =>
+        {
+            var dx = toward.X - from.X;
+            var dy = toward.Y - from.Y;
+            var a = (from.Box?.Width ?? 0) / 2;
+            var b = (from.Box?.Height ?? 0) / 2;
+            var t = from.Outline switch
+            {
+                Outline.Ellipse => 1 / Math.Sqrt(Math.Pow(dx / a, 2) + Math.Pow(dy / b, 2)),
+                Outline.Diamond => 1 / (Math.Abs(dx) / a + Math.Abs(dy) / b),
+                _ => Math.Min(a / Math.Abs(dx), b / Math.Abs(dy)),
+            };
+
+            return from.Box is null || (dx == 0 && dy == 0) ? new Point(from.X, from.Y) : new Point(from.X + dx * t, from.Y + dy * t);
+        };
+
         foreach (var (component, registration, line) in pending)
         {
             if (endOf(line.From) is not { } start || endOf(line.To) is not { } end)
@@ -126,7 +144,9 @@
             var anchored = new[] { line.From, line.To }.OfType<Anchor.OnComponent>().Select(anchor => anchor.Id).ToList();
             var faded = camera is { Count: > 0 } && !camera.Contains(component.Id) && (anchored.Count == 0 || !anchored.All(camera.Contains));
             var label = registration.View is not null ? registration.DefaultSize : null;
-            var middle = new Point((start.X + end.X) / 2, (start.Y + end.Y) / 2);
+            var shownStart = cut(start, end);
+            var shownEnd = cut(end, start);
+            var middle = new Point((shownStart.X + shownEnd.X) / 2, (shownStart.Y + shownEnd.Y) / 2);
             var labelStyle = label is null ? "" : string.Create(CultureInfo.InvariantCulture, $"left: {middle.X - label.Width / 2}px; top: {middle.Y - label.Height / 2}px; width: {label.Width}px; height: {label.Height}px;");
 
             // The line's area lets a step's camera frame it like any component.
