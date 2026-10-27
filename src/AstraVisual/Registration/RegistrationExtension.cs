@@ -15,8 +15,9 @@ public static class RegistrationExtension
     {
         /// <summary>
         /// Registers the catalogs and readers every board needs, whatever pieces the app adds, and the effects the
-        /// library ships: <see cref="Emphasize"/>, and <see cref="Hidden"/> and <see cref="MoveTo"/>, which the board
-        /// carries out on any component.
+        /// library ships: <see cref="Emphasize"/>, <see cref="Hidden"/> and <see cref="MoveTo"/>, which the board
+        /// carries out on any component, and <see cref="Flowing"/>, <see cref="Dashed"/> and <see cref="Retarget"/>, which
+        /// the canvas carries out on any line.
         /// </summary>
         public IServiceCollection AddAstraVisual()
         {
@@ -37,6 +38,9 @@ public static class RegistrationExtension
             services.AddEffect<Emphasize>();
             services.AddEffect<Hidden>();
             services.AddEffect<MoveTo>();
+            services.AddEffect<Flowing>();
+            services.AddEffect<Dashed>();
+            services.AddEffect<Retarget>();
 
             return services;
         }

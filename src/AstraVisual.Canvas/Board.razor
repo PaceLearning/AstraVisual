@@ -19,7 +19,9 @@
    a step; each of the step's own actions starts once the step has played for its after; and a step with a hold moves on
    to the next step by itself, unless the board is paused or the person presses, scrolls or types on it first. A
    component under Hidden isn't drawn at all, nor are the lines and views anchored on it, and the camera leaves it out; a
-   component under MoveTo is drawn at the place it moves to, and the canvas script slides it there. *@
+   component under MoveTo is drawn at the place it moves to, and the canvas script slides it there. A line under Flowing
+   has dots travelling along it, one under Dashed is drawn dashed, and one under Retarget ends at its new anchor, which
+   the canvas script slides its end to. A line may curve through several points as well as bend through one. *@
 <figure class="@(Fill ? "av-figure av-filling" : "av-figure")">
     @if (Spec.Title is not null)
     {
@@ -28,6 +30,9 @@
     <div class="av-frame @(Tool switch { BoardTool.SelectTool => "av-selecting", BoardTool.CreateTool or BoardTool.ConnectTool or BoardTool.DrawTool => "av-creating", null => "av-looking", _ => "" })" @ref="frame" @attributes="interactions">
         <div class="av-board" style="@size">
             <canvas class="av-ink" @ref="ink"></canvas>
+            @* The canvas script paints only the dots of flowing lines here, each frame, so the board under them isn't
+               painted again. *@
+            <canvas class="av-flow"></canvas>
             @foreach (var placement in placements)
             {
                 <div class="@(placement.Id == editingId ? placement.Class + " av-editing" : placement.Class)" data-id="@placement.Id" data-anchor="@placement.Anchor" data-side="@placement.Side" style="@placement.Style">
@@ -183,6 +188,9 @@
         var kept = active.Where(applied => applied.Kept).ToLookup(applied => applied.Id, applied => applied.Effect, StringComparer.Ordinal);
         var hidden = active.Where(applied => applied.Effect is Hidden { Hides: true }).Select(applied => applied.Id).ToHashSet(StringComparer.Ordinal);
         var moves = active.Where(applied => applied.Effect is MoveTo).GroupBy(applied => applied.Id, StringComparer.Ordinal).ToDictionary(group => group.Key, group => ((MoveTo)group.Last().Effect).To, StringComparer.Ordinal);
+        var flows = active.Where(applied => applied.Effect is Flowing).GroupBy(applied => applied.Id, StringComparer.Ordinal).ToDictionary(group => group.Key, group => (Flowing)group.Last().Effect, StringComparer.Ordinal);
+        var dashes = active.Where(applied => applied.Effect is Dashed).GroupBy(applied => applied.Id, StringComparer.Ordinal).ToDictionary(group => group.Key, group => ((Dashed)group.Last().Effect).Dashes, StringComparer.Ordinal);
+        var retargets = active.Where(applied => applied.Effect is Retarget).GroupBy(applied => applied.Id, StringComparer.Ordinal).ToDictionary(group => group.Key, group => ((Retarget)group.Last().Effect).To, StringComparer.Ordinal);
         Func<ComponentSpec?, string?> colourOf = component => component?.Colour?.ToString().ToLowerInvariant();
         var next = Margin;
         var right = 0.0;
@@ -279,10 +287,13 @@ box.Height / 2, box, outlineOf[id], id),
 
         foreach (var (component, registration, line) in pending)
         {
-            if (endOf(line.From) is not { } start || endOf(line.To) is not { } end)
+            var retarget = retargets.GetValueOrDefault(component.Id);
+            var target = retarget ?? line.To;
+
+            if (endOf(line.From) is not { } start || endOf(target) is not { } end)
                 continue;
 
-            var anchored = new[] { line.From, line.To }.OfType<Anchor.OnComponent>().Select(anchor => anchor.Id).ToList();
+            var anchored = new[] { line.From, target }.OfType<Anchor.OnComponent>().Select(anchor => anchor.Id).ToList();
             var faded = camera is { Count: > 0 } && !camera.Contains(component.Id) && (anchored.Count == 0 ||
 !anchored.All(camera.Contains));
             var label = registration.View is not null ? registration.DefaultSize : null;
@@ -290,13 +301,16 @@ box.Height / 2, box, outlineOf[id], id),
             var labelStyle = label is null ? "" : string.Create(CultureInfo.InvariantCulture, $"width: {label.Width}px; height: {label.Height}px;");
 
             // The line's area lets a step's camera frame it like any component.
-            var xs = new[] { start.X, end.X, line.Via?.X ?? start.X };
-            var ys = new[] { start.Y, end.Y, line.Via?.Y ?? start.Y };
+            var xs = new[] { start.X, end.X }.Concat(line.Bends.Select(bend => bend.X)).ToList();
+            var ys = new[] { start.Y, end.Y }.Concat(line.Bends.Select(bend => bend.Y)).ToList();
+            // A retargeted line shows an end that isn't its own, so a drag would write that end into the spec.
+            var editable = registration.CanReanchor && (line.Curve is null || registration.CanRecurve) && retarget is null;
+            var flow = flows.GetValueOrDefault(component.Id) is { } flowing ? new LineFlow(flowing.Direction == FlowDirection.Forward, flowing.Speed) : null;
 
             areas[component.Id] = new Area(xs.Min(), ys.Min(), xs.Max() - xs.Min(), ys.Max() - ys.Min());
             right = Math.Max(right, xs.Max());
             bottom = Math.Max(bottom, ys.Max());
-            drawn.Add(new LineShape(component.Id, start, end, line.Heads, faded, registration.CanReanchor, line.Via, colourOf(component)));
+            drawn.Add(new LineShape(component.Id, start, end, line.Heads, faded, editable, line.Via, colourOf(component), line.Curve, dashes.TryGetValue(component.Id, out var dashed) ? dashed : line.Dashed, flow, retarget is not null));
 
             if (label is not null)
                 found.Add(new Placement(component.Id, viewOf(component, registration), labelStyle, faded ? "av-component av-label av-faded" : "av-component av-label"));
@@ -479,6 +493,27 @@ CanvasJson.Default.StepView);
         Anchor to = toId is not null ? new Anchor.OnComponent(toId) : new Anchor.AtPoint(new Point(Math.Round(toX), Math.Round(toY)));
         var via = viaX is { } bendX && viaY is { } bendY ? new Point(Math.Round(bendX), Math.Round(bendY)) : null;
         var moved = line is null ? null : Catalog.Find(line)?.Reanchor(line, from, to, via);
+
+        if (line is null || moved is null)
+            return;
+
+        await Change(Spec with { Components = [.. Spec.Components.Select(component => ReferenceEquals(component, line) ? moved : component)] });
+        StateHasChanged();
+    }
+
+    // Called by the canvas script once a person drags an end, the middle handle, or the whole of a line that curves through
+    // a list of points, with those points as pairs of across and down. The app's own copy functions give the line its new
+    // ends, keeping its single bend, and its new points.
+    [JSInvokable]
+    public async Task Recurved(string id, string? fromId, double fromX, double fromY, string? toId, double toX, double toY, double[] points)
+    {
+        var line = Spec.Components.FirstOrDefault(component => component.Id == id);
+        var registration = line is null ? null : Catalog.Find(line);
+        Anchor from = fromId is not null ? new Anchor.OnComponent(fromId) : new Anchor.AtPoint(new Point(Math.Round(fromX), Math.Round(fromY)));
+        Anchor to = toId is not null ? new Anchor.OnComponent(toId) : new Anchor.AtPoint(new Point(Math.Round(toX), Math.Round(toY)));
+        IReadOnlyList<Point> curve = [.. points.Chunk(2).Where(pair => pair.Length == 2).Select(pair => new Point(Math.Round(pair[0]), Math.Round(pair[1])))];
+        var reanchored = line is null ? null : registration?.Reanchor(line, from, to, registration.FindLine(line)?.Via);
+        var moved = reanchored is null ? null : registration!.Recurve(reanchored, curve);
 
         if (line is null || moved is null)
             return;

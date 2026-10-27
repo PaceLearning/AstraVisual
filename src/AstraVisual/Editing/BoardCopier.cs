@@ -11,7 +11,7 @@ public sealed class BoardCopier(ComponentCatalog componentsCatalog)
     /// Copies of <paramref name="components"/> to go on <paramref name="board"/>, each with a fresh id named after its
     /// registration and the first number free on the board, such as <c>card-2</c>, and moved by <paramref name="offset"/>.
     /// A box moves its place and a stroke its points. A line end on a component that is copied too goes on that copy; an
-    /// end on any other component stays on it, and an end at a place moves with the bend. A copy that would point at a
+    /// end on any other component stays on it, and an end at a place moves with the bend and the points of a curve. A copy that would point at a
     /// component no longer on the board loses that id, or is left out when it can't do without it, and so is a line or
     /// stroke that can't be moved, or a component with no registration. The board given is left as it is, and the copies
     /// are only given back, for the caller to add.
@@ -50,8 +50,11 @@ public sealed class BoardCopier(ComponentCatalog componentsCatalog)
                 var line = registration.FindLine(copy);
                 var points = registration.FindStroke(copy);
 
+                var reanchored = line is null ? null : registration.Reanchor(copy, moveEnd(line.From), moveEnd(line.To), line.Via is { } via ? moved(via) : null);
+
+                // A curve's points move with the copy when its registration can change them, and stay put otherwise.
                 if (line is not null)
-                    return (Registration: registration, Copy: registration.Reanchor(copy, moveEnd(line.From), moveEnd(line.To), line.Via is { } via ? moved(via) : null));
+                    return (Registration: registration, Copy: line.Curve is { } curve && reanchored is not null ? registration.Recurve(reanchored, [.. curve.Select(moved)]) ?? reanchored : reanchored);
 
                 if (points is not null)
                     return (Registration: registration, Copy: registration.Repoint(copy, [.. points.Select(point => point with { X = point.X + offset.X, Y = point.Y + offset.Y })]));

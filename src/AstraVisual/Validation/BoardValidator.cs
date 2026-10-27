@@ -6,8 +6,9 @@ namespace AstraVisual;
 /// <summary>
 /// Checks a board that was read fine against the rules the core knows on its own: component ids are unique, cameras
 /// and the fields an app marked as references point at components on the board, every effect a step applies is
-/// registered and lands on a component that reacts to it or on any component when the board carries it out, nothing
-/// moves a line, a canvas has a size, and a step's hold and its actions' after
+/// registered and lands on a component that reacts to it, on any component when the board carries it out, or on any
+/// line when the canvas carries it out on lines, nothing moves a line, a line's flow has a speed the canvas can play and
+/// its retarget points at an anchor it can reach, a canvas has a size, and a step's hold and its actions' after
 /// and keep are ones the board can play. Failures are at the same paths as reading problems, such as
 /// <c>components[4].id</c>.
 /// </summary>
@@ -73,7 +74,9 @@ public sealed class BoardValidator : AbstractValidator<BoardSpec>
     /// <summary>
     /// Adds a failure for each repeated component id, for each camera id or reference in a component or step action that
     /// is not on the board, for each effect a step applies that isn't registered or lands on a component that doesn't
-    /// react to it, and for each <see cref="MoveTo"/> on a line, which has no place of its own to move.
+    /// react to it, for each <see cref="MoveTo"/> on a line, which has no place of its own to move, for each
+    /// <see cref="Flowing"/> whose speed is outside 10 to 1000, and for each <see cref="Retarget"/> to a component that isn't
+    /// on the board, to the line itself, or to the component the line starts on.
     /// </summary>
     private void CheckIds(BoardSpec board, ValidationContext<BoardSpec> context)
     {
@@ -124,7 +127,8 @@ public sealed class BoardValidator : AbstractValidator<BoardSpec>
                     var name = applied.Effect.GetType().Name;
                     var found = components.TryGetValue(applied.Id, out var component);
                     var registration = found ? _components.Find(component!) : null;
-                    var supported = effect?.ByBoard == true || (registration?.View is { } view && effect?.IsSupportedBy(view) == true);
+                    var line = found ? registration?.FindLine(component!) : null;
+                    var supported = effect?.ByBoard == true || (effect?.OnLines == true && registration?.IsLine == true) || (registration?.View is { } view && effect?.IsSupportedBy(view) == true);
                     var supporting = effect is null ? [] : _components.Supporting(effect).Select(supporter => supporter.Name).ToList();
                     var others = supporting.Count > 0 ? $"Components that can: {string.Join(", ", supporting)}." : "No component can yet.";
 
@@ -138,8 +142,20 @@ public sealed class BoardValidator : AbstractValidator<BoardSpec>
                     if (found && effect is not null && !supported)
                         context.AddFailure(new ValidationFailure(applied.Path, $"A {registration?.Name ?? "component"} can't react to {name}. {others}"));
 
-                    if (applied.Effect is MoveTo && registration?.FindLine(component!) is not null)
-                        context.AddFailure(new ValidationFailure(applied.Path, $"'{applied.Id}' is a {registration.Name}, which runs between its ends and has no place of its own, so it can't be moved. Move the components it is anchored on instead."));
+                    if (applied.Effect is MoveTo && line is not null)
+                        context.AddFailure(new ValidationFailure(applied.Path, $"'{applied.Id}' is a {registration!.Name}, which runs between its ends and has no place of its own, so it can't be moved. Move the components it is anchored on instead."));
+
+                    if (applied.Effect is Flowing { Speed: var speed } && (double.IsNaN(speed) || speed < Flowing.LeastSpeed || speed > Flowing.MostSpeed))
+                        context.AddFailure(new ValidationFailure(applied.Path, $"A flow's speed is how fast its dots travel along '{applied.Id}', in board units per second from {Flowing.LeastSpeed} to {Flowing.MostSpeed}, not {speed}. Give one in that range, or leave it out for {Flowing.DefaultSpeed}."));
+
+                    if (applied.Effect is Retarget { To: Anchor.OnComponent { Id: var target } } && !components.ContainsKey(target))
+                        context.AddFailure(new ValidationFailure(applied.Path, $"'{applied.Id}' is retargeted to '{target}', but there is no component '{target}' on the board. Retarget it to a component on the board or to a place."));
+
+                    if (applied.Effect is Retarget { To: Anchor.OnComponent { Id: var itself } } && itself == applied.Id)
+                        context.AddFailure(new ValidationFailure(applied.Path, $"'{applied.Id}' is retargeted to itself, and a line can't end on itself. Retarget it to another component or to a place."));
+
+                    if (applied.Effect is Retarget { To: Anchor.OnComponent { Id: var start } } && line?.From is Anchor.OnComponent { Id: var own } && start == own)
+                        context.AddFailure(new ValidationFailure(applied.Path, $"'{applied.Id}' starts on '{own}', so retargeting its end to '{own}' too leaves no line to draw. Retarget it to another component or to a place."));
                 }
             }
         }

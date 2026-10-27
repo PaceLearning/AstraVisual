@@ -7,7 +7,8 @@ export interface Bend {
 }
 
 // Where a line was last drawn: its visible ends, the middle where its bend handle sits, its two ends as anchors, a
-// component id or a place, and the point it bends through, if any.
+// component id or a place, the point it bends through, if any, the points it curves through, if it has a curve, and
+// every point it passes through from its visible start to its visible end.
 export interface DrawnLine {
   startX: number;
   startY: number;
@@ -18,14 +19,23 @@ export interface DrawnLine {
   from: ConnectEnd;
   to: ConnectEnd;
   via: Bend | null;
+  curve: Bend[] | null;
+  path: Bend[];
   editable: boolean;
 }
 
-// The new ends and bend of a line being dragged.
+// The new ends, bend and curve of a line being dragged.
 export interface LineEdit {
   from: ConnectEnd;
   to: ConnectEnd;
   via: Bend | null;
+  curve: Bend[] | null;
+}
+
+// Which point of a curve the middle handle sits on and moves: the middle one, or the one just before the middle when
+// there is an even count.
+export function middleOf(points: Bend[]): number {
+  return Math.floor((points.length - 1) / 2);
 }
 
 export interface LineHandlers {
@@ -59,17 +69,17 @@ function distanceToSegment(x: number, y: number, x1: number, y1: number, x2: num
   return Math.hypot(x - (x1 + t * (x2 - x1)), y - (y1 + t * (y2 - y1)));
 }
 
-// How far a point is from a drawn line: a straight line, or a bent one followed through its bend.
+// How far a point is from a drawn line, followed through each point it bends or curves through. A curve runs close to
+// the straight runs between its points, which is near enough to pick it.
 function distanceToLine(x: number, y: number, line: DrawnLine): number {
-  return line.via
-    ? Math.min(distanceToSegment(x, y, line.startX, line.startY, line.via.x, line.via.y), distanceToSegment(x, y, line.via.x, line.via.y, line.endX, line.endY))
-    : distanceToSegment(x, y, line.startX, line.startY, line.endX, line.endY);
+  return Math.min(...line.path.slice(1).map((point, i) => distanceToSegment(x, y, line.path[i]?.x ?? point.x, line.path[i]?.y ?? point.y, point.x, point.y)));
 }
 
 // With the select tool, a press on a line or its label selects the line, and dragging it moves the whole line, which
 // lets go of the components it was attached to, as in Excalidraw. A selected line shows a handle at each end and one in
 // its middle; dragging an end handle moves that end, which attaches to a component it is dropped on, and dragging the
-// middle handle bends the line through the pointer. Presses that aren't on a line are left to the select tool, so this
+// middle handle bends the line through the pointer. On a line that curves through a list of points, the middle handle
+// moves only the point it sits on, and dragging the whole line moves every point. Presses that aren't on a line are left to the select tool, so this
 // has to start listening before it. Returns a function that stops listening.
 export function watchLines(frame: HTMLElement, handlers: LineHandlers): () => void {
   let drag: { pointer: number; id: string; end: "from" | "to" | "via" | null; line: DrawnLine; startX: number; startY: number; edit: LineEdit | null } | null = null;
@@ -129,10 +139,13 @@ export function watchLines(frame: HTMLElement, handlers: LineHandlers): () => vo
     const moving = drag.end === null;
     const from = drag.end === "from" ? dropped : moving ? { id: null, x: line.startX + dx, y: line.startY + dy } : line.from;
     const to = drag.end === "to" ? dropped : moving ? { id: null, x: line.endX + dx, y: line.endY + dy } : line.to;
-    const via = drag.end === "via" ? { x, y } : moving && line.via ? { x: line.via.x + dx, y: line.via.y + dy } : line.via;
+    const bending = drag.end === "via";
+    const via = bending && !line.curve ? { x, y } : moving && line.via ? { x: line.via.x + dx, y: line.via.y + dy } : line.via;
+    const middle = line.curve ? middleOf(line.curve) : -1;
+    const curve = line.curve?.map((point, i) => (bending && i === middle ? { x, y } : moving ? { x: point.x + dx, y: point.y + dy } : point)) ?? null;
     const attachedToItself = from.id !== null && from.id === to.id;
 
-    drag.edit = attachedToItself ? drag.edit : { from, to, via };
+    drag.edit = attachedToItself ? drag.edit : { from, to, via, curve };
 
     if (drag.edit) handlers.preview({ id: drag.id, ...drag.edit });
   };

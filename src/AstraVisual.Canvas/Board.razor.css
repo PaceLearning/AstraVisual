@@ -37,7 +37,9 @@
     color: var(--av-fg);
 }
 
-.av-ink {
+/* The flow canvas lies over the ink and under the components, holding only the dots of flowing lines. */
+.av-ink,
+.av-flow {
     position: absolute;
     inset: 0;
     width: 100%;

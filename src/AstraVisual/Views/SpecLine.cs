@@ -13,6 +13,9 @@ public abstract class SpecLine<TSpec>
     private Func<TSpec, Line?> _find = _ => null;
     private Func<TSpec, Anchor, Anchor, Point?, TSpec>? _reanchor;
     private Func<TSpec, Point?> _via = _ => null;
+    private Func<TSpec, IReadOnlyList<Point>?> _curve = _ => null;
+    private Func<TSpec, IReadOnlyList<Point>, TSpec>? _recurve;
+    private Func<TSpec, bool?> _dashed = _ => null;
     private LineHeads _heads = LineHeads.End;
 
     /// <summary>
@@ -31,7 +34,7 @@ public abstract class SpecLine<TSpec>
         var getFrom = from.Compile();
         var getTo = to.Compile();
 
-        _find = spec => getFrom(spec) is { } start && getTo(spec) is { } end ? new Line(start, fromName, end, toName, _heads, _via(spec)) : null;
+        _find = spec => getFrom(spec) is { } start && getTo(spec) is { } end ? new Line(start, fromName, end, toName, _heads, _via(spec)) { Curve = _curve(spec) is { Count: > 0 } curve ? curve : null, Dashed = _dashed(spec) ?? false } : null;
         _reanchor = reanchor;
     }
 
@@ -45,6 +48,36 @@ public abstract class SpecLine<TSpec>
             throw new ArgumentException("A line's bend needs to be a property of the component, such as arrow => arrow.Via.", nameof(via));
 
         _via = via.Compile();
+    }
+
+    /// <summary>
+    /// Marks the field that holds the points the line curves through, in order from its start to its end, such as an
+    /// arrow's <c>through</c>. The board draws one smooth hand drawn curve through all of them, and when the list has any
+    /// points it wins over the single bend <see cref="Bend"/> marks. With <paramref name="recurve"/>, which copies the
+    /// component with new points, such as <c>(arrow, points) =&gt; arrow with { Through = points }</c>, a person can drag
+    /// the line's middle handle, which moves the point in the middle of the list, or the one just before the middle when
+    /// the list has an even count, and dragging the whole line moves every point with it; without it, a line with points
+    /// can't be changed on the board.
+    /// </summary>
+    protected void Curve(Expression<Func<TSpec, IReadOnlyList<Point>?>> points, Func<TSpec, IReadOnlyList<Point>, TSpec>? recurve = null)
+    {
+        if (points.Body is not MemberExpression)
+            throw new ArgumentException("A line's curve needs to be a property of the component, such as arrow => arrow.Through.", nameof(points));
+
+        _curve = points.Compile();
+        _recurve = recurve;
+    }
+
+    /// <summary>
+    /// Marks the field that says whether the line is drawn dashed, such as an arrow's <c>dashed</c>; without it, or when
+    /// the field is null, the line is solid. A <see cref="Dashed"/> effect wins over the field while it is on.
+    /// </summary>
+    protected void Dash(Expression<Func<TSpec, bool?>> dashed)
+    {
+        if (dashed.Body is not MemberExpression and not UnaryExpression { Operand: MemberExpression })
+            throw new ArgumentException("A line's dash needs to be a property of the component, such as arrow => arrow.Dashed.", nameof(dashed));
+
+        _dashed = dashed.Compile();
     }
 
     /// <summary>Sets which ends get an arrowhead; without this, the end does.</summary>
@@ -61,6 +94,18 @@ public abstract class SpecLine<TSpec>
 
     /// <summary>Whether a person can move the line's ends on the board.</summary>
     public bool CanReanchor => _reanchor is not null;
+
+    /// <summary>Whether a person can move the points the line curves through on the board.</summary>
+    public bool CanRecurve => _recurve is not null;
+
+    /// <summary>
+    /// A copy of <paramref name="spec"/> curving through <paramref name="points"/>, or null when the curve can't be
+    /// changed.
+    /// </summary>
+    public TSpec? Recurve(TSpec spec, IReadOnlyList<Point> points)
+    {
+        return _recurve is null ? default : _recurve(spec, points);
+    }
 
     /// <summary>
     /// A copy of <paramref name="spec"/> going from <paramref name="from"/> to <paramref name="to"/>, bending through
@@ -81,4 +126,20 @@ public abstract class SpecLine<TSpec>
 /// <param name="ToPath">The path of the end inside the component.</param>
 /// <param name="Heads">Which ends get an arrowhead.</param>
 /// <param name="Via">The point the line bends through, or null for a straight line.</param>
-public sealed record Line(Anchor From, string FromPath, Anchor To, string ToPath, LineHeads Heads, Point? Via = null);
+public sealed record Line(Anchor From, string FromPath, Anchor To, string ToPath, LineHeads Heads, Point? Via = null)
+{
+    /// <summary>
+    /// The points the line curves through, in order from its start to its end, or null when its registration marks no
+    /// curve or the list is empty. When it has points it wins over <see cref="Via"/>.
+    /// </summary>
+    public IReadOnlyList<Point>? Curve { get; init; }
+
+    /// <summary>Whether the line's own field asks for it to be drawn dashed.</summary>
+    public bool Dashed { get; init; }
+
+    /// <summary>
+    /// Every point the line passes through between its ends, in order: its curve's points, or its single bend, or none
+    /// for a straight line.
+    /// </summary>
+    public IReadOnlyList<Point> Bends => Curve ?? (Via is { } via ? [via] : []);
+}

@@ -8,7 +8,7 @@ import { watchEdit } from "./drawing/edit";
 import { arrowhead, edgePoint, type Box, type Outline } from "./drawing/edges";
 import { watchFit } from "./drawing/fit";
 import { watchKeys } from "./drawing/keys";
-import { watchLines, type Bend, type DrawnLine, type LineEdit } from "./drawing/lines";
+import { middleOf, watchLines, type Bend, type DrawnLine, type LineEdit } from "./drawing/lines";
 import { watchPan } from "./drawing/pan";
 import { watchResize } from "./drawing/resize";
 import { seedOf } from "./drawing/seed";
@@ -48,6 +48,10 @@ interface LineShape {
   editable: boolean;
   via: Bend | null;
   colour: string | null;
+  curve: Bend[] | null;
+  dashed: boolean;
+  flow: { forward: boolean; speed: number } | null;
+  retargeted: boolean;
 }
 
 interface StrokeShape {
@@ -70,6 +74,24 @@ interface StepView {
 interface Tween {
   deltas: Map<string, [number, number]>;
   start: number;
+}
+
+// Line ends sliding to the anchor a step retargets them to, or back: where each end showed when the slide started, in
+// board units, and when it started.
+interface Retween {
+  ends: Map<string, [number, number]>;
+  start: number;
+}
+
+// One flowing line as it was last painted: the points it passes through, the box its label's words cut out of it, and
+// how its dots look and travel.
+interface Flowing {
+  path: Bend[];
+  hole: Box | null;
+  colour: string;
+  alpha: number;
+  forward: boolean;
+  speed: number;
 }
 
 // The board's C# side, which the script tells about what a person did.
@@ -124,8 +146,16 @@ interface Painting {
   // The top left of each component's box as the board last placed it, so a moved component can slide from there.
   places: Map<string, [number, number]>;
   tween: Tween | null;
+  retween: Retween | null;
   // The animation frame that paints the next step of the slide.
   tweenFrame: number;
+  // The canvas over the ink that holds only the dots of flowing lines, the lines that flow, and the animation frame that
+  // moves their dots.
+  flowCanvas: HTMLCanvasElement | null;
+  flows: Flowing[];
+  flowFrame: number;
+  // How many canvas pixels the last paint gave each board unit, which the flow canvas matches.
+  density: number;
   // The person's own pan, in screen pixels, and zoom, as a factor, on top of where the step's camera puts the board.
   view: { x: number; y: number; zoom: number };
   // The paint waiting for a person to stop zooming.
@@ -157,8 +187,15 @@ const actionGap = 16;
 // How long a component takes to slide to the place a step moves it to, the same as the camera's own move.
 const tweenTime = 500;
 
+// The space between the dots of a flowing line and their size, in board units.
+const flowGap = 36;
+const flowDot = 3.5;
+
+// The dashes and gaps of a dashed line, in board units.
+const dashPattern = [12, 8];
+
 // How much of a slide is still to go at a time, eased in and out, from 1 when it starts to 0 when it ends.
-function tweenLeft(tween: Tween | null, now: number): number {
+function tweenLeft(tween: { start: number } | null, now: number): number {
   const done = tween ? Math.min(1, (now - tween.start) / tweenTime) : 1;
 
   return 1 - (done < 0.5 ? 2 * done * done : 1 - Math.pow(-2 * done + 2, 2) / 2);
@@ -220,12 +257,24 @@ export function draw(
   painting.places = places;
   painting.tween = tween;
 
+  // A line whose end a step retargets, or stops retargeting, slides that end from where it showed to its new anchor. A
+  // drag or an edit that moves the end of any other line jumps.
+  const lines = JSON.parse(linesJson) as LineShape[];
+  const endKey = (end: LineEnd): string => end.id ?? `${end.x},${end.y}`;
+  const ends = new Map(lines.flatMap((line) => {
+    const before = painting.lines.find((each) => each.id === line.id);
+    const shown = painting.drawn.get(line.id);
+    return before && shown && (before.retargeted || line.retargeted) && endKey(before.to) !== endKey(line.to) ? [[line.id, [shown.endX, shown.endY] as [number, number]]] : [];
+  }));
+
+  painting.retween = ends.size > 0 && !still ? { ends, start: now } : painting.retween;
+
   // A scale of 0 never matches, so the first fit after new shapes always paints.
   Object.assign(painting, {
     width,
     height,
     shapes: JSON.parse(json) as Shape[],
-    lines: JSON.parse(linesJson) as LineShape[],
+    lines,
     strokes: JSON.parse(strokesJson) as StrokeShape[],
     step,
     scale: 0,
@@ -299,7 +348,12 @@ function start(frame: HTMLElement, canvas: HTMLCanvasElement): Painting {
     resizing: null,
     places: new Map(),
     tween: null,
+    retween: null,
     tweenFrame: 0,
+    flowCanvas: canvas.parentElement?.querySelector<HTMLCanvasElement>("canvas.av-flow") ?? null,
+    flows: [],
+    flowFrame: 0,
+    density: 1,
     view: { x: 0, y: 0, zoom: 1 },
     sharpen: 0,
     editor: null,
@@ -370,7 +424,11 @@ function start(frame: HTMLElement, canvas: HTMLCanvasElement): Painting {
       painting.editing = edit;
       paint(painting);
     },
-    reanchored: (id, { from, to, via }) => void painting.editor?.invokeMethodAsync("Reanchored", id, from.id, from.x, from.y, to.id, to.x, to.y, via?.x ?? null, via?.y ?? null),
+    reanchored: (id, { from, to, via, curve }) => {
+      if (curve) void painting.editor?.invokeMethodAsync("Recurved", id, from.id, from.x, from.y, to.id, to.x, to.y, curve.flatMap((point) => [point.x, point.y]));
+
+      if (!curve) void painting.editor?.invokeMethodAsync("Reanchored", id, from.id, from.x, from.y, to.id, to.x, to.y, via?.x ?? null, via?.y ?? null);
+    },
   });
   // Resizing listens before the select tool too, so a press on a corner handle doesn't also move the box.
   const stopResize = watchResize(frame, {
@@ -462,6 +520,7 @@ function start(frame: HTMLElement, canvas: HTMLCanvasElement): Painting {
     stopPan();
     clearTimeout(painting.sharpen);
     cancelAnimationFrame(painting.tweenFrame);
+    cancelAnimationFrame(painting.flowFrame);
     stopEdit();
     stopLines();
     stopResize();
@@ -476,28 +535,30 @@ function start(frame: HTMLElement, canvas: HTMLCanvasElement): Painting {
   return painting;
 }
 
-// Paints each frame of a slide until it is done, then once more with everything at its place.
+// Paints each frame of a slide, of components or of retargeted line ends, until both are done, then once more with
+// everything at its place.
 function slide(painting: Painting): void {
   cancelAnimationFrame(painting.tweenFrame);
 
   const next = (): void => {
+    const now = performance.now();
     const tween = painting.tween;
 
-    if (!tween) return;
+    if (!tween && !painting.retween) return;
 
-    if (performance.now() - tween.start >= tweenTime) {
+    if (painting.retween && now - painting.retween.start >= tweenTime) painting.retween = null;
+
+    if (tween && now - tween.start >= tweenTime) {
       painting.tween = null;
 
       for (const id of tween.deltas.keys()) {
         for (const element of painting.frame.querySelectorAll<HTMLElement>(`.av-component[data-id="${CSS.escape(id)}"]:not(.av-label), .av-action[data-anchor="${CSS.escape(id)}"]`)) element.style.translate = "";
       }
-
-      paint(painting);
-      return;
     }
 
     paint(painting);
-    painting.tweenFrame = requestAnimationFrame(next);
+
+    if (painting.tween || painting.retween) painting.tweenFrame = requestAnimationFrame(next);
   };
 
   painting.tweenFrame = requestAnimationFrame(next);
@@ -565,6 +626,7 @@ function paint(painting: Painting): void {
   canvas.width = Math.round(painting.width * density);
   canvas.height = Math.round(painting.height * density);
   context.setTransform(density, 0, 0, density, 0, 0);
+  painting.density = density;
 
   const ink = getComputedStyle(canvas).getPropertyValue("--av-ink").trim() || "#1e1e1e";
   const board = rough.canvas(canvas);
@@ -738,6 +800,9 @@ function paint(painting: Painting): void {
   };
   const anchorOf = (end: LineEnd): ConnectEnd => ({ id: end.id, x: end.x, y: end.y });
   const editing = painting.editing;
+  const retween = painting.retween;
+  const retweenLeft = tweenLeft(retween, performance.now());
+  const flows: Flowing[] = [];
 
   painting.drawn = new Map();
 
@@ -745,33 +810,49 @@ function paint(painting: Painting): void {
     context.globalAlpha = line.faded ? 0.25 : 1;
 
     const stands = emphasized.has(line.id);
-    const options = { seed: seedOf(line.id), stroke: stands ? accent : colourOf(line.colour), strokeWidth: stands ? 3 : 2, roughness: 1, preserveVertices: true };
+    const colour = stands ? accent : colourOf(line.colour);
+    const options = { seed: seedOf(line.id), stroke: colour, strokeWidth: stands ? 3 : 2, roughness: 1, preserveVertices: true };
+    // A dashed line draws one stroke instead of rough's two, so the dashes stay clean; its heads stay solid.
+    const lineOptions = line.dashed ? { ...options, strokeLineDash: dashPattern, disableMultiStroke: true } : options;
     const edited = editing?.id === line.id ? editing : null;
     const from = edited ? endOf(edited.from) : shiftedEnd(line.from);
     const to = edited ? endOf(edited.to) : shiftedEnd(line.to);
     const via = edited ? edited.via : line.via;
+    const curve = edited ? edited.curve : line.curve;
+    const bends = curve ?? (via ? [via] : []);
+    const first = bends[0];
+    const last = bends[bends.length - 1];
 
-    // An end on a component is cut where the line leaves that component's outline, heading toward the bend if there is
-    // one, then pulled back by the gap along the way the line leaves it.
-    const [x1, y1] = from.box ? edgePoint(from.box, from.outline ?? "Rectangle", via?.x ?? to.x, via?.y ?? to.y) : [from.x, from.y];
-    const [x2, y2] = to.box ? edgePoint(to.box, to.outline ?? "Rectangle", via?.x ?? from.x, via?.y ?? from.y) : [to.x, to.y];
-    const [awayX, awayY] = via ? [via.x - x1, via.y - y1] : [x2 - x1, y2 - y1];
-    const [intoX, intoY] = via ? [x2 - via.x, y2 - via.y] : [x2 - x1, y2 - y1];
+    // An end on a component is cut where the line leaves that component's outline, heading toward the first or last
+    // point it passes through if there is one, then pulled back by the gap along the way the line leaves it.
+    const [x1, y1] = from.box ? edgePoint(from.box, from.outline ?? "Rectangle", first?.x ?? to.x, first?.y ?? to.y) : [from.x, from.y];
+    const [x2, y2] = to.box ? edgePoint(to.box, to.outline ?? "Rectangle", last?.x ?? from.x, last?.y ?? from.y) : [to.x, to.y];
+    const [awayX, awayY] = first ? [first.x - x1, first.y - y1] : [x2 - x1, y2 - y1];
+    const [intoX, intoY] = last ? [x2 - last.x, y2 - last.y] : [x2 - x1, y2 - y1];
     const away = Math.hypot(awayX, awayY);
     const into = Math.hypot(intoX, intoY);
     const startGap = from.box ? lineGap : 0;
     const endGap = to.box ? lineGap : 0;
-    const room = via ? away > startGap && into > endGap : away > startGap + endGap;
+    const room = first ? away > startGap && into > endGap : away > startGap + endGap;
     const startUx = room ? awayX / away : 0;
     const startUy = room ? awayY / away : 0;
-    const endUx = room ? intoX / into : 0;
-    const endUy = room ? intoY / into : 0;
     const startX = x1 + startUx * startGap;
     const startY = y1 + startUy * startGap;
-    const endX = x2 - endUx * endGap;
-    const endY = y2 - endUy * endGap;
-    const middleX = via?.x ?? (startX + endX) / 2;
-    const middleY = via?.y ?? (startY + endY) / 2;
+    // A retargeted end sliding to its new anchor shows part way from where it was, and its head turns to match.
+    const back = edited ? undefined : retween?.ends.get(line.id);
+    const settledX = x2 - (room ? intoX / into : 0) * endGap;
+    const settledY = y2 - (room ? intoY / into : 0) * endGap;
+    const endX = back ? settledX + (back[0] - settledX) * retweenLeft : settledX;
+    const endY = back ? settledY + (back[1] - settledY) * retweenLeft : settledY;
+    const headX = endX - (last?.x ?? startX);
+    const headY = endY - (last?.y ?? startY);
+    const head = Math.hypot(headX, headY);
+    const endUx = room && head > 0 ? headX / head : 0;
+    const endUy = room && head > 0 ? headY / head : 0;
+    const middle = bends[middleOf(bends)];
+    const middleX = middle?.x ?? (startX + endX) / 2;
+    const middleY = middle?.y ?? (startY + endY) / 2;
+    const path = [{ x: startX, y: startY }, ...bends, { x: endX, y: endY }];
     const label = painting.labels.get(line.id);
 
     // The label sits in the middle of the line: on its bend, or halfway along the part that shows.
@@ -781,7 +862,7 @@ function paint(painting: Painting): void {
       label.style.visibility = "visible";
     }
 
-    painting.drawn.set(line.id, { startX, startY, endX, endY, middleX, middleY, from: anchorOf(line.from), to: anchorOf(line.to), via: line.via, editable: line.editable });
+    painting.drawn.set(line.id, { startX, startY, endX, endY, middleX, middleY, from: anchorOf(line.from), to: anchorOf(line.to), via: line.via, curve: line.curve, path, editable: line.editable });
 
     // Components that touch or overlap leave no room for a line between them.
     if (!room) continue;
@@ -789,26 +870,32 @@ function paint(painting: Painting): void {
     // The line is cut where its label's words sit, so they float with nothing behind them. The label's box is the size
     // the app gave it, so the cut follows what the view put inside it instead.
     const words = label?.firstElementChild instanceof HTMLElement ? label.firstElementChild : null;
+    const hole = words ? { x: middleX - words.offsetWidth / 2, y: middleY - words.offsetHeight / 2, width: words.offsetWidth, height: words.offsetHeight } : null;
 
     context.save();
 
-    if (words) {
+    if (hole) {
       context.beginPath();
       context.rect(-1e5, -1e5, 2e5, 2e5);
-      context.rect(middleX - words.offsetWidth / 2, middleY - words.offsetHeight / 2, words.offsetWidth, words.offsetHeight);
+      context.rect(hole.x, hole.y, hole.width, hole.height);
       context.clip("evenodd");
     }
 
-    if (via) board.curve([[startX, startY], [via.x, via.y], [endX, endY]], options);
+    if (bends.length > 0) board.curve(path.map((point): [number, number] => [point.x, point.y]), lineOptions);
 
-    if (!via) board.line(startX, startY, endX, endY, options);
+    if (bends.length === 0) board.line(startX, startY, endX, endY, lineOptions);
 
     context.restore();
+
+    if (line.flow) flows.push({ path, hole, colour, alpha: line.faded ? 0.25 : 1, forward: line.flow.forward, speed: line.flow.speed });
 
     if (line.heads === "End" || line.heads === "Both") board.linearPath(arrowhead(endX, endY, endUx, endUy), options);
 
     if (line.heads === "Start" || line.heads === "Both") board.linearPath(arrowhead(startX, startY, -startUx, -startUy), options);
   }
+
+  painting.flows = flows;
+  flow(painting);
 
   // The line being drawn with the connect tool. An end on a component heads from its middle and is cut at its outline,
   // like a finished line, and each component it will attach to gets a dashed accent box.
@@ -922,4 +1009,106 @@ function paint(painting: Painting): void {
     handle.style.top = `${y}px`;
     handles?.append(handle);
   }
+}
+
+// Keeps the dots of flowing lines moving on the flow canvas, one frame at a time, painting only them over the board,
+// and clears them once nothing flows. A person who asked for reduced motion gets the dots standing still.
+function flow(painting: Painting): void {
+  const canvas = painting.flowCanvas;
+  const context = canvas?.getContext("2d");
+
+  cancelAnimationFrame(painting.flowFrame);
+
+  if (!canvas || !context) return;
+
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  const next = (now: number): void => {
+    const width = Math.round(painting.width * painting.density);
+    const height = Math.round(painting.height * painting.density);
+
+    // Setting a canvas's size clears it, so it is only set when the board's size or sharpness changed.
+    if (canvas.width !== width || canvas.height !== height) {
+      canvas.width = width;
+      canvas.height = height;
+    }
+
+    context.setTransform(1, 0, 0, 1, 0, 0);
+    context.clearRect(0, 0, canvas.width, canvas.height);
+    context.setTransform(painting.density, 0, 0, painting.density, 0, 0);
+
+    for (const line of painting.flows) {
+      const along = pathSamples(line.path);
+      const length = along[along.length - 1]?.distance ?? 0;
+      const travelled = still ? 0 : ((now / 1000) * line.speed) % flowGap;
+
+      context.save();
+      context.globalAlpha = line.alpha;
+      context.fillStyle = line.colour;
+
+      if (line.hole) {
+        context.beginPath();
+        context.rect(-1e5, -1e5, 2e5, 2e5);
+        context.rect(line.hole.x, line.hole.y, line.hole.width, line.hole.height);
+        context.clip("evenodd");
+      }
+
+      context.beginPath();
+
+      for (let distance = travelled; distance < length; distance += flowGap) {
+        const [x, y] = pointAlong(along, line.forward ? distance : length - distance);
+        context.moveTo(x + flowDot, y);
+        context.arc(x, y, flowDot, 0, Math.PI * 2);
+      }
+
+      context.fill();
+      context.restore();
+    }
+
+    if (painting.flows.length > 0 && !still) painting.flowFrame = requestAnimationFrame(next);
+  };
+
+  next(performance.now());
+}
+
+// Points along the smooth curve the canvas draws through a line's path, each with how far along the curve it is. The
+// curve is the one rough draws: Catmull-Rom through each point, turned into Bezier segments.
+function pathSamples(path: Bend[]): { x: number; y: number; distance: number }[] {
+  const steps = path.length > 2 ? 16 : 1;
+  const points = path.slice(0, -1).flatMap((p1, i) => {
+    const p0 = path[i - 1] ?? p1;
+    const p2 = path[i + 1] ?? p1;
+    const p3 = path[i + 2] ?? p2;
+    const c1 = { x: p1.x + (p2.x - p0.x) / 6, y: p1.y + (p2.y - p0.y) / 6 };
+    const c2 = { x: p2.x - (p3.x - p1.x) / 6, y: p2.y - (p3.y - p1.y) / 6 };
+
+    return Array.from({ length: steps }, (_, k) => {
+      const t = k / steps;
+      const u = 1 - t;
+      return { x: u * u * u * p1.x + 3 * u * u * t * c1.x + 3 * u * t * t * c2.x + t * t * t * p2.x, y: u * u * u * p1.y + 3 * u * u * t * c1.y + 3 * u * t * t * c2.y + t * t * t * p2.y };
+    });
+  });
+  const end = path[path.length - 1];
+  const all = end ? [...points, end] : points;
+  let distance = 0;
+
+  return all.map((point, i) => {
+    const before = all[i - 1];
+    distance += before ? Math.hypot(point.x - before.x, point.y - before.y) : 0;
+    return { x: point.x, y: point.y, distance };
+  });
+}
+
+// The point a distance along sampled points, between the two samples it falls between.
+function pointAlong(samples: { x: number; y: number; distance: number }[], distance: number): [number, number] {
+  const after = samples.findIndex((sample) => sample.distance >= distance);
+  const to = samples[after < 0 ? samples.length - 1 : after];
+  const from = samples[Math.max(0, after - 1)];
+
+  if (!to || !from) return [0, 0];
+
+  const span = to.distance - from.distance;
+  const t = span > 0 ? (distance - from.distance) / span : 0;
+
+  return [from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t];
 }

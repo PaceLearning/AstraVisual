@@ -61,7 +61,7 @@ public sealed class BoardOutline(BoardGeometry geometry, ComponentCatalog compon
             var placed = layout.Components.FirstOrDefault(each => each.Id == component.Id)?.Box;
             var place = (line, points, component.At) switch
             {
-                ({ } between, _, _) => $"from {end(between.From)} to {end(between.To)}{(between.Via is { } via ? $" via {number(via.X)},{number(via.Y)}" : "")}",
+                ({ } between, _, _) => $"from {end(between.From)} to {end(between.To)}{(between.Curve is { } curve ? $" through {string.Join(" ", curve.Select(point => $"{number(point.X)},{number(point.Y)}"))}" : between.Via is { } via ? $" via {number(via.X)},{number(via.Y)}" : "")}{(between.Dashed ? ", dashed" : "")}",
                 (_, { Count: > 0 } through, _) => $"{through.Count} points in {number(through.Min(point => point.X))},{number(through.Min(point => point.Y))} {number(through.Max(point => point.X) - through.Min(point => point.X))}x{number(through.Max(point => point.Y) - through.Min(point => point.Y))}",
                 (_, { }, _) => "no points",
                 (_, _, { } at) => $"at {number(at.X)},{number(at.Y)}{sized}",

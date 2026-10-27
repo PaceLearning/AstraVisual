@@ -14,6 +14,12 @@ public abstract record EffectRegistration
     /// it lands on any component whether or not its view reacts to it.
     /// </summary>
     public virtual bool ByBoard => false;
+    /// <summary>
+    /// Whether the board's canvas carries out this effect by itself on any line, because the effect implements
+    /// <see cref="ILineEffect"/>, so it lands on any component registered as a line whether or not its label view reacts
+    /// to it.
+    /// </summary>
+    public virtual bool OnLines => false;
     /// <summary>Whether a component view of type <paramref name="view"/> reacts to this effect.</summary>
     public abstract bool IsSupportedBy(Type view);
     /// <summary>Tells <paramref name="view"/> that <paramref name="effect"/> just started on it, when it reacts to it.</summary>
@@ -32,6 +38,9 @@ public sealed record EffectRegistration<TEffect> : EffectRegistration where TEff
 
     /// <inheritdoc/>
     public override bool ByBoard => typeof(IBoardEffect).IsAssignableFrom(typeof(TEffect));
+
+    /// <inheritdoc/>
+    public override bool OnLines => typeof(ILineEffect).IsAssignableFrom(typeof(TEffect));
 
     /// <inheritdoc/>
     public override bool IsSupportedBy(Type view)

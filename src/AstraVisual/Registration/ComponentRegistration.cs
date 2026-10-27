@@ -61,6 +61,21 @@ public abstract record ComponentRegistration
     /// <summary>A copy of the line <paramref name="spec"/> with new ends and bend, or null when it isn't a line that can be changed.</summary>
     public abstract ComponentSpec? Reanchor(ComponentSpec spec, Anchor from, Anchor to, Point? via);
 
+    /// <summary>Whether this type of component is drawn as a line between two anchors, so effects on lines land on it.</summary>
+    public virtual bool IsLine => false;
+
+    /// <summary>Whether a person can move the points this type's curved lines run through on the board.</summary>
+    public virtual bool CanRecurve => false;
+
+    /// <summary>
+    /// A copy of the line <paramref name="spec"/> curving through new <paramref name="points"/>, or null when it isn't a
+    /// line whose curve can be changed.
+    /// </summary>
+    public virtual ComponentSpec? Recurve(ComponentSpec spec, IReadOnlyList<Point> points)
+    {
+        return null;
+    }
+
     /// <summary>The points of the stroke <paramref name="spec"/> draws, or null when it isn't a stroke.</summary>
     public abstract IReadOnlyList<StrokePoint>? FindStroke(ComponentSpec spec);
 
@@ -173,6 +188,18 @@ public sealed record ComponentRegistration<TSpec> : ComponentRegistration where 
     public override ComponentSpec? Reanchor(ComponentSpec spec, Anchor from, Anchor to, Point? via)
     {
         return spec is TSpec typed ? Line?.Reanchor(typed, from, to, via) : null;
+    }
+
+    /// <inheritdoc/>
+    public override bool IsLine => Line is not null;
+
+    /// <inheritdoc/>
+    public override bool CanRecurve => Line?.CanRecurve ?? false;
+
+    /// <inheritdoc/>
+    public override ComponentSpec? Recurve(ComponentSpec spec, IReadOnlyList<Point> points)
+    {
+        return spec is TSpec typed ? Line?.Recurve(typed, points) : null;
     }
 
     /// <inheritdoc/>

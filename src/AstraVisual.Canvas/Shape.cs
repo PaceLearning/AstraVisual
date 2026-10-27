@@ -49,7 +49,17 @@ internal sealed record LineEnd(double X, double Y, Area? Box, Outline? Outline, 
 /// <param name="Editable">Whether a person can drag the line's ends or the whole line.</param>
 /// <param name="Via">The point the line bends through, or null for a straight line.</param>
 /// <param name="Colour">The palette name to draw the line and its heads in, or null for the board's ink.</param>
-internal sealed record LineShape(string Id, LineEnd From, LineEnd To, LineHeads Heads, bool Faded, bool Editable, Point? Via, string? Colour);
+/// <param name="Curve">The points the line curves through, in order, which win over Via, or null when it has none.</param>
+/// <param name="Dashed">Whether the line is drawn dashed, by its own field or a Dashed effect.</param>
+/// <param name="Flow">How dots travel along the line under a Flowing effect, or null when nothing flows.</param>
+/// <param name="Retargeted">Whether a Retarget effect gives the line its end, so the canvas slides the end when it
+/// changes, and when the effect ends.</param>
+internal sealed record LineShape(string Id, LineEnd From, LineEnd To, LineHeads Heads, bool Faded, bool Editable, Point? Via, string? Colour, IReadOnlyList<Point>? Curve, bool Dashed, LineFlow? Flow, bool Retargeted);
+
+/// <summary>How dots travel along a line under a Flowing effect.</summary>
+/// <param name="Forward">Whether they travel from the line's start to its end, rather than back.</param>
+/// <param name="Speed">How fast they travel, in board units per second.</param>
+internal sealed record LineFlow(bool Forward, double Speed);
 
 /// <summary>One freehand stroke the canvas paints, sent to the browser as JSON.</summary>
 /// <param name="Id">The stroke component's id.</param>

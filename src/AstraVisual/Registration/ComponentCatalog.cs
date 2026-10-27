@@ -41,12 +41,12 @@ public sealed class ComponentCatalog
     }
 
     /// <summary>
-    /// Every component whose view reacts to the effect <paramref name="effect"/> registers, or every component when the
-    /// board carries the effect out by itself.
+    /// Every component whose view reacts to the effect <paramref name="effect"/> registers, every component when the
+    /// board carries the effect out by itself, and every line when the canvas carries it out on lines.
     /// </summary>
     public IReadOnlyList<ComponentRegistration> Supporting(EffectRegistration effect)
     {
-        return [.. _components.Values.Where(registration => effect.ByBoard || (registration.View is { } view && effect.IsSupportedBy(view)))];
+        return [.. _components.Values.Where(registration => effect.ByBoard || (effect.OnLines && registration.IsLine) || (registration.View is { } view && effect.IsSupportedBy(view)))];
     }
 
     /// <summary>
