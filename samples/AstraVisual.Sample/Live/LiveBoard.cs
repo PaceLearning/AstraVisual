@@ -1,18 +1,23 @@
 using System.Text.Json;
+using AstraVisual.Mcp;
 
 namespace AstraVisual.Sample;
 
 /// <summary>
 /// The board every open app page shows, held on the server so the sample's MCP server can change it while people watch.
-/// Only a demo: the library leaves where a board lives to the app.
+/// It is the sample's board store, with the one board <see cref="Id"/>, so the library's tools read and save it, and a
+/// board they save is drawn piece by piece. Only a demo: the library leaves where boards live to the app.
 /// </summary>
 /// <remarks>
 /// Builds the live board, starting from the demo board, checked with <paramref name="checker"/>. A board the AI hands over
 /// is drawn piece by piece, with <paramref name="components"/> telling lines and strokes apart and
 /// <paramref name="deleter"/> taking out what isn't drawn yet.
 /// </remarks>
-public sealed class LiveBoard(BoardChecker checker, ComponentCatalog components, BoardDeleter deleter)
+public sealed class LiveBoard(BoardChecker checker, ComponentCatalog components, BoardDeleter deleter) : IBoardStore
 {
+    /// <summary>The id of the one board the sample keeps.</summary>
+    public const string Id = "live";
+
     // How long each new piece waits before the next one, and how many frames a pen stroke is traced in.
     private static readonly TimeSpan PiecePause = TimeSpan.FromMilliseconds(350);
     private static readonly TimeSpan TracePause = TimeSpan.FromMilliseconds(25);
@@ -113,6 +118,29 @@ public sealed class LiveBoard(BoardChecker checker, ComponentCatalog components,
 
         Step = step;
         Changed?.Invoke(by, false);
+    }
+
+    /// <inheritdoc/>
+    public Task<IReadOnlyList<BoardEntry>> ListAsync(CancellationToken cancellation)
+    {
+        return Task.FromResult<IReadOnlyList<BoardEntry>>([new BoardEntry(Id, Board?.Title)]);
+    }
+
+    /// <inheritdoc/>
+    public Task<BoardSpec?> GetAsync(string id, CancellationToken cancellation)
+    {
+        return Task.FromResult(id == Id ? Board : null);
+    }
+
+    /// <summary>Draws <paramref name="board"/> on every open page, piece by piece, when it is the live board.</summary>
+    public async Task<bool> SaveAsync(string id, BoardSpec board, CancellationToken cancellation)
+    {
+        if (id != Id)
+            return false;
+
+        await Draw(board);
+
+        return true;
     }
 
     /// <summary>Reads and checks a board written as JSON text, giving back what is wrong when it doesn't read.</summary>

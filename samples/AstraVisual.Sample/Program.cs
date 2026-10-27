@@ -1,4 +1,5 @@
 using AstraVisual;
+using AstraVisual.Mcp;
 using AstraVisual.Sample;
 using AstraVisual.Sample.Components;
 
@@ -15,7 +16,8 @@ builder.Services.AddStepAction<PopupSpec, PopupView>("popup", SampleJson.Default
 // The live board every open page shows, and an MCP server at /mcp that lets an AI change it while people watch. Only for
 // the demo; the library leaves where a board lives to the app.
 builder.Services.AddSingleton<LiveBoard>();
-builder.Services.AddMcpServer().WithHttpTransport().WithTools<BoardTools>();
+builder.Services.AddSingleton<IBoardStore>(services => services.GetRequiredService<LiveBoard>());
+builder.Services.AddMcpServer().WithHttpTransport().WithAstraVisualTools().WithTools<LiveTools>();
 
 var app = builder.Build();
 app.UseAntiforgery();
