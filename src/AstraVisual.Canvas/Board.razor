@@ -15,7 +15,7 @@
     {
         <figcaption class="av-title">@Spec.Title</figcaption>
     }
-    <div class="av-frame @(Tool switch { BoardTool.SelectTool => "av-selecting", BoardTool.CreateTool => "av-creating", _ => "" })" @ref="frame">
+    <div class="av-frame @(Tool switch { BoardTool.SelectTool => "av-selecting", BoardTool.CreateTool or BoardTool.ConnectTool => "av-creating", _ => "" })" @ref="frame">
         <div class="av-board" style="@size">
             <canvas class="av-ink" @ref="ink"></canvas>
             @foreach (var placement in placements)
@@ -39,6 +39,7 @@
     private string stepView = "{}";
     private string? createShape;
     private string createName = "component";
+    private string connectName = "line";
     private IReadOnlyList<Placement> placements = [];
     private ElementReference frame;
     private ElementReference ink;
@@ -240,6 +241,11 @@ CanvasJson.Default.StepView);
         createShape = making?.DefaultSize is { } made ? JsonSerializer.Serialize(new CreateShape(making.Outline, made.Width, made.Height), CanvasJson.Default.CreateShape) : null;
         createName = making?.Name ?? "component";
 
+        // The connect tool is tried the same way, to learn the name of the line it makes, for its ids.
+        var joining = Tool is BoardTool.ConnectTool join ? join.Make("probe", "probe-from", "probe-to") : null;
+
+        connectName = (joining is null ? null : Catalog.Find(joining))?.Name ?? "line";
+
         // The app's selection wins when it hands over a new one; otherwise the board keeps what a person selected.
         selected = ReferenceEquals(Selection, lastSelection) ? selected : Selection;
         lastSelection = Selection;
@@ -250,7 +256,7 @@ CanvasJson.Default.StepView);
         module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./_content/AstraVisual.Canvas/dist/canvas.js");
         editor ??= DotNetObjectReference.Create(this);
 
-        await module.InvokeVoidAsync("draw", frame, ink, width, height, shapes, lines, stepView, Tool switch { BoardTool.SelectTool => "select", BoardTool.CreateTool => "create", _ => null }, createShape, selected, editor);
+        await module.InvokeVoidAsync("draw", frame, ink, width, height, shapes, lines, stepView, Tool switch { BoardTool.SelectTool => "select", BoardTool.CreateTool => "create", BoardTool.ConnectTool => "connect", _ => null }, createShape, selected, editor);
     }
 
     // Called by the canvas script once a box is dragged out, or a click made, with the create tool. The app's function
@@ -269,6 +275,29 @@ CanvasJson.Default.StepView);
 
         selected = [id];
         await SpecChanged.InvokeAsync(Spec with { Components = [.. Spec.Components, component] });
+        await SelectionChanged.InvokeAsync(selected);
+        await ToolChanged.InvokeAsync(BoardTool.Select);
+        StateHasChanged();
+    }
+
+    // Called by the canvas script once a line is drawn with the connect tool. An end over a component is anchored on it,
+    // so the line follows it; any other end is a place on the board. The app's function makes the line with a fresh id,
+    // such as arrow-2, which becomes the selection, and the tool goes back to select.
+    [JSInvokable]
+    public async Task Connected(string? fromId, double fromX, double fromY, string? toId, double toX, double toY)
+    {
+        if (Tool is not BoardTool.ConnectTool join)
+            return;
+
+        var taken = Spec.Components.Select(component => component.Id).ToHashSet(StringComparer.Ordinal);
+        var number = Enumerable.Range(1, taken.Count + 1).First(n => !taken.Contains($"{connectName}-{n}"));
+        var id = $"{connectName}-{number}";
+        Anchor from = fromId is not null ? new Anchor.OnComponent(fromId) : new Anchor.AtPoint(new Point(Math.Round(fromX), Math.Round(fromY)));
+        Anchor to = toId is not null ? new Anchor.OnComponent(toId) : new Anchor.AtPoint(new Point(Math.Round(toX), Math.Round(toY)));
+        var line = join.Make(id, from, to);
+
+        selected = [id];
+        await SpecChanged.InvokeAsync(Spec with { Components = [.. Spec.Components, line] });
         await SelectionChanged.InvokeAsync(selected);
         await ToolChanged.InvokeAsync(BoardTool.Select);
         StateHasChanged();

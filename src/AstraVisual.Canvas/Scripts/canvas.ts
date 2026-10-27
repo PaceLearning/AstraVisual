@@ -1,5 +1,6 @@
 import rough from "roughjs";
 import { watchDisplay } from "./drawing/display";
+import { watchConnect, type ConnectEnd } from "./drawing/connect";
 import { watchCreate } from "./drawing/create";
 import { arrowhead, edgePoint, type Box, type Outline } from "./drawing/edges";
 import { watchFit } from "./drawing/fit";
@@ -71,6 +72,8 @@ interface Painting {
   create: { outline: Outline; width: number; height: number } | null;
   // The box being dragged out with the create tool, drawn with the outline of what it will create.
   preview: Box | null;
+  // The line being drawn with the connect tool, from where it started to the pointer.
+  linking: { from: ConnectEnd; to: ConnectEnd } | null;
   editor: Editor | null;
   stop: () => void;
 }
@@ -116,6 +119,7 @@ export function draw(
     labels: new Map([...frame.querySelectorAll<HTMLElement>(".av-label[data-id]")].map((label) => [label.dataset.id ?? "", label])),
     create: createJson ? (JSON.parse(createJson) as { outline: Outline; width: number; height: number }) : null,
     preview: null,
+    linking: null,
     editor,
   });
   fit(painting);
@@ -144,8 +148,17 @@ function start(frame: HTMLElement, canvas: HTMLCanvasElement): Painting {
     labels: new Map(),
     create: null,
     preview: null,
+    linking: null,
     editor: null,
     stop: () => {},
+  };
+
+  // Where a point on the screen is on the board: the board's box on screen already includes the camera's move and zoom.
+  const toBoard = (clientX: number, clientY: number): [number, number] => {
+    const box = canvas.parentElement?.getBoundingClientRect();
+    const scale = painting.scale || 1;
+
+    return [(clientX - (box?.left ?? 0)) / scale, (clientY - (box?.top ?? 0)) / scale];
   };
 
   const stopDisplay = watchDisplay(() => paint(painting));
@@ -167,17 +180,30 @@ function start(frame: HTMLElement, canvas: HTMLCanvasElement): Painting {
   });
   const stopCreate = watchCreate(frame, {
     shape: () => painting.create,
-    toBoard: (clientX, clientY) => {
-      const box = canvas.parentElement?.getBoundingClientRect();
-      const scale = painting.scale || 1;
-
-      return [(clientX - (box?.left ?? 0)) / scale, (clientY - (box?.top ?? 0)) / scale];
-    },
+    toBoard,
     preview: (box) => {
       painting.preview = box;
       paint(painting);
     },
     created: (x, y, createdWidth, createdHeight) => void painting.editor?.invokeMethodAsync("Created", x, y, createdWidth, createdHeight),
+  });
+  const stopConnect = watchConnect(frame, {
+    canConnect: () => painting.tool === "connect",
+    toBoard,
+    componentAt: (clientX, clientY) => {
+      const element = document.elementFromPoint(clientX, clientY)?.closest<HTMLElement>(".av-component[data-id]:not(.av-label):not(.av-action)");
+
+      return element && frame.contains(element) ? (element.dataset.id ?? null) : null;
+    },
+    preview: (from, to) => {
+      painting.linking = { from, to };
+      paint(painting);
+    },
+    clear: () => {
+      painting.linking = null;
+      paint(painting);
+    },
+    connected: (from, to) => void painting.editor?.invokeMethodAsync("Connected", from.id, from.x, from.y, to.id, to.x, to.y),
   });
 
   painting.stop = () => {
@@ -185,6 +211,7 @@ function start(frame: HTMLElement, canvas: HTMLCanvasElement): Painting {
     stopFit();
     stopSelect();
     stopCreate();
+    stopConnect();
   };
   paintings.set(canvas, painting);
 
@@ -355,6 +382,51 @@ function paint(painting: Painting): void {
     if (line.heads === "End" || line.heads === "Both") board.linearPath(arrowhead(endX, endY, ux, uy), options);
 
     if (line.heads === "Start" || line.heads === "Both") board.linearPath(arrowhead(startX, startY, -ux, -uy), options);
+  }
+
+  // The line being drawn with the connect tool. An end on a component heads from its middle and is cut at its outline,
+  // like a finished line, and each component it will attach to gets a dashed accent box.
+  const linking = painting.linking;
+  const boxOf = (id: string | null): { box: Box; outline: Outline } | null => {
+    const element = id ? boardElement?.querySelector<HTMLElement>(`.av-component[data-id="${CSS.escape(id)}"]:not(.av-label):not(.av-action)`) : null;
+
+    return element ? { box: { x: element.offsetLeft, y: element.offsetTop, width: element.offsetWidth, height: element.offsetHeight }, outline: painting.shapes.find((shape) => shape.id === id)?.outline ?? "Rectangle" } : null;
+  };
+
+  if (linking) {
+    const start = boxOf(linking.from.id);
+    const finish = boxOf(linking.to.id);
+    const fromX = start ? start.box.x + start.box.width / 2 : linking.from.x;
+    const fromY = start ? start.box.y + start.box.height / 2 : linking.from.y;
+    const toX = finish ? finish.box.x + finish.box.width / 2 : linking.to.x;
+    const toY = finish ? finish.box.y + finish.box.height / 2 : linking.to.y;
+    const [x1, y1] = start ? edgePoint(start.box, start.outline, toX, toY) : [fromX, fromY];
+    const [x2, y2] = finish ? edgePoint(finish.box, finish.outline, fromX, fromY) : [toX, toY];
+    const length = Math.hypot(x2 - x1, y2 - y1);
+    const startGap = start ? lineGap : 0;
+    const endGap = finish ? lineGap : 0;
+    const options = { seed: 2, stroke: ink, strokeWidth: 2, roughness: 1, preserveVertices: true };
+
+    context.globalAlpha = 0.8;
+
+    if (length > startGap + endGap + 1) {
+      const ux = (x2 - x1) / length;
+      const uy = (y2 - y1) / length;
+
+      board.line(x1 + ux * startGap, y1 + uy * startGap, x2 - ux * endGap, y2 - uy * endGap, options);
+      board.linearPath(arrowhead(x2 - ux * endGap, y2 - uy * endGap, ux, uy), options);
+    }
+
+    context.globalAlpha = 1;
+    context.strokeStyle = accent;
+    context.lineWidth = 1.5;
+    context.setLineDash([6, 4]);
+
+    for (const attached of [start, finish]) {
+      if (attached) context.strokeRect(attached.box.x - 6, attached.box.y - 6, attached.box.width + 12, attached.box.height + 12);
+    }
+
+    context.setLineDash([]);
   }
 
   // A dashed accent box around each selected component, and around the label of each selected line.
