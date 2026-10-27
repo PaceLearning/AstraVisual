@@ -10,7 +10,14 @@
 
     @if (result is ReadResult<BoardSpec>.Read { Spec: var board })
     {
-        <Board Spec="board" />
+        var steps = board.Steps ?? [];
+
+        <Board Spec="board" @bind-Step="step" />
+        <nav class="steps">
+            <button @onclick="() => step = step > 0 ? step - 1 : null" disabled="@(step is null)">Previous</button>
+            <span>@(step is { } index ? $"Step {index + 1} of {steps.Count}: {steps[index].Title}" : "The whole board")</span>
+            <button @onclick="() => step = (step ?? -1) + 1" disabled="@(step == steps.Count - 1)">Next</button>
+        </nav>
     }
     @if (result2 is ReadResult<BoardSpec>.Read { Spec: var board1 })
     {
@@ -54,7 +61,8 @@
           "steps": [
             { "title": "Ask the cache", "camera": ["app", "cache"], "notes": "Memory answers in under a millisecond.", "do": [ { "do": "highlight", "components": ["cache"] } ] },
             { "title": "Miss, load from disk", "camera": ["cache", "database"] },
-            { "title": "Keep the copy", "camera": ["cache"] }
+            { "title": "Keep the copy", "camera": ["cache"] },
+            { "title": "Whole app", "camera": ["cache", "database", "app"] }
           ]
         }
         """;
@@ -72,11 +80,13 @@
           "steps": [
             { "title": "Ask the cache", "camera": ["app", "cache"], "notes": "Memory answers in under a millisecond.", "do": [ { "do": "highlight", "components": ["cache"] } ] },
             { "title": "Miss, load from disk", "camera": ["cache", "database"] },
-            { "title": "Keep the copy", "camera": ["cache"] }
+            { "title": "Keep the copy", "camera": ["cache"] },
+            { "title": "Whole app", "camera": ["cache", "database", "App"] }
           ]
         }
         """;
     private ReadResult<BoardSpec>? result;
+    private int? step;
     private ReadResult<BoardSpec>? result2;
 
     /// <inheritdoc/>

@@ -13,9 +13,20 @@ namespace AstraVisual.Canvas;
 /// <param name="Outline">The shape to sketch.</param>
 internal sealed record Shape(string Id, double X, double Y, double Width, double Height, Outline Outline);
 
+/// <summary>A rectangle on the board, in board units.</summary>
+internal sealed record Area(double X, double Y, double Width, double Height);
+
+/// <summary>
+/// What the camera shows for the current step, sent to the browser as JSON.
+/// </summary>
+/// <param name="Area">The area around the step's camera components, or null to show the whole board.</param>
+/// <param name="Focus">The ids of the components in focus, or null when every component is.</param>
+internal sealed record CameraView(Area? Area, IReadOnlyList<string>? Focus);
+
 /// <summary>
 /// The source generated JSON information for what the board sends to the browser, so nothing is found by reflection.
 /// </summary>
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, UseStringEnumConverter = true)]
 [JsonSerializable(typeof(IReadOnlyList<Shape>))]
+[JsonSerializable(typeof(CameraView))]
 internal sealed partial class CanvasJson : JsonSerializerContext;

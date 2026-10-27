@@ -20,6 +20,7 @@
 .av-board {
     position: relative;
     transform-origin: 0 0;
+    transition: transform 0.5s ease;
     background: var(--av-paper);
     color: var(--av-fg);
 }
@@ -35,4 +36,10 @@
 .av-component {
     position: absolute;
     box-sizing: border-box;
+    transition: opacity 0.5s ease;
+}
+
+/* A component the camera isn't on fades back; its outline fades on the canvas to the same opacity. */
+.av-faded {
+    opacity: 0.25;
 }

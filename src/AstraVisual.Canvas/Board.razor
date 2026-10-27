@@ -5,7 +5,8 @@
 @inject IJSRuntime JS
 
 @* Draws a board that was checked: its title above it, a canvas underneath with each component's outline, and each
-   component's view in a box at its place and size on top. Components whose type has no view are left out. *@
+   component's view in a box at its place and size on top. Components whose type has no view are left out. With a Step,
+   the camera frames that step's components and the rest fade back. *@
 <figure class="av-figure">
     @if (Spec.Title is not null)
     {
@@ -16,7 +17,7 @@
             <canvas class="av-ink" @ref="ink"></canvas>
             @foreach (var placement in placements)
             {
-                <div class="av-component" data-id="@placement.Id" style="@placement.Style">
+                <div class="@placement.Class" data-id="@placement.Id" style="@placement.Style">
                     @placement.View
                 </div>
             }
@@ -30,16 +31,24 @@
     private double width;
     private double height;
     private string shapes = "[]";
+    private string cameraView = "{}";
     private IReadOnlyList<Placement> placements = [];
     private ElementReference frame;
     private ElementReference ink;
     private IJSObjectReference? module;
     [Parameter, EditorRequired]
     public BoardSpec Spec { get; set; } = default!;
+    [Parameter]
+    public int? Step { get; set; }
+    // Nothing inside the board changes the step yet; it is here so an app can write @bind-Step.
+    [Parameter]
+    public EventCallback<int?> StepChanged { get; set; }
     protected override void OnParametersSet()
     {
         var found = new List<Placement>();
         var outlines = new List<Shape>();
+        var areas = new Dictionary<string, Area>(StringComparer.Ordinal);
+        var camera = Step is { } index && index >= 0 && index < (Spec.Steps?.Count ?? 0) ? Spec.Steps![index].Camera : null;
         var next = Margin;
         var right = 0.0;
         var bottom = 0.0;
@@ -66,18 +75,27 @@
             right = Math.Max(right, at.X + box.Width);
             bottom = Math.Max(bottom, at.Y + box.Height);
 
-            found.Add(new Placement(component.Id, view, style));
+            var faded = camera is { Count: > 0 } && !camera.Contains(component.Id);
+
+            areas[component.Id] = new Area(at.X, at.Y, box.Width, box.Height);
+            found.Add(new Placement(component.Id, view, style, faded ? "av-component av-faded" : "av-component"));
 
             if (registration.Outline != Outline.None)
                 outlines.Add(new Shape(component.Id, at.X, at.Y, box.Width, box.Height, registration.Outline));
         }
 
         var canvas = Spec.Canvas ?? new Size(right + Margin, bottom + Margin);
+        var focus = camera?.Where(areas.ContainsKey).ToList();
+        var framed = focus?.Select(id => areas[id]).ToList();
+        var left = framed?.Min(placed => placed.X) ?? 0;
+        var top = framed?.Min(placed => placed.Y) ?? 0;
+        var area = framed is { Count: > 0 } ? new Area(left, top, framed.Max(placed => placed.X + placed.Width) - left, framed.Max(placed => placed.Y + placed.Height) - top) : null;
 
         size = string.Create(CultureInfo.InvariantCulture, $"width: {canvas.Width}px; height: {canvas.Height}px;");
         width = canvas.Width;
         height = canvas.Height;
         shapes = JsonSerializer.Serialize(outlines, CanvasJson.Default.IReadOnlyListShape);
+        cameraView = JsonSerializer.Serialize(new CameraView(area, area is null ? null : focus), CanvasJson.Default.CameraView);
         placements = found;
     }
 
@@ -85,7 +103,7 @@
     {
         module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./_content/AstraVisual.Canvas/dist/canvas.js");
 
-        await module.InvokeVoidAsync("draw", frame, ink, width, height, shapes);
+        await module.InvokeVoidAsync("draw", frame, ink, width, height, shapes, cameraView);
     }
 
     public async ValueTask DisposeAsync()
@@ -104,6 +122,6 @@
         }
     }
 
-    /// <summary>One component's view and the box it sits in.</summary>
-    private sealed record Placement(string Id, RenderFragment View, string Style);
+    /// <summary>One component's view, the box it sits in, and its classes, which fade it when the camera is elsewhere.</summary>
+    private sealed record Placement(string Id, RenderFragment View, string Style, string Class);
 }

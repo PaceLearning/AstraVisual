@@ -6,3 +6,10 @@ body {
     color: var(--av-fg);
     font-family: var(--av-sans);
 }
+
+.steps {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 8px 0 32px;
+}

@@ -12,25 +12,52 @@ interface Shape {
   outline: "Rectangle" | "Ellipse" | "Diamond";
 }
 
+interface Area {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+interface CameraView {
+  area: Area | null;
+  focus: string[] | null;
+}
+
 interface Painting {
   frame: HTMLElement;
   width: number;
   height: number;
   shapes: Shape[];
+  camera: CameraView;
   scale: number;
+  placed: boolean;
   stop: () => void;
 }
 
+// The space the camera leaves around the components it frames, in board units, and how far it may zoom in.
+const cameraMargin = 40;
+const cameraMaxScale = 2;
+
 const paintings = new WeakMap<HTMLCanvasElement, Painting>();
 
-export function draw(frame: HTMLElement, canvas: HTMLCanvasElement, width: number, height: number, json: string): void {
+export function draw(frame: HTMLElement, canvas: HTMLCanvasElement, width: number, height: number, json: string, view: string): void {
   const known = paintings.get(canvas);
   const stopDisplay = known ? null : watchDisplay(() => paint(canvas));
   const stopFit = known ? null : watchFit(frame, () => fit(canvas));
   const stop = known?.stop ?? (() => { stopDisplay?.(); stopFit?.(); });
 
   // A scale of 0 never matches, so the first fit after new shapes always paints.
-  paintings.set(canvas, { frame, width, height, shapes: JSON.parse(json) as Shape[], scale: 0, stop });
+  paintings.set(canvas, {
+    frame,
+    width,
+    height,
+    shapes: JSON.parse(json) as Shape[],
+    camera: JSON.parse(view) as CameraView,
+    scale: 0,
+    placed: known?.placed ?? false,
+    stop,
+  });
   fit(canvas);
 }
 
@@ -39,17 +66,36 @@ export function release(canvas: HTMLCanvasElement): void {
   paintings.delete(canvas);
 }
 
-// Shrinks the board to the frame's width, never past its own size, and gives the frame the height of the shrunk board,
-// since a transform doesn't change how much room an element takes on the page.
+// The frame takes the height of the whole board shrunk to the frame's width, never past its own size, since a
+// transform doesn't change how much room an element takes on the page. Without a camera area the board fills it that
+// way; with one, the board moves and zooms so the area sits in the middle of the frame.
 function fit(canvas: HTMLCanvasElement): void {
   const painting = paintings.get(canvas);
   const board = canvas.parentElement;
+  const frameWidth = painting?.frame.clientWidth ?? 0;
 
-  if (!painting || !board || painting.frame.clientWidth === 0) return;
+  if (!painting || !board || frameWidth === 0) return;
 
-  const scale = Math.min(1, painting.frame.clientWidth / painting.width);
-  board.style.transform = `scale(${scale})`;
-  painting.frame.style.height = `${painting.height * scale}px`;
+  const whole = Math.min(1, frameWidth / painting.width);
+  const frameHeight = painting.height * whole;
+  const area = painting.camera.area;
+  const framed = area && {
+    x: area.x - cameraMargin,
+    y: area.y - cameraMargin,
+    width: area.width + cameraMargin * 2,
+    height: area.height + cameraMargin * 2,
+  };
+  const scale = framed ? Math.min(frameWidth / framed.width, frameHeight / framed.height, cameraMaxScale) : whole;
+  const x = framed ? frameWidth / 2 - (framed.x + framed.width / 2) * scale : 0;
+  const y = framed ? frameHeight / 2 - (framed.y + framed.height / 2) * scale : 0;
+
+  // The first placing jumps straight there; after that the board's transition animates each move.
+  if (!painting.placed) board.style.transition = "none";
+  board.style.transform = `translate(${x}px, ${y}px) scale(${scale})`;
+  painting.frame.style.height = `${frameHeight}px`;
+  if (!painting.placed) void board.offsetWidth;
+  board.style.transition = "";
+  painting.placed = true;
 
   if (scale === painting.scale) return;
 
@@ -73,7 +119,11 @@ function paint(canvas: HTMLCanvasElement): void {
   const ink = getComputedStyle(canvas).getPropertyValue("--av-ink").trim() || "#1e1e1e";
   const board = rough.canvas(canvas);
 
+  const focus = painting.camera.focus ? new Set(painting.camera.focus) : null;
+
   for (const shape of painting.shapes) {
+    context.globalAlpha = focus && !focus.has(shape.id) ? 0.25 : 1;
+
     const options = { seed: seedOf(shape.id), stroke: ink, strokeWidth: 2, roughness: 1, preserveVertices: true };
     const { x, y, width, height } = shape;
     const middleX = x + width / 2;
