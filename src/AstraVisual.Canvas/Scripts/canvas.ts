@@ -3,6 +3,7 @@ import { watchDisplay } from "./drawing/display";
 import { arrowhead, edgePoint, type Outline } from "./drawing/edges";
 import { watchFit } from "./drawing/fit";
 import { seedOf } from "./drawing/seed";
+import { watchSelect } from "./drawing/select";
 
 interface Shape {
   id: string;
@@ -25,6 +26,7 @@ interface LineEnd {
   y: number;
   box: Area | null;
   outline: Outline | null;
+  id: string | null;
 }
 
 interface LineShape {
@@ -41,6 +43,11 @@ interface StepView {
   emphasized: string[];
 }
 
+// The board's C# side, which the script tells about what a person did.
+interface Editor {
+  invokeMethodAsync(method: string, ...args: unknown[]): Promise<unknown>;
+}
+
 interface Painting {
   frame: HTMLElement;
   width: number;
@@ -50,6 +57,13 @@ interface Painting {
   step: StepView;
   scale: number;
   placed: boolean;
+  tool: string | null;
+  selection: string[];
+  // How far the components being dragged have moved so far, so their outlines and lines follow them.
+  offset: { ids: Set<string>; dx: number; dy: number } | null;
+  // The label of each line, by the line's id, which the script places since it draws the lines.
+  labels: Map<string, HTMLElement>;
+  editor: Editor | null;
   stop: () => void;
 }
 
@@ -62,11 +76,48 @@ const lineGap = 8;
 
 const paintings = new WeakMap<HTMLCanvasElement, Painting>();
 
-export function draw(frame: HTMLElement, canvas: HTMLCanvasElement, width: number, height: number, json: string, linesJson: string, view: string): void {
+export function draw(
+  frame: HTMLElement,
+  canvas: HTMLCanvasElement,
+  width: number,
+  height: number,
+  json: string,
+  linesJson: string,
+  view: string,
+  tool: string | null,
+  selection: string[],
+  editor: Editor | null,
+): void {
   const known = paintings.get(canvas);
   const stopDisplay = known ? null : watchDisplay(() => paint(canvas));
   const stopFit = known ? null : watchFit(frame, () => fit(canvas));
-  const stop = known?.stop ?? (() => { stopDisplay?.(); stopFit?.(); });
+  const stopSelect = known ? null : watchSelect(frame, {
+    canSelect: () => paintings.get(canvas)?.tool === "select",
+    scale: () => paintings.get(canvas)?.scale || 1,
+    selection: () => paintings.get(canvas)?.selection ?? [],
+    select: (ids) => {
+      const painting = paintings.get(canvas);
+
+      if (!painting) return;
+
+      painting.selection = ids;
+      paint(canvas);
+      void painting.editor?.invokeMethodAsync("Select", ids);
+    },
+    moving: (ids, dx, dy) => {
+      const painting = paintings.get(canvas);
+
+      if (!painting) return;
+
+      painting.offset = { ids: new Set(ids), dx, dy };
+      paint(canvas);
+    },
+    moved: (ids, dx, dy) => void paintings.get(canvas)?.editor?.invokeMethodAsync("Moved", ids, dx, dy),
+  });
+  const stop = known?.stop ?? (() => { stopDisplay?.(); stopFit?.(); stopSelect?.(); });
+
+  // A drag moved boxes ahead of the board; now the board has drawn them where they belong.
+  for (const element of frame.querySelectorAll<HTMLElement>(".av-component")) element.style.translate = "";
 
   // A scale of 0 never matches, so the first fit after new shapes always paints.
   paintings.set(canvas, {
@@ -78,6 +129,11 @@ export function draw(frame: HTMLElement, canvas: HTMLCanvasElement, width: numbe
     step: JSON.parse(view) as StepView,
     scale: 0,
     placed: known?.placed ?? false,
+    tool,
+    selection,
+    offset: null,
+    labels: new Map([...frame.querySelectorAll<HTMLElement>(".av-label[data-id]")].map((label) => [label.dataset.id ?? "", label])),
+    editor,
     stop,
   });
   fit(canvas);
@@ -144,6 +200,24 @@ function paint(canvas: HTMLCanvasElement): void {
   const focus = painting.step.focus ? new Set(painting.step.focus) : null;
   const emphasized = new Set(painting.step.emphasized);
   const accent = getComputedStyle(canvas).getPropertyValue("--av-accent").trim() || ink;
+  const offset = painting.offset;
+  const shifted = (id: string | null, x: number, y: number): [number, number] =>
+    offset && id !== null && offset.ids.has(id) ? [x + offset.dx, y + offset.dy] : [x, y];
+  const shiftedEnd = (end: LineEnd): LineEnd => {
+    const [x, y] = shifted(end.id, end.x, end.y);
+    const [boxX, boxY] = end.box ? shifted(end.id, end.box.x, end.box.y) : [0, 0];
+
+    return { ...end, x, y, box: end.box ? { ...end.box, x: boxX, y: boxY } : null };
+  };
+
+  const boardElement = canvas.parentElement;
+
+  // While components are dragged, what hangs off them follows: the views of step actions anchored on them.
+  for (const element of boardElement?.querySelectorAll<HTMLElement>(".av-action[data-anchor]") ?? []) {
+    const moving = offset !== null && offset.ids.has(element.dataset.anchor ?? "");
+
+    if (moving) element.style.translate = `${offset.dx}px ${offset.dy}px`;
+  }
 
   for (const shape of painting.shapes) {
     context.globalAlpha = focus && !focus.has(shape.id) ? 0.25 : 1;
@@ -151,7 +225,8 @@ function paint(canvas: HTMLCanvasElement): void {
     // An emphasized outline keeps its seed, so it wobbles the same way, only in the accent colour and thicker.
     const stands = emphasized.has(shape.id);
     const options = { seed: seedOf(shape.id), stroke: stands ? accent : ink, strokeWidth: stands ? 3 : 2, roughness: 1, preserveVertices: true };
-    const { x, y, width, height } = shape;
+    const [x, y] = shifted(shape.id, shape.x, shape.y);
+    const { width, height } = shape;
     const middleX = x + width / 2;
     const middleY = y + height / 2;
     const corners: [number, number][] = [
@@ -180,12 +255,22 @@ function paint(canvas: HTMLCanvasElement): void {
 
     const stands = emphasized.has(line.id);
     const options = { seed: seedOf(line.id), stroke: stands ? accent : ink, strokeWidth: stands ? 3 : 2, roughness: 1, preserveVertices: true };
-    const { from, to } = line;
+    const from = shiftedEnd(line.from);
+    const to = shiftedEnd(line.to);
+
 
     // An end on a component is cut where the line leaves that component's outline, then pulled back by the gap.
     const [x1, y1] = from.box ? edgePoint(from.box, from.outline ?? "Rectangle", to.x, to.y) : [from.x, from.y];
     const [x2, y2] = to.box ? edgePoint(to.box, to.outline ?? "Rectangle", from.x, from.y) : [to.x, to.y];
     const length = Math.hypot(x2 - x1, y2 - y1);
+    const label = painting.labels.get(line.id);
+
+    // The label sits in the middle of the part of the line that shows, so it follows the line wherever it goes.
+    if (label) {
+      label.style.left = `${(x1 + x2) / 2 - label.offsetWidth / 2}px`;
+      label.style.top = `${(y1 + y2) / 2 - label.offsetHeight / 2}px`;
+      label.style.visibility = "visible";
+    }
     const startGap = from.box ? lineGap : 0;
     const endGap = to.box ? lineGap : 0;
 
@@ -205,4 +290,22 @@ function paint(canvas: HTMLCanvasElement): void {
 
     if (line.heads === "Start" || line.heads === "Both") board.linearPath(arrowhead(startX, startY, -ux, -uy), options);
   }
+
+  // A dashed accent box around each selected component, and around the label of each selected line.
+  const selected = new Set(painting.selection);
+  context.globalAlpha = 1;
+  context.strokeStyle = accent;
+  context.lineWidth = 1.5;
+  context.setLineDash([6, 4]);
+
+  for (const element of boardElement?.querySelectorAll<HTMLElement>(".av-component[data-id]") ?? []) {
+    const id = element.dataset.id ?? "";
+
+    if (!selected.has(id)) continue;
+
+    const [x, y] = shifted(id, element.offsetLeft, element.offsetTop);
+    context.strokeRect(x - 6, y - 6, element.offsetWidth + 12, element.offsetHeight + 12);
+  }
+
+  context.setLineDash([]);
 }

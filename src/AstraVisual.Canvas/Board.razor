@@ -15,12 +15,12 @@
     {
         <figcaption class="av-title">@Spec.Title</figcaption>
     }
-    <div class="av-frame" @ref="frame">
+    <div class="av-frame @(Tool is BoardTool.SelectTool ? "av-selecting" : "")" @ref="frame">
         <div class="av-board" style="@size">
             <canvas class="av-ink" @ref="ink"></canvas>
             @foreach (var placement in placements)
             {
-                <div class="@placement.Class" data-id="@placement.Id" style="@placement.Style">
+                <div class="@placement.Class" data-id="@placement.Id" data-anchor="@placement.Anchor" style="@placement.Style">
                     @placement.View
                 </div>
             }
@@ -41,6 +41,10 @@
     private ElementReference frame;
     private ElementReference ink;
     private IJSObjectReference? module;
+    private DotNetObjectReference<Board>? editor;
+    private IReadOnlyDictionary<string, Point> placedAt = new Dictionary<string, Point>();
+    private IReadOnlyList<string> selected = [];
+    private IReadOnlyList<string>? lastSelection;
     [Parameter, EditorRequired]
     public BoardSpec Spec { get; set; } = default!;
     [Parameter]
@@ -67,6 +71,7 @@
         var pending = new List<(ComponentSpec Component, ComponentRegistration Registration, Line Line)>();
         var areas = new Dictionary<string, Area>(StringComparer.Ordinal);
         var outlineOf = new Dictionary<string, Outline>(StringComparer.Ordinal);
+        var placed = new Dictionary<string, Point>(StringComparer.Ordinal);
         var step = Step is { } index && index >= 0 && index < (Spec.Steps?.Count ?? 0) ? Spec.Steps![index] : null;
         var camera = step?.Camera;
         var actions = step?.Actions ?? [];
@@ -116,6 +121,7 @@
 
             areas[component.Id] = new Area(at.X, at.Y, box.Width, box.Height);
             outlineOf[component.Id] = registration.Outline;
+            placed[component.Id] = at;
             found.Add(new Placement(component.Id, view, style, faded ? "av-component av-faded" : "av-component"));
 
             if (registration.Outline != Outline.None)
@@ -126,30 +132,12 @@
         // it is. An end on a component that wasn't placed can't be drawn, and neither can its line.
         Func<Anchor, LineEnd?> endOf = anchor => anchor switch
         {
-            Anchor.AtPoint { Point: var point } => new LineEnd(point.X, point.Y, null, null),
+            Anchor.AtPoint { Point: var point } => new LineEnd(point.X, point.Y, null, null, null),
             Anchor.OnComponent { Id: var id } when areas.TryGetValue(id, out var box) => new LineEnd(box.X + box.Width / 2, box.Y +
-box.Height / 2, box, outlineOf[id]),
+box.Height / 2, box, outlineOf[id], id),
             _ => null,
         };
 
-        // Where a line from an end heads toward another point and leaves the end's outline, the same cut the canvas makes,
-        // so a label can sit in the middle of the part of the line that shows.
-        Func<LineEnd, LineEnd, Point> cut = (from, toward) =>
-        {
-            var dx = toward.X - from.X;
-            var dy = toward.Y - from.Y;
-            var a = (from.Box?.Width ?? 0) / 2;
-            var b = (from.Box?.Height ?? 0) / 2;
-            var t = from.Outline switch
-            {
-                Outline.Ellipse => 1 / Math.Sqrt(Math.Pow(dx / a, 2) + Math.Pow(dy / b, 2)),
-                Outline.Diamond => 1 / (Math.Abs(dx) / a + Math.Abs(dy) / b),
-                _ => Math.Min(a / Math.Abs(dx), b / Math.Abs(dy)),
-            };
-
-            return from.Box is null || (dx == 0 && dy == 0) ? new Point(from.X, from.Y) : new Point(from.X + dx * t, from.Y + dy *
-t);
-        };
 
         foreach (var (component, registration, line) in pending)
         {
@@ -160,11 +148,8 @@ t);
             var faded = camera is { Count: > 0 } && !camera.Contains(component.Id) && (anchored.Count == 0 ||
 !anchored.All(camera.Contains));
             var label = registration.View is not null ? registration.DefaultSize : null;
-            var shownStart = cut(start, end);
-            var shownEnd = cut(end, start);
-            var middle = new Point((shownStart.X + shownEnd.X) / 2, (shownStart.Y + shownEnd.Y) / 2);
-            var labelStyle = label is null ? "" : string.Create(CultureInfo.InvariantCulture, $"left: {middle.X - label.Width /
-2}px; top: {middle.Y - label.Height / 2}px; width: {label.Width}px; height: {label.Height}px;");
+            // The canvas script puts the label in the middle of the part of the line that shows, since it draws the line.
+            var labelStyle = label is null ? "" : string.Create(CultureInfo.InvariantCulture, $"width: {label.Width}px; height: {label.Height}px;");
 
             // The line's area lets a step's camera frame it like any component.
             areas[component.Id] = new Area(Math.Min(start.X, end.X), Math.Min(start.Y, end.Y), Math.Abs(end.X - start.X),
@@ -219,7 +204,7 @@ Math.Abs(end.Y - start.Y));
 
             filled[key] = before + (place.Side is Side.Right or Side.Left ? box.Height : box.Width) + ActionGap;
             shown.Add(new Area(x, y, box.Width, box.Height));
-            found.Add(new Placement($"steps[{Step}].actions[{j}]", actionViewOf(actions[j], registration), actionStyle, "av-component av-action"));
+            found.Add(new Placement($"steps[{Step}].actions[{j}]", actionViewOf(actions[j], registration), actionStyle, "av-component av-action", id));
         }
 
         var canvas = Spec.Canvas ?? new Size(right + Margin, bottom + Margin);
@@ -239,17 +224,48 @@ framed.Max(placed => placed.Y + placed.Height) - top) : null;
         stepView = JsonSerializer.Serialize(new StepView(area, area is null ? null : focus, emphasized),
 CanvasJson.Default.StepView);
         placements = found;
+        placedAt = placed;
+
+        // The app's selection wins when it hands over a new one; otherwise the board keeps what a person selected.
+        selected = ReferenceEquals(Selection, lastSelection) ? selected : Selection;
+        lastSelection = Selection;
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./_content/AstraVisual.Canvas/dist/canvas.js");
+        editor ??= DotNetObjectReference.Create(this);
 
-        await module.InvokeVoidAsync("draw", frame, ink, width, height, shapes, lines, stepView);
+        await module.InvokeVoidAsync("draw", frame, ink, width, height, shapes, lines, stepView, Tool is BoardTool.SelectTool ? "select" : null, selected, editor);
+    }
+
+    // Called by the canvas script when a person changes the selection.
+    [JSInvokable]
+    public async Task Select(string[] ids)
+    {
+        selected = ids;
+
+        await SelectionChanged.InvokeAsync(ids);
+    }
+
+    // Called by the canvas script once a drag ends: the components move by whole board units, and the app gets the new
+    // board. Without @bind-Spec they go back where they were, since the board only draws what it is given.
+    [JSInvokable]
+    public async Task Moved(string[] ids, double dx, double dy)
+    {
+        var x = Math.Round(dx);
+        var y = Math.Round(dy);
+        var moving = ids.ToHashSet(StringComparer.Ordinal);
+        var components = Spec.Components.Select(component => moving.Contains(component.Id) && placedAt.TryGetValue(component.Id, out var at) ? component with { At = new Point(at.X + x, at.Y + y) } : component).ToList();
+
+        await SpecChanged.InvokeAsync(Spec with { Components = components });
+        StateHasChanged();
     }
 
     public async ValueTask DisposeAsync()
     {
+        editor?.Dispose();
+
         if (module is null)
             return;
 
@@ -264,6 +280,9 @@ CanvasJson.Default.StepView);
         }
     }
 
-    /// <summary>One view, the box it sits in, and its classes, which fade it when the camera is elsewhere.</summary>
-    private sealed record Placement(string Id, RenderFragment View, string Style, string Class);
+    /// <summary>
+    /// One view, the box it sits in, its classes, which fade it when the camera is elsewhere, and for a step action's view,
+    /// the component it is anchored on, so it follows that component while it is dragged.
+    /// </summary>
+    private sealed record Placement(string Id, RenderFragment View, string Style, string Class, string? Anchor = null);
 }

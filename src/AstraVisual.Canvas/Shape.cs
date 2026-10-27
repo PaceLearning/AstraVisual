@@ -32,7 +32,8 @@ internal sealed record StepView(Area? Area, IReadOnlyList<string>? Focus, IReadO
 /// <param name="Y">The end's point down.</param>
 /// <param name="Box">The box of the component the end is on, or null for an end at a place.</param>
 /// <param name="Outline">The outline of the component the end is on, or null for an end at a place.</param>
-internal sealed record LineEnd(double X, double Y, Area? Box, Outline? Outline);
+/// <param name="Id">The id of the component the end is on, so the end follows it while it is dragged.</param>
+internal sealed record LineEnd(double X, double Y, Area? Box, Outline? Outline, string? Id);
 
 /// <summary>One line the canvas paints, between two ends, sent to the browser as JSON.</summary>
 /// <param name="Id">The line component's id, which seeds the wobble.</param>
