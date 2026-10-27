@@ -24,7 +24,10 @@ public abstract record StepActionRegistration
     [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)]
     public Type? View { get; init; }
 
-    /// <summary>The size of the box the action's view sits in, in board units.</summary>
+    /// <summary>
+    /// The most the action's view grows to, in board units: it takes the width its content needs up to this width, and as
+    /// many lines as its content needs.
+    /// </summary>
     public Size? DefaultSize { get; init; }
 
     /// <summary>Reads <paramref name="json"/> into this type's record, or gives back what is wrong at <paramref name="path"/>.</summary>

@@ -14,8 +14,9 @@
    line are left out. With a Step, the camera frames that step's components, the rest fade back, each view gets the
    effects that step applies to it, and each of the step's actions that has a view shows beside what it is anchored on.
    A person can pan the board with the wheel or by dragging and zoom it with Ctrl+wheel; that only changes the view, never
-   the spec, and goes away when the step changes. *@
-<figure class="av-figure">
+   the spec, and goes away when the step changes. With Fill, the board takes the height its container gives it instead
+   of the height its width allows, and sits in the middle of it. *@
+<figure class="@(Fill ? "av-figure av-filling" : "av-figure")">
     @if (Spec.Title is not null)
     {
         <figcaption class="av-title">@Spec.Title</figcaption>
@@ -25,7 +26,7 @@
             <canvas class="av-ink" @ref="ink"></canvas>
             @foreach (var placement in placements)
             {
-                <div class="@(placement.Id == editingId ? placement.Class + " av-editing" : placement.Class)" data-id="@placement.Id" data-anchor="@placement.Anchor" style="@placement.Style">
+                <div class="@(placement.Id == editingId ? placement.Class + " av-editing" : placement.Class)" data-id="@placement.Id" data-anchor="@placement.Anchor" data-side="@placement.Side" style="@placement.Style">
                     @placement.View
                 </div>
             }
@@ -69,6 +70,8 @@
     // What a person copied, as it was then, and how many times it was pasted since, so each paste lands further along.
     private IReadOnlyList<ComponentSpec> clipboard = [];
     private int pastes;
+    // The zoom the script last showed, so a new Zoom from the app is only sent when it differs.
+    private double shownZoom = 1;
     [Parameter, EditorRequired]
     public BoardSpec Spec { get; set; } = default!;
     [Parameter]
@@ -95,6 +98,23 @@
     public IReadOnlyList<string> Selection { get; set; } = [];
     [Parameter]
     public EventCallback<IReadOnlyList<string>> SelectionChanged { get; set; }
+    // Whether the board fills its container's height, as an app that is all board wants, instead of taking the height
+    // its width allows.
+    [Parameter]
+    public bool Fill { get; set; }
+    // How far a person zoomed in, as a factor of where the step's camera puts the board, so an app can write @bind-Zoom
+    // and zoom from its own buttons. It goes back to 1 when the step changes.
+    [Parameter]
+    public double Zoom { get; set; } = 1;
+    [Parameter]
+    public EventCallback<double> ZoomChanged { get; set; }
+
+    /// <summary>Whether there is a change a person made that <see cref="Undo"/> can take back.</summary>
+    public bool CanUndo => undos.Count > 0;
+
+    /// <summary>Whether there is an undone change that <see cref="Redo"/> can bring back.</summary>
+    public bool CanRedo => redos.Count > 0;
+
     protected override void OnParametersSet()
     {
         var found = new List<Placement>();
@@ -259,11 +279,13 @@ box.Height / 2, box, outlineOf[id], id),
                 Side.Below => target!.Y + target.Height + ActionGap,
                 _ => target!.Y + before,
             };
-            var actionStyle = string.Create(CultureInfo.InvariantCulture, $"left: {x}px; top: {y}px; width: {box.Width}px; height: {box.Height}px;");
+            // The view fits its content up to the registration's size; the canvas script measures it and moves it beside its
+            // component, so this place and the camera, which allows for the whole size, only need to be close.
+            var actionStyle = string.Create(CultureInfo.InvariantCulture, $"left: {x}px; top: {y}px; width: max-content; max-width: {box.Width}px;");
 
             filled[key] = before + (place.Side is Side.Right or Side.Left ? box.Height : box.Width) + ActionGap;
             shown.Add(new Area(x, y, box.Width, box.Height));
-            found.Add(new Placement($"steps[{Step}].actions[{j}]", actionViewOf(actions[j], registration), actionStyle, "av-component av-action", id));
+            found.Add(new Placement($"steps[{Step}].actions[{j}]", actionViewOf(actions[j], registration), actionStyle, "av-component av-action", id, point is null ? place.Side.ToString() : null));
         }
 
         var canvas = Spec.Canvas ?? new Size(right + Margin, bottom + Margin);
@@ -318,6 +340,20 @@ CanvasJson.Default.StepView);
         editor ??= DotNetObjectReference.Create(this);
 
         await module.InvokeVoidAsync("draw", frame, ink, width, height, shapes, lines, strokes, stepView, Tool switch { BoardTool.SelectTool => "select", BoardTool.CreateTool => "create", BoardTool.ConnectTool => "connect", BoardTool.DrawTool => "draw", _ => null }, createShape, toolColour, selected, Shortcuts?.Keys.ToArray() ?? [], editor);
+
+        if (Zoom == shownZoom)
+            return;
+
+        shownZoom = Zoom;
+        await module.InvokeVoidAsync("zoomTo", ink, Zoom);
+    }
+
+    // Called by the canvas script when a person zooms with the wheel, or the step change takes their zoom away.
+    [JSInvokable]
+    public async Task Zoomed(double zoom)
+    {
+        shownZoom = zoom;
+        await ZoomChanged.InvokeAsync(zoom);
     }
 
     // Called by the canvas script once a box is dragged out, or a click made, with the create tool. The app's function
@@ -589,8 +625,12 @@ CanvasJson.Default.StepView);
         StateHasChanged();
     }
 
-    // Every change a person makes goes through here, so it can be undone, and a new change can't be redone over.
-    private async Task Change(BoardSpec changed)
+    /// <summary>
+    /// Changes the board the way a person's own edit does, raised through SpecChanged and taken back by Undo, for an
+    /// app's own edits such as recolouring what is selected. Every change a person makes on the board goes through here
+    /// too, so a new change can't be redone over.
+    /// </summary>
+    public async Task Change(BoardSpec changed)
     {
         undos = [.. undos.TakeLast(UndoLimit - 1), Spec];
         redos = [];
@@ -619,5 +659,5 @@ CanvasJson.Default.StepView);
     /// One view, the box it sits in, its classes, which fade it when the camera is elsewhere, and for a step action's view,
     /// the component it is anchored on, so it follows that component while it is dragged.
     /// </summary>
-    private sealed record Placement(string Id, RenderFragment View, string Style, string Class, string? Anchor = null);
+    private sealed record Placement(string Id, RenderFragment View, string Style, string Class, string? Anchor = null, string? Side = null);
 }

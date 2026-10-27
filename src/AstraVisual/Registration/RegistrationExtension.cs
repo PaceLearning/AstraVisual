@@ -97,8 +97,8 @@ public static class RegistrationExtension
         }
 
         /// <summary>
-        /// Registers a type of step action that is drawn by <typeparamref name="TView"/> while its step plays, in a box of
-        /// <paramref name="defaultSize"/> placed where <paramref name="place"/> says, found in JSON by
+        /// Registers a type of step action that is drawn by <typeparamref name="TView"/> while its step plays, in a box that
+        /// fits its content up to <paramref name="defaultSize"/>, placed where <paramref name="place"/> says, found in JSON by
         /// <paramref name="name"/>, read with <paramref name="json"/> and, when given, checked with
         /// <paramref name="validator"/> and <paramref name="references"/>, applying the effects <paramref name="effects"/>
         /// says.

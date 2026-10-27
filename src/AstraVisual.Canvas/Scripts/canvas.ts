@@ -118,6 +118,8 @@ interface Painting {
   // The paint waiting for a person to stop zooming.
   sharpen: number;
   editor: Editor | null;
+  // Zooms by a factor around a point on the screen, the way Ctrl+wheel does.
+  zoom: (factor: number, clientX: number, clientY: number) => void;
   stop: () => void;
 }
 
@@ -135,6 +137,9 @@ const canvasMostPixels = 32 * 1024 * 1024;
 
 // The space a line leaves between its end and the outline of the component it is anchored on, as Excalidraw does.
 const lineGap = 8;
+
+// The space between a step action's view and the component it shows beside, and between views on the same side.
+const actionGap = 16;
 
 const paintings = new WeakMap<HTMLCanvasElement, Painting>();
 
@@ -156,6 +161,8 @@ export function draw(
 ): void {
   const painting = paintings.get(canvas) ?? start(frame, canvas);
   const step = JSON.parse(view) as StepView;
+  const zoomed = painting.view.zoom !== 1;
+  const stepped = step.index !== painting.step.index;
 
   // A drag moved boxes ahead of the board; now the board has drawn them where they belong.
   for (const element of frame.querySelectorAll<HTMLElement>(".av-component")) element.style.translate = "";
@@ -177,7 +184,7 @@ export function draw(
     step,
     scale: 0,
     // Another step moves the camera there, and takes away the person's own pan and zoom.
-    view: step.index === painting.step.index ? painting.view : { x: 0, y: 0, zoom: 1 },
+    view: stepped ? { x: 0, y: 0, zoom: 1 } : painting.view,
     tool,
     selection,
     shortcuts,
@@ -194,6 +201,21 @@ export function draw(
     editor,
   });
   fit(painting);
+
+  if (stepped && zoomed) void editor?.invokeMethodAsync("Zoomed", 1);
+}
+
+// Zooms to a factor of where the camera puts the board, around the middle of the frame. A zoom of 1 takes the person's
+// pan away too, so the board is back where the camera puts it.
+export function zoomTo(canvas: HTMLCanvasElement, zoom: number): void {
+  const painting = paintings.get(canvas);
+  const box = painting?.frame.getBoundingClientRect();
+
+  if (!painting || !box) return;
+
+  if (zoom === 1) painting.view = { x: 0, y: 0, zoom: 1 };
+
+  painting.zoom(zoom / painting.view.zoom, box.left + box.width / 2, box.top + box.height / 2);
 }
 
 export function release(canvas: HTMLCanvasElement): void {
@@ -231,6 +253,18 @@ function start(frame: HTMLElement, canvas: HTMLCanvasElement): Painting {
     view: { x: 0, y: 0, zoom: 1 },
     sharpen: 0,
     editor: null,
+    // The point under the pointer stays under it: the board's place moves toward the pointer as much as it zooms.
+    zoom: (factor, clientX, clientY) => {
+      const before = painting.view;
+      const zoom = Math.min(zoomMost, Math.max(zoomLeast, before.zoom * factor));
+      const box = frame.getBoundingClientRect();
+      const across = clientX - box.left - frame.clientLeft;
+      const down = clientY - box.top - frame.clientTop;
+
+      painting.view = { x: across - (across - before.x) * (zoom / before.zoom), y: down - (down - before.y) * (zoom / before.zoom), zoom };
+      fit(painting, true);
+      void painting.editor?.invokeMethodAsync("Zoomed", zoom);
+    },
     stop: () => {},
   };
 
@@ -265,17 +299,7 @@ function start(frame: HTMLElement, canvas: HTMLCanvasElement): Painting {
       painting.view = { ...painting.view, x: painting.view.x + dx, y: painting.view.y + dy };
       fit(painting, true);
     },
-    // The point under the pointer stays under it: the board's place moves toward the pointer as much as it zooms.
-    zoom: (factor, clientX, clientY) => {
-      const before = painting.view;
-      const zoom = Math.min(zoomMost, Math.max(zoomLeast, before.zoom * factor));
-      const box = frame.getBoundingClientRect();
-      const across = clientX - box.left - frame.clientLeft;
-      const down = clientY - box.top - frame.clientTop;
-
-      painting.view = { x: across - (across - before.x) * (zoom / before.zoom), y: down - (down - before.y) * (zoom / before.zoom), zoom };
-      fit(painting, true);
-    },
+    zoom: (factor, clientX, clientY) => painting.zoom(factor, clientX, clientY),
   });
 
   // Editing listens next, so a press that stops editing is seen before lines and the select tool act on it.
@@ -403,16 +427,19 @@ function start(frame: HTMLElement, canvas: HTMLCanvasElement): Painting {
 
 // The frame takes the height of the whole board shrunk to the frame's width, never past its own size, since a
 // transform doesn't change how much room an element takes on the page. Without a camera area the board fills it that
-// way; with one, the board moves and zooms so the area sits in the middle of the frame. The person's own pan and zoom go
-// on top, and when they move the board it jumps there instead of animating.
+// way; with one, the board moves and zooms so the area sits in the middle of the frame. A board that fills keeps the
+// frame's own height instead, and the whole board sits in the middle of it. The person's own pan and zoom go on top, and
+// when they move the board it jumps there instead of animating.
 function fit(painting: Painting, jump = false): void {
   const board = painting.canvas.parentElement;
   const frameWidth = painting.frame.clientWidth;
+  const filling = painting.frame.closest(".av-filling") !== null;
+  const fitted = Math.min(1, frameWidth / painting.width);
+  const frameHeight = filling ? painting.frame.clientHeight : painting.height * fitted;
 
-  if (!board || frameWidth === 0) return;
+  if (!board || frameWidth === 0 || frameHeight === 0) return;
 
-  const whole = Math.min(1, frameWidth / painting.width);
-  const frameHeight = painting.height * whole;
+  const whole = filling ? Math.min(fitted, frameHeight / painting.height) : fitted;
   const area = painting.step.area;
   const framed = area && {
     x: area.x - cameraMargin,
@@ -423,13 +450,15 @@ function fit(painting: Painting, jump = false): void {
   const camera = framed ? Math.min(frameWidth / framed.width, frameHeight / framed.height, cameraMaxScale) : whole;
   const view = painting.view;
   const scale = camera * view.zoom;
-  const x = view.x + view.zoom * (framed ? frameWidth / 2 - (framed.x + framed.width / 2) * camera : 0);
-  const y = view.y + view.zoom * (framed ? frameHeight / 2 - (framed.y + framed.height / 2) * camera : 0);
+  const left = filling ? (frameWidth - painting.width * whole) / 2 : 0;
+  const top = filling ? (frameHeight - painting.height * whole) / 2 : 0;
+  const x = view.x + view.zoom * (framed ? frameWidth / 2 - (framed.x + framed.width / 2) * camera : left);
+  const y = view.y + view.zoom * (framed ? frameHeight / 2 - (framed.y + framed.height / 2) * camera : top);
 
   // The first placing jumps straight there; after that the board's transition animates each move.
   if (!painting.placed || jump) board.style.transition = "none";
   board.style.transform = `translate(${x}px, ${y}px) scale(${scale})`;
-  painting.frame.style.height = `${frameHeight}px`;
+  if (!filling) painting.frame.style.height = `${frameHeight}px`;
   if (!painting.placed || jump) void board.offsetWidth;
   board.style.transition = "";
   painting.placed = true;
@@ -489,6 +518,26 @@ function paint(painting: Painting): void {
   };
 
   const boardElement = canvas.parentElement;
+
+  // A step action's view takes the size its content needs, so it is placed here once it can be measured: beside its
+  // component, after any earlier view on the same side.
+  const stacked = new Map<string, number>();
+
+  for (const element of boardElement?.querySelectorAll<HTMLElement>(".av-action[data-anchor][data-side]") ?? []) {
+    const anchor = boardElement?.querySelector<HTMLElement>(`.av-component[data-id="${CSS.escape(element.dataset.anchor ?? "")}"]:not(.av-label):not(.av-action)`);
+    const side = element.dataset.side;
+    const key = `${element.dataset.anchor} ${side}`;
+    const before = stacked.get(key) ?? 0;
+
+    if (!anchor) continue;
+
+    const across = side === "Right" ? anchor.offsetLeft + anchor.offsetWidth + actionGap : side === "Left" ? anchor.offsetLeft - element.offsetWidth - actionGap : anchor.offsetLeft + before;
+    const down = side === "Above" ? anchor.offsetTop - element.offsetHeight - actionGap : side === "Below" ? anchor.offsetTop + anchor.offsetHeight + actionGap : anchor.offsetTop + before;
+
+    element.style.left = `${across}px`;
+    element.style.top = `${down}px`;
+    stacked.set(key, before + (side === "Right" || side === "Left" ? element.offsetHeight : element.offsetWidth) + actionGap);
+  }
 
   // While components are dragged, what hangs off them follows: the views of step actions anchored on them.
   for (const element of boardElement?.querySelectorAll<HTMLElement>(".av-action[data-anchor]") ?? []) {

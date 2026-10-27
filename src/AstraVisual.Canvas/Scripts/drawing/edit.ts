@@ -41,6 +41,12 @@ export function watchEdit(frame: HTMLElement, handlers: EditHandlers): () => voi
 
     if (editing) handlers.edit(null);
 
+    // A button in a view, like a note's close button, takes its own presses, so two of them never edit.
+    if ((event.target as Element | null)?.closest(".av-component button")) {
+      last = null;
+      return;
+    }
+
     last = id ? { id, time: event.timeStamp, clientX: event.clientX, clientY: event.clientY } : null;
 
     if (!handlers.canEdit() || !again || !id) return;

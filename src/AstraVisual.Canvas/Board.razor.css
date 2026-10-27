@@ -10,6 +10,18 @@
     color: var(--av-fg);
 }
 
+/* A board that fills takes its container's height, and the frame takes what the title leaves. */
+.av-filling {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+}
+
+.av-filling > .av-frame {
+    flex: 1;
+    min-height: 0;
+}
+
 /* The frame takes the width it is given; the script scales the board down to fit it and sets the frame's height. */
 .av-frame {
     overflow: hidden;
