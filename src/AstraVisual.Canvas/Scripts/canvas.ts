@@ -7,6 +7,7 @@ import { watchDraw, type StrokePoint } from "./drawing/draw";
 import { watchEdit } from "./drawing/edit";
 import { arrowhead, edgePoint, type Box, type Outline } from "./drawing/edges";
 import { watchFit } from "./drawing/fit";
+import { watchKeys } from "./drawing/keys";
 import { watchLines, type Bend, type DrawnLine, type LineEdit } from "./drawing/lines";
 import { seedOf } from "./drawing/seed";
 import { watchSelect } from "./drawing/select";
@@ -273,6 +274,13 @@ function start(frame: HTMLElement, canvas: HTMLCanvasElement): Painting {
     // A long stroke is bigger than one Blazor message may be, so its points go as a stream of bytes.
     drew: (points) => void painting.editor?.invokeMethodAsync("Drew", DotNet.createJSStreamReference(new Float32Array(points.flatMap((point) => [point.x, point.y, point.pressure ?? -1])))),
   });
+  const stopKeys = watchKeys(frame, {
+    canKey: () => painting.tool !== null,
+    selection: () => painting.selection,
+    delete: () => void painting.editor?.invokeMethodAsync("Delete"),
+    undo: () => void painting.editor?.invokeMethodAsync("Undo"),
+    redo: () => void painting.editor?.invokeMethodAsync("Redo"),
+  });
 
   painting.stop = () => {
     stopDisplay();
@@ -283,6 +291,7 @@ function start(frame: HTMLElement, canvas: HTMLCanvasElement): Painting {
     stopCreate();
     stopConnect();
     stopDraw();
+    stopKeys();
   };
   paintings.set(canvas, painting);
 

@@ -4,6 +4,7 @@
 @implements IAsyncDisposable
 @inject ComponentCatalog Catalog
 @inject StepActionCatalog StepActions
+@inject BoardDeleter Deleter
 @inject IJSRuntime JS
 
 @* Draws a board that was checked: its title above it, a canvas underneath with each component's outline, and each
@@ -35,6 +36,7 @@
 @code {
     private const double Margin = 40;
     private const double ActionGap = 16;
+    private const int UndoLimit = 100;
     private string size = "";
     private double width;
     private double height;
@@ -55,6 +57,9 @@
     private IReadOnlyDictionary<string, Point> placedAt = new Dictionary<string, Point>();
     private IReadOnlyList<string> selected = [];
     private IReadOnlyList<string>? lastSelection;
+    // The boards before each change a person made, the latest last, and the boards those changes undid.
+    private IReadOnlyList<BoardSpec> undos = [];
+    private IReadOnlyList<BoardSpec> redos = [];
     [Parameter, EditorRequired]
     public BoardSpec Spec { get; set; } = default!;
     [Parameter]
@@ -112,7 +117,7 @@
             builder.AddComponentParameter(3, nameof(ComponentView<>.Step), Step);
             builder.AddComponentParameter(4, nameof(ComponentView<>.Editing), component.Id == editingId);
             builder.AddComponentParameter(5, nameof(ComponentView<>.Changed), EventCallback.Factory.Create<ComponentSpec>(this, async changed =>
-                await SpecChanged.InvokeAsync(Spec with { Components = [.. Spec.Components.Select(each => each.Id == component.Id ? changed : each)] })));
+                await Change(Spec with { Components = [.. Spec.Components.Select(each => each.Id == component.Id ? changed : each)] })));
             builder.AddComponentParameter(6, nameof(ComponentView<>.EditingDone), EventCallback.Factory.Create(this, () => editingId = null));
             builder.CloseComponent();
         };
@@ -313,7 +318,7 @@ CanvasJson.Default.StepView);
         var component = make.Make(id, new Point(Math.Round(x), Math.Round(y)), size);
 
         selected = [id];
-        await SpecChanged.InvokeAsync(Spec with { Components = [.. Spec.Components, component] });
+        await Change(Spec with { Components = [.. Spec.Components, component] });
         await SelectionChanged.InvokeAsync(selected);
         await ToolChanged.InvokeAsync(BoardTool.Select);
         StateHasChanged();
@@ -336,7 +341,7 @@ CanvasJson.Default.StepView);
         var line = join.Make(id, from, to);
 
         selected = [id];
-        await SpecChanged.InvokeAsync(Spec with { Components = [.. Spec.Components, line] });
+        await Change(Spec with { Components = [.. Spec.Components, line] });
         await SelectionChanged.InvokeAsync(selected);
         await ToolChanged.InvokeAsync(BoardTool.Select);
         StateHasChanged();
@@ -357,7 +362,7 @@ CanvasJson.Default.StepView);
         if (line is null || moved is null)
             return;
 
-        await SpecChanged.InvokeAsync(Spec with { Components = [.. Spec.Components.Select(component => ReferenceEquals(component, line) ? moved : component)] });
+        await Change(Spec with { Components = [.. Spec.Components.Select(component => ReferenceEquals(component, line) ? moved : component)] });
         StateHasChanged();
     }
 
@@ -394,7 +399,7 @@ CanvasJson.Default.StepView);
         var number = Enumerable.Range(1, taken.Count + 1).First(n => !taken.Contains($"{drawName}-{n}"));
         var stroke = pen.Make($"{drawName}-{number}", points);
 
-        await SpecChanged.InvokeAsync(Spec with { Components = [.. Spec.Components, stroke] });
+        await Change(Spec with { Components = [.. Spec.Components, stroke] });
         StateHasChanged();
     }
 
@@ -421,8 +426,77 @@ CanvasJson.Default.StepView);
             : Catalog.Find(component) is { } registration && registration.FindStroke(component) is { } points ? registration.Repoint(component, [.. points.Select(point => point with { X = point.X + x, Y = point.Y + y })]) ?? component
             : placedAt.TryGetValue(component.Id, out var at) ? component with { At = new Point(at.X + x, at.Y + y) } : component).ToList();
 
-        await SpecChanged.InvokeAsync(Spec with { Components = components });
+        await Change(Spec with { Components = components });
         StateHasChanged();
+    }
+
+    // Called by the canvas script when a person presses Delete or Backspace with something selected. Lines anchored on
+    // what is deleted go with it, and steps forget it.
+    [JSInvokable]
+    public async Task Delete()
+    {
+        if (selected.Count == 0)
+            return;
+
+        var changed = Deleter.Delete(Spec, selected);
+
+        selected = [];
+        await Change(changed);
+        await SelectionChanged.InvokeAsync(selected);
+        StateHasChanged();
+    }
+
+    // Called by the canvas script when a person presses Ctrl+Z. Whatever is selected but no longer on the board is
+    // dropped from the selection.
+    [JSInvokable]
+    public async Task Undo()
+    {
+        if (undos.Count == 0)
+            return;
+
+        var restored = undos[^1];
+        var kept = selected.Where(id => restored.Components.Any(component => component.Id == id)).ToList();
+        var reselect = kept.Count != selected.Count;
+
+        redos = [.. redos.TakeLast(UndoLimit - 1), Spec];
+        undos = [.. undos.SkipLast(1)];
+        selected = kept;
+        await SpecChanged.InvokeAsync(restored);
+
+        if (reselect)
+            await SelectionChanged.InvokeAsync(selected);
+
+        StateHasChanged();
+    }
+
+    // Called by the canvas script when a person presses Ctrl+Shift+Z or Ctrl+Y, the same way as Undo.
+    [JSInvokable]
+    public async Task Redo()
+    {
+        if (redos.Count == 0)
+            return;
+
+        var restored = redos[^1];
+        var kept = selected.Where(id => restored.Components.Any(component => component.Id == id)).ToList();
+        var reselect = kept.Count != selected.Count;
+
+        undos = [.. undos.TakeLast(UndoLimit - 1), Spec];
+        redos = [.. redos.SkipLast(1)];
+        selected = kept;
+        await SpecChanged.InvokeAsync(restored);
+
+        if (reselect)
+            await SelectionChanged.InvokeAsync(selected);
+
+        StateHasChanged();
+    }
+
+    // Every change a person makes goes through here, so it can be undone, and a new change can't be redone over.
+    private async Task Change(BoardSpec changed)
+    {
+        undos = [.. undos.TakeLast(UndoLimit - 1), Spec];
+        redos = [];
+        await SpecChanged.InvokeAsync(changed);
     }
 
     public async ValueTask DisposeAsync()

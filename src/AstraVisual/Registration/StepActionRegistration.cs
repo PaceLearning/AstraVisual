@@ -44,6 +44,13 @@ public abstract record StepActionRegistration
 
     /// <summary>Where <paramref name="spec"/>'s view goes, or null when it has no place or its anchor is missing.</summary>
     public abstract Place? FindPlace(StepActionSpec spec);
+
+    /// <summary>
+    /// <paramref name="spec"/> without the deleted components in <paramref name="ids"/>: the action itself when it doesn't
+    /// point at them, a copy with them taken out of its lists, or null when it has to be deleted too, such as a popup
+    /// anchored on one of them.
+    /// </summary>
+    public abstract StepActionSpec? Without(StepActionSpec spec, IReadOnlySet<string> ids);
 }
 
 /// <summary>
@@ -118,5 +125,17 @@ public sealed record StepActionRegistration<TSpec> : StepActionRegistration wher
     public override Place? FindPlace(StepActionSpec spec)
     {
         return spec is TSpec typed ? Place?.Find(typed) : null;
+    }
+
+    /// <inheritdoc/>
+    public override StepActionSpec? Without(StepActionSpec spec, IReadOnlySet<string> ids)
+    {
+        if (spec is not TSpec typed)
+            return spec;
+
+        if (Place?.Find(typed)?.At is Anchor.OnComponent on && ids.Contains(on.Id))
+            return null;
+
+        return References is null ? typed : References.Without(typed, ids);
     }
 }

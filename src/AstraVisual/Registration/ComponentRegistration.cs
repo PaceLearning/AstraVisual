@@ -56,6 +56,13 @@ public abstract record ComponentRegistration
 
     /// <summary>A copy of the stroke <paramref name="spec"/> through new points, or null when it isn't a stroke that can be moved.</summary>
     public abstract ComponentSpec? Repoint(ComponentSpec spec, IReadOnlyList<StrokePoint> points);
+
+    /// <summary>
+    /// <paramref name="spec"/> without the deleted components in <paramref name="ids"/>: the spec itself when it doesn't
+    /// point at them, a copy with them taken out of its lists, or null when it has to be deleted too, such as a line with
+    /// an end on one of them.
+    /// </summary>
+    public abstract ComponentSpec? Without(ComponentSpec spec, IReadOnlySet<string> ids);
 }
 
 /// <summary>
@@ -146,5 +153,19 @@ public sealed record ComponentRegistration<TSpec> : ComponentRegistration where 
     public override ComponentSpec? Repoint(ComponentSpec spec, IReadOnlyList<StrokePoint> points)
     {
         return spec is TSpec typed ? Stroke?.Repoint(typed, points) : null;
+    }
+
+    /// <inheritdoc/>
+    public override ComponentSpec? Without(ComponentSpec spec, IReadOnlySet<string> ids)
+    {
+        if (spec is not TSpec typed)
+            return spec;
+
+        var line = Line?.Find(typed);
+
+        if (new[] { line?.From, line?.To }.OfType<Anchor.OnComponent>().Any(end => ids.Contains(end.Id)))
+            return null;
+
+        return References is null ? typed : References.Without(typed, ids);
     }
 }
