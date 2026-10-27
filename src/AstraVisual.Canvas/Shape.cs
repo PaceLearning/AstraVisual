@@ -43,6 +43,12 @@ internal sealed record LineEnd(double X, double Y, Area? Box, Outline? Outline, 
 /// <param name="Faded">Whether the camera is elsewhere, so the line fades back.</param>
 internal sealed record LineShape(string Id, LineEnd From, LineEnd To, LineHeads Heads, bool Faded);
 
+/// <summary>What the create tool makes, so the canvas can draw the box being dragged out in its outline.</summary>
+/// <param name="Outline">The outline of the component the tool creates.</param>
+/// <param name="Width">Its default width, used when a person clicks instead of dragging.</param>
+/// <param name="Height">Its default height.</param>
+internal sealed record CreateShape(Outline Outline, double Width, double Height);
+
 /// <summary>
 /// The source generated JSON information for what the board sends to the browser, so nothing is found by reflection.
 /// </summary>
@@ -50,4 +56,5 @@ internal sealed record LineShape(string Id, LineEnd From, LineEnd To, LineHeads 
 [JsonSerializable(typeof(IReadOnlyList<Shape>))]
 [JsonSerializable(typeof(IReadOnlyList<LineShape>))]
 [JsonSerializable(typeof(StepView))]
+[JsonSerializable(typeof(CreateShape))]
 internal sealed partial class CanvasJson : JsonSerializerContext;

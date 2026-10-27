@@ -43,6 +43,17 @@
     cursor: move;
 }
 
+/* With the create tool, a box is dragged out anywhere on the board, even over components. */
+.av-creating {
+    user-select: none;
+    touch-action: none;
+    cursor: crosshair;
+}
+
+.av-creating .av-component {
+    cursor: crosshair;
+}
+
 .av-component {
     position: absolute;
     box-sizing: border-box;

@@ -15,7 +15,7 @@
     {
         <figcaption class="av-title">@Spec.Title</figcaption>
     }
-    <div class="av-frame @(Tool is BoardTool.SelectTool ? "av-selecting" : "")" @ref="frame">
+    <div class="av-frame @(Tool switch { BoardTool.SelectTool => "av-selecting", BoardTool.CreateTool => "av-creating", _ => "" })" @ref="frame">
         <div class="av-board" style="@size">
             <canvas class="av-ink" @ref="ink"></canvas>
             @foreach (var placement in placements)
@@ -37,6 +37,8 @@
     private string shapes = "[]";
     private string lines = "[]";
     private string stepView = "{}";
+    private string? createShape;
+    private string createName = "component";
     private IReadOnlyList<Placement> placements = [];
     private ElementReference frame;
     private ElementReference ink;
@@ -55,6 +57,10 @@
     // What the pointer does; without a tool the board can only be looked at.
     [Parameter]
     public BoardTool? Tool { get; set; }
+    // Raised with the select tool after something is created, as Excalidraw does, so an app can write @bind-Tool; an
+    // app that wants to keep the tool, like Excalidraw's lock, doesn't bind it.
+    [Parameter]
+    public EventCallback<BoardTool?> ToolChanged { get; set; }
     // Raised with the new board once a person finishes changing it, so an app can write @bind-Spec.
     [Parameter]
     public EventCallback<BoardSpec> SpecChanged { get; set; }
@@ -226,6 +232,14 @@ CanvasJson.Default.StepView);
         placements = found;
         placedAt = placed;
 
+        // The create tool is tried once with a throwaway id, to learn which component it makes, and so its outline and
+        // default size; the app's function only builds a spec, so trying it changes nothing.
+        var probe = Tool is BoardTool.CreateTool make ? make.Make("probe", new Point(0, 0), null) : null;
+        var making = probe is null ? null : Catalog.Find(probe);
+
+        createShape = making?.DefaultSize is { } made ? JsonSerializer.Serialize(new CreateShape(making.Outline, made.Width, made.Height), CanvasJson.Default.CreateShape) : null;
+        createName = making?.Name ?? "component";
+
         // The app's selection wins when it hands over a new one; otherwise the board keeps what a person selected.
         selected = ReferenceEquals(Selection, lastSelection) ? selected : Selection;
         lastSelection = Selection;
@@ -236,7 +250,28 @@ CanvasJson.Default.StepView);
         module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./_content/AstraVisual.Canvas/dist/canvas.js");
         editor ??= DotNetObjectReference.Create(this);
 
-        await module.InvokeVoidAsync("draw", frame, ink, width, height, shapes, lines, stepView, Tool is BoardTool.SelectTool ? "select" : null, selected, editor);
+        await module.InvokeVoidAsync("draw", frame, ink, width, height, shapes, lines, stepView, Tool switch { BoardTool.SelectTool => "select", BoardTool.CreateTool => "create", _ => null }, createShape, selected, editor);
+    }
+
+    // Called by the canvas script once a box is dragged out, or a click made, with the create tool. The app's function
+    // makes the component with a fresh id, such as card-2, which becomes the selection, and the tool goes back to select.
+    [JSInvokable]
+    public async Task Created(double x, double y, double? width, double? height)
+    {
+        if (Tool is not BoardTool.CreateTool make)
+            return;
+
+        var taken = Spec.Components.Select(component => component.Id).ToHashSet(StringComparer.Ordinal);
+        var number = Enumerable.Range(1, taken.Count + 1).First(n => !taken.Contains($"{createName}-{n}"));
+        var id = $"{createName}-{number}";
+        var size = width is { } across && height is { } down ? new Size(Math.Round(across), Math.Round(down)) : null;
+        var component = make.Make(id, new Point(Math.Round(x), Math.Round(y)), size);
+
+        selected = [id];
+        await SpecChanged.InvokeAsync(Spec with { Components = [.. Spec.Components, component] });
+        await SelectionChanged.InvokeAsync(selected);
+        await ToolChanged.InvokeAsync(BoardTool.Select);
+        StateHasChanged();
     }
 
     // Called by the canvas script when a person changes the selection.

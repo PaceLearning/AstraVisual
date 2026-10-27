@@ -1,6 +1,7 @@
 import rough from "roughjs";
 import { watchDisplay } from "./drawing/display";
-import { arrowhead, edgePoint, type Outline } from "./drawing/edges";
+import { watchCreate } from "./drawing/create";
+import { arrowhead, edgePoint, type Box, type Outline } from "./drawing/edges";
 import { watchFit } from "./drawing/fit";
 import { seedOf } from "./drawing/seed";
 import { watchSelect } from "./drawing/select";
@@ -48,7 +49,10 @@ interface Editor {
   invokeMethodAsync(method: string, ...args: unknown[]): Promise<unknown>;
 }
 
+// Everything the script knows about one board. There is one per canvas for as long as the board lives: the first draw
+// makes it and starts listening, and each later draw updates it in place, so the listeners can hold on to it.
 interface Painting {
+  canvas: HTMLCanvasElement;
   frame: HTMLElement;
   width: number;
   height: number;
@@ -63,6 +67,10 @@ interface Painting {
   offset: { ids: Set<string>; dx: number; dy: number } | null;
   // The label of each line, by the line's id, which the script places since it draws the lines.
   labels: Map<string, HTMLElement>;
+  // What the create tool makes: its outline and default size, or null when the tool doesn't create.
+  create: { outline: Outline; width: number; height: number } | null;
+  // The box being dragged out with the create tool, drawn with the outline of what it will create.
+  preview: Box | null;
   editor: Editor | null;
   stop: () => void;
 }
@@ -85,58 +93,32 @@ export function draw(
   linesJson: string,
   view: string,
   tool: string | null,
+  createJson: string | null,
   selection: string[],
   editor: Editor | null,
 ): void {
-  const known = paintings.get(canvas);
-  const stopDisplay = known ? null : watchDisplay(() => paint(canvas));
-  const stopFit = known ? null : watchFit(frame, () => fit(canvas));
-  const stopSelect = known ? null : watchSelect(frame, {
-    canSelect: () => paintings.get(canvas)?.tool === "select",
-    scale: () => paintings.get(canvas)?.scale || 1,
-    selection: () => paintings.get(canvas)?.selection ?? [],
-    select: (ids) => {
-      const painting = paintings.get(canvas);
-
-      if (!painting) return;
-
-      painting.selection = ids;
-      paint(canvas);
-      void painting.editor?.invokeMethodAsync("Select", ids);
-    },
-    moving: (ids, dx, dy) => {
-      const painting = paintings.get(canvas);
-
-      if (!painting) return;
-
-      painting.offset = { ids: new Set(ids), dx, dy };
-      paint(canvas);
-    },
-    moved: (ids, dx, dy) => void paintings.get(canvas)?.editor?.invokeMethodAsync("Moved", ids, dx, dy),
-  });
-  const stop = known?.stop ?? (() => { stopDisplay?.(); stopFit?.(); stopSelect?.(); });
+  const painting = paintings.get(canvas) ?? start(frame, canvas);
 
   // A drag moved boxes ahead of the board; now the board has drawn them where they belong.
   for (const element of frame.querySelectorAll<HTMLElement>(".av-component")) element.style.translate = "";
 
   // A scale of 0 never matches, so the first fit after new shapes always paints.
-  paintings.set(canvas, {
-    frame,
+  Object.assign(painting, {
     width,
     height,
     shapes: JSON.parse(json) as Shape[],
     lines: JSON.parse(linesJson) as LineShape[],
     step: JSON.parse(view) as StepView,
     scale: 0,
-    placed: known?.placed ?? false,
     tool,
     selection,
     offset: null,
     labels: new Map([...frame.querySelectorAll<HTMLElement>(".av-label[data-id]")].map((label) => [label.dataset.id ?? "", label])),
+    create: createJson ? (JSON.parse(createJson) as { outline: Outline; width: number; height: number }) : null,
+    preview: null,
     editor,
-    stop,
   });
-  fit(canvas);
+  fit(painting);
 }
 
 export function release(canvas: HTMLCanvasElement): void {
@@ -144,15 +126,79 @@ export function release(canvas: HTMLCanvasElement): void {
   paintings.delete(canvas);
 }
 
+// Makes the painting for a new board and starts listening to the screen and the pointer on its behalf.
+function start(frame: HTMLElement, canvas: HTMLCanvasElement): Painting {
+  const painting: Painting = {
+    canvas,
+    frame,
+    width: 0,
+    height: 0,
+    shapes: [],
+    lines: [],
+    step: { area: null, focus: null, emphasized: [] },
+    scale: 0,
+    placed: false,
+    tool: null,
+    selection: [],
+    offset: null,
+    labels: new Map(),
+    create: null,
+    preview: null,
+    editor: null,
+    stop: () => {},
+  };
+
+  const stopDisplay = watchDisplay(() => paint(painting));
+  const stopFit = watchFit(frame, () => fit(painting));
+  const stopSelect = watchSelect(frame, {
+    canSelect: () => painting.tool === "select",
+    scale: () => painting.scale || 1,
+    selection: () => painting.selection,
+    select: (ids) => {
+      painting.selection = ids;
+      paint(painting);
+      void painting.editor?.invokeMethodAsync("Select", ids);
+    },
+    moving: (ids, dx, dy) => {
+      painting.offset = { ids: new Set(ids), dx, dy };
+      paint(painting);
+    },
+    moved: (ids, dx, dy) => void painting.editor?.invokeMethodAsync("Moved", ids, dx, dy),
+  });
+  const stopCreate = watchCreate(frame, {
+    shape: () => painting.create,
+    toBoard: (clientX, clientY) => {
+      const box = canvas.parentElement?.getBoundingClientRect();
+      const scale = painting.scale || 1;
+
+      return [(clientX - (box?.left ?? 0)) / scale, (clientY - (box?.top ?? 0)) / scale];
+    },
+    preview: (box) => {
+      painting.preview = box;
+      paint(painting);
+    },
+    created: (x, y, createdWidth, createdHeight) => void painting.editor?.invokeMethodAsync("Created", x, y, createdWidth, createdHeight),
+  });
+
+  painting.stop = () => {
+    stopDisplay();
+    stopFit();
+    stopSelect();
+    stopCreate();
+  };
+  paintings.set(canvas, painting);
+
+  return painting;
+}
+
 // The frame takes the height of the whole board shrunk to the frame's width, never past its own size, since a
 // transform doesn't change how much room an element takes on the page. Without a camera area the board fills it that
 // way; with one, the board moves and zooms so the area sits in the middle of the frame.
-function fit(canvas: HTMLCanvasElement): void {
-  const painting = paintings.get(canvas);
-  const board = canvas.parentElement;
-  const frameWidth = painting?.frame.clientWidth ?? 0;
+function fit(painting: Painting): void {
+  const board = painting.canvas.parentElement;
+  const frameWidth = painting.frame.clientWidth;
 
-  if (!painting || !board || frameWidth === 0) return;
+  if (!board || frameWidth === 0) return;
 
   const whole = Math.min(1, frameWidth / painting.width);
   const frameHeight = painting.height * whole;
@@ -178,14 +224,14 @@ function fit(canvas: HTMLCanvasElement): void {
   if (scale === painting.scale) return;
 
   painting.scale = scale;
-  paint(canvas);
+  paint(painting);
 }
 
-function paint(canvas: HTMLCanvasElement): void {
-  const painting = paintings.get(canvas);
+function paint(painting: Painting): void {
+  const canvas = painting.canvas;
   const context = canvas.getContext("2d");
 
-  if (!painting || !context || painting.scale === 0) return;
+  if (!context || painting.scale === 0) return;
 
   // The canvas gets one pixel per screen pixel at the board's scale and draws scaled, so lines stay sharp at any
   // density and any fit. Setting its size also clears it.
@@ -219,14 +265,8 @@ function paint(canvas: HTMLCanvasElement): void {
     if (moving) element.style.translate = `${offset.dx}px ${offset.dy}px`;
   }
 
-  for (const shape of painting.shapes) {
-    context.globalAlpha = focus && !focus.has(shape.id) ? 0.25 : 1;
-
-    // An emphasized outline keeps its seed, so it wobbles the same way, only in the accent colour and thicker.
-    const stands = emphasized.has(shape.id);
-    const options = { seed: seedOf(shape.id), stroke: stands ? accent : ink, strokeWidth: stands ? 3 : 2, roughness: 1, preserveVertices: true };
-    const [x, y] = shifted(shape.id, shape.x, shape.y);
-    const { width, height } = shape;
+  // Sketches one outline in a box, with Excalidraw's rounded rectangles.
+  const sketch = (outline: Outline, x: number, y: number, width: number, height: number, options: { seed: number; stroke: string; strokeWidth: number; roughness: number; preserveVertices: boolean }): void => {
     const middleX = x + width / 2;
     const middleY = y + height / 2;
     const corners: [number, number][] = [
@@ -243,11 +283,37 @@ function paint(canvas: HTMLCanvasElement): void {
       `L ${x + radius} ${y + height} Q ${x} ${y + height}, ${x} ${y + height - radius} ` +
       `L ${x} ${y + radius} Q ${x} ${y}, ${x + radius} ${y}`;
 
-    if (shape.outline === "Rectangle") board.path(rounded, options);
+    if (outline === "Rectangle") board.path(rounded, options);
 
-    if (shape.outline === "Ellipse") board.ellipse(middleX, middleY, width, height, options);
+    if (outline === "Ellipse") board.ellipse(middleX, middleY, width, height, options);
 
-    if (shape.outline === "Diamond") board.polygon(corners, options);
+    if (outline === "Diamond") board.polygon(corners, options);
+  };
+
+  for (const shape of painting.shapes) {
+    context.globalAlpha = focus && !focus.has(shape.id) ? 0.25 : 1;
+
+    // An emphasized outline keeps its seed, so it wobbles the same way, only in the accent colour and thicker.
+    const stands = emphasized.has(shape.id);
+    const [x, y] = shifted(shape.id, shape.x, shape.y);
+    sketch(shape.outline, x, y, shape.width, shape.height, { seed: seedOf(shape.id), stroke: stands ? accent : ink, strokeWidth: stands ? 3 : 2, roughness: 1, preserveVertices: true });
+  }
+
+  // The box being dragged out with the create tool, in the outline of what it will create; a component without an
+  // outline shows as a dashed box.
+  const preview = painting.preview;
+  const making = painting.create;
+
+  if (preview && making) {
+    context.globalAlpha = 0.7;
+    sketch(making.outline, preview.x, preview.y, preview.width, preview.height, { seed: 1, stroke: ink, strokeWidth: 2, roughness: 1, preserveVertices: true });
+  }
+
+  if (preview && making?.outline === "None") {
+    context.strokeStyle = accent;
+    context.setLineDash([6, 4]);
+    context.strokeRect(preview.x, preview.y, preview.width, preview.height);
+    context.setLineDash([]);
   }
 
   for (const line of painting.lines) {

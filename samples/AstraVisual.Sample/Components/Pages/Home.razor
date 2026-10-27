@@ -18,7 +18,7 @@
             <button class="@(tool == card ? "on" : "")" @onclick="() => tool = card">Card</button>
             <button class="@(tool == arrow ? "on" : "")" @onclick="() => tool = arrow">Arrow</button>
         </nav>
-        <Board @bind-Spec="board" @bind-Step="step" @bind-Selection="selected" Tool="tool" />
+        <Board @bind-Spec="board" @bind-Step="step" @bind-Selection="selected" @bind-Tool="tool" />
         <nav class="steps">
             <button @onclick="() => step = step > 0 ? step - 1 : null" disabled="@(step is null)">Previous</button>
             <span>@(step is { } index ? $"Step {index + 1} of {steps.Count}: {steps[index].Title}" : "The whole board")</span>
