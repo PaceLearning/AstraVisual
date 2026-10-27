@@ -8,18 +8,19 @@ namespace AstraVisual.Mcp;
 
 /// <summary>
 /// The MCP tools that let an AI work on an app's boards: read the guide written from each piece's descriptor, list,
-/// create and delete boards, read and check one, find free room on it, and change it, whole or a piece at a time.
+/// create and delete boards, read and check one, find free room on it, warn about what looks wrong on it, and change it,
+/// whole or a piece at a time.
 /// Every change is checked before it is saved, so a board that breaks a rule is never kept. The app hosts the tools
 /// however it likes and says where boards live with an <see cref="IBoardStore"/>.
 /// </summary>
 /// <remarks>
 /// Builds the tools over the boards in <paramref name="store"/>, describing them with <paramref name="guide"/>, checking
 /// them with <paramref name="checker"/>, writing them with <paramref name="writer"/>, outlining them with
-/// <paramref name="outline"/>, finding room on them with <paramref name="geometry"/> and deleting components with
-/// <paramref name="deleter"/>.
+/// <paramref name="outline"/>, finding room on them with <paramref name="geometry"/>, warning about them with
+/// <paramref name="linter"/> and deleting components with <paramref name="deleter"/>.
 /// </remarks>
 [McpServerToolType]
-public sealed class BoardTools(IBoardStore store, BoardGuide guide, BoardChecker checker, BoardWriter writer, BoardOutline outline, BoardGeometry geometry, BoardDeleter deleter)
+public sealed class BoardTools(IBoardStore store, BoardGuide guide, BoardChecker checker, BoardWriter writer, BoardOutline outline, BoardGeometry geometry, BoardLinter linter, BoardDeleter deleter)
 {
     // How to use the tools together, after the guide.
     private const string Work = """
@@ -32,7 +33,9 @@ public sealed class BoardTools(IBoardStore store, BoardGuide guide, BoardChecker
         add_step, update_step, remove_step and move_step; they keep everything else on the board as it is, including what
         a person drew meanwhile. To rewrite the whole board, change its JSON, check_board until it has no problems, then
         set_board. Keep the ids of things you don't mean to change, so lines and steps that point at them still work.
-        Every change is checked first, and nothing is saved while a problem is left.
+        Every change is checked first, and nothing is saved while a problem is left. When you are done, use lint_board
+        for what passes the checks but looks wrong, such as boxes on top of each other or a line through a box, and fix
+        each warning it gives.
         """;
 
     private readonly IBoardStore _store = store;
@@ -41,6 +44,7 @@ public sealed class BoardTools(IBoardStore store, BoardGuide guide, BoardChecker
     private readonly BoardWriter _writer = writer;
     private readonly BoardOutline _outline = outline;
     private readonly BoardGeometry _geometry = geometry;
+    private readonly BoardLinter _linter = linter;
     private readonly BoardDeleter _deleter = deleter;
 
     /// <summary>How to write a board with the app's pieces.</summary>
@@ -120,6 +124,23 @@ public sealed class BoardTools(IBoardStore store, BoardGuide guide, BoardChecker
             return $"{box} fits at {at}, just past everything on board '{id}', which grows to fit it. {use}";
 
         return $"{box} doesn't fit anywhere free inside the {number(layout.Canvas.Width)}x{number(layout.Canvas.Height)} canvas, so it goes past everything on board '{id}', at {at}. {use} Make the canvas at least {number(Math.Max(layout.Canvas.Width, space.At.X + width + 40))}x{number(Math.Max(layout.Canvas.Height, space.At.Y + height + 40))} so it shows.";
+    }
+
+    /// <summary>What looks wrong on a board that passes the checks.</summary>
+    [McpServerTool(Name = "lint_board", ReadOnly = true), Description("Warns about what looks wrong on a saved board although it passes the checks: two boxes that overlap, a component past the canvas, a line that runs through a box it doesn't join, a line label sitting on a box, a step without a title, and a step without a camera while its actions are about some components. Each warning names the components or step and is written as a fix. Use it after changing a board.")]
+    public async Task<string> LintBoard([Description("The board's id, from list_boards.")] string id, CancellationToken cancellation)
+    {
+        var board = await _store.GetAsync(id, cancellation);
+
+        if (board is null)
+            return $"There is no board '{id}'. Use list_boards to find the ids.";
+
+        var warnings = _linter.Lint(board);
+
+        if (warnings.Count == 0)
+            return "No warnings.";
+
+        return string.Join("\n", warnings);
     }
 
     /// <summary>What is wrong with a board, without saving it.</summary>

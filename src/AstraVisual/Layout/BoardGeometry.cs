@@ -20,7 +20,8 @@ public sealed class BoardGeometry(ComponentCatalog components)
     /// Where each component of <paramref name="board"/> sits and how big the canvas is. A box is placed at its <c>at</c>
     /// and sized by its size or its type's default size, and a box without <c>at</c> where the board lays it out, in a row
     /// along the top. A stroke takes the box around its points, padded by 6. A line takes the box around the middles of
-    /// the components it joins, or its ends at a place, and its bend, and its label is centred on its bend or its middle.
+    /// the components it joins, or its ends at a place, and its bend, with those points as its path, and its label is
+    /// centred on its bend or its middle.
     /// Boxes and strokes come first, in the board's order, then lines. A component the board doesn't draw is left out,
     /// and the canvas is the board's own or, without one, the size that fits everything with a margin of 40.
     /// </summary>
@@ -83,7 +84,7 @@ public sealed class BoardGeometry(ComponentCatalog components)
             var words = label is null ? null : new Box(middle.X - label.Width / 2, middle.Y - label.Height / 2, label.Width, label.Height);
 
             areas[id] = drawn;
-            placed.Add(new PlacedComponent(id, PlacedKind.Line, drawn, words));
+            placed.Add(new PlacedComponent(id, PlacedKind.Line, drawn, words, [start, .. line.Via is { } via ? [via] : Array.Empty<Point>(), end]));
         }
 
         var right = placed.Select(each => each.Box.X + each.Box.Width).Append(0).Max();
@@ -155,7 +156,11 @@ public sealed record BoardLayout(Size Canvas, IReadOnlyList<PlacedComponent> Com
 /// <param name="Kind">Whether it is a box, a line or a stroke.</param>
 /// <param name="Box">The box it takes up: a box's own, the box around a line's ends and bend, or a stroke's points.</param>
 /// <param name="Label">The box of a line's label, centred on its bend or its middle, or null when it has none.</param>
-public sealed record PlacedComponent(string Id, PlacedKind Kind, Box Box, Box? Label = null);
+/// <param name="Path">
+/// The points a line runs through, in order: the middle of the component it starts on or its place, its bend if it has
+/// one, and the middle of the component it ends on or its place. Null for a box or a stroke.
+/// </param>
+public sealed record PlacedComponent(string Id, PlacedKind Kind, Box Box, Box? Label = null, IReadOnlyList<Point>? Path = null);
 
 /// <summary>How a component is drawn on a board.</summary>
 public enum PlacedKind
