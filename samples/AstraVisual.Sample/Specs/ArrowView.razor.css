@@ -1,6 +1,6 @@
 /* The label floats on the line, which the board cuts where the label sits. */
 .label {
-    padding: 0 6px;
+    padding: 0 5px;
     background: transparent;
     color: var(--av-fg);
     font-family: var(--av-hand);

@@ -510,8 +510,9 @@ function paint(painting: Painting): void {
     // Components that touch or overlap leave no room for a line between them.
     if (!room) continue;
 
-    // The line is cut where its label sits, so the words float with nothing behind them.
-    const words = label && (label.textContent?.trim() || label.querySelector("input")) ? label : null;
+    // The line is cut where its label's words sit, so they float with nothing behind them. The label's box is the size
+    // the app gave it, so the cut follows what the view put inside it instead.
+    const words = label?.firstElementChild instanceof HTMLElement ? label.firstElementChild : null;
 
     context.save();
 
