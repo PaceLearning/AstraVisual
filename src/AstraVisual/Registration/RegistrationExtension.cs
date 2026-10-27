@@ -15,7 +15,8 @@ public static class RegistrationExtension
     {
         /// <summary>
         /// Registers the catalogs and readers every board needs, whatever pieces the app adds, and the effects the
-        /// library ships, like <see cref="Emphasize"/>.
+        /// library ships: <see cref="Emphasize"/>, and <see cref="Hidden"/> and <see cref="MoveTo"/>, which the board
+        /// carries out on any component.
         /// </summary>
         public IServiceCollection AddAstraVisual()
         {
@@ -34,6 +35,8 @@ public static class RegistrationExtension
             services.TryAddSingleton<BoardDeleter>();
             services.TryAddSingleton<BoardCopier>();
             services.AddEffect<Emphasize>();
+            services.AddEffect<Hidden>();
+            services.AddEffect<MoveTo>();
 
             return services;
         }

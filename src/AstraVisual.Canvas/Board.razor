@@ -17,7 +17,9 @@
    the spec, and goes away when the step changes. With Fill, the board takes the height its container gives it instead
    of the height its width allows, and sits in the middle of it. Effects kept by earlier steps stay on from the start of
    a step; each of the step's own actions starts once the step has played for its after; and a step with a hold moves on
-   to the next step by itself, unless the board is paused or the person presses, scrolls or types on it first. *@
+   to the next step by itself, unless the board is paused or the person presses, scrolls or types on it first. A
+   component under Hidden isn't drawn at all, nor are the lines and views anchored on it, and the camera leaves it out; a
+   component under MoveTo is drawn at the place it moves to, and the canvas script slides it there. *@
 <figure class="@(Fill ? "av-figure av-filling" : "av-figure")">
     @if (Spec.Title is not null)
     {
@@ -179,6 +181,8 @@
         var active = Step is { } playingStep ? StepActions.FindEffects(Spec, playingStep, elapsed) : [];
         var effects = active.ToLookup(applied => applied.Id, applied => applied.Effect, StringComparer.Ordinal);
         var kept = active.Where(applied => applied.Kept).ToLookup(applied => applied.Id, applied => applied.Effect, StringComparer.Ordinal);
+        var hidden = active.Where(applied => applied.Effect is Hidden { Hides: true }).Select(applied => applied.Id).ToHashSet(StringComparer.Ordinal);
+        var moves = active.Where(applied => applied.Effect is MoveTo).GroupBy(applied => applied.Id, StringComparer.Ordinal).ToDictionary(group => group.Key, group => ((MoveTo)group.Last().Effect).To, StringComparer.Ordinal);
         Func<ComponentSpec?, string?> colourOf = component => component?.Colour?.ToString().ToLowerInvariant();
         var next = Margin;
         var right = 0.0;
@@ -205,7 +209,7 @@
             var line = registration?.FindLine(component);
 
             // Lines are drawn once every box is placed, since they need to know where the boxes are.
-            if (registration is not null && line is not null)
+            if (registration is not null && line is not null && !hidden.Contains(component.Id))
                 pending.Add((component, registration, line));
 
             // A stroke is painted on the canvas; an empty box around it lets a person select and move it. The boxes go
@@ -216,32 +220,46 @@
             {
                 var strokeLeft = points.Min(point => point.X) - 6;
                 var strokeTop = points.Min(point => point.Y) - 6;
-                var strokeArea = new Area(strokeLeft, strokeTop, points.Max(point => point.X) + 6 - strokeLeft, points.Max(point => point.Y) + 6 - strokeTop);
+                var ownArea = new Area(strokeLeft, strokeTop, points.Max(point => point.X) + 6 - strokeLeft, points.Max(point => point.Y) + 6 - strokeTop);
+                // A moved stroke keeps its shape, with the top left of its points at the place it moves to. The canvas
+                // keeps its size for both places, so the board doesn't change size when the move ends.
+                var strokeArea = moves.GetValueOrDefault(component.Id) is { } strokeTo ? ownArea with { X = strokeTo.X - 6, Y = strokeTo.Y - 6 } : ownArea;
                 var strokeFaded = camera is { Count: > 0 } && !camera.Contains(component.Id);
 
+                right = Math.Max(right, Math.Max(ownArea.X, strokeArea.X) + ownArea.Width);
+                bottom = Math.Max(bottom, Math.Max(ownArea.Y, strokeArea.Y) + ownArea.Height);
+
+                if (hidden.Contains(component.Id))
+                    continue;
+
                 areas[component.Id] = strokeArea;
-                right = Math.Max(right, strokeArea.X + strokeArea.Width);
-                bottom = Math.Max(bottom, strokeArea.Y + strokeArea.Height);
-                painted.Add(new StrokeShape(component.Id, points, strokeFaded, colourOf(component)));
+                painted.Add(new StrokeShape(component.Id, [.. points.Select(point => point with { X = point.X + strokeArea.X - ownArea.X, Y = point.Y + strokeArea.Y - ownArea.Y })], strokeFaded, colourOf(component)));
                 strokeBoxes.Add(new Placement(component.Id, _ => { }, string.Create(CultureInfo.InvariantCulture, $"left: {strokeArea.X}px; top: {strokeArea.Y}px; width: {strokeArea.Width}px; height: {strokeArea.Height}px;"), strokeFaded ? "av-component av-stroke av-faded" : "av-component av-stroke"));
             }
 
             if (line is not null || points is not null || registration?.View is null || (component.Size ?? registration.DefaultSize) is not { } box)
                 continue;
 
-            var at = component.At ?? new Point(next, Margin);
+            // A hidden box keeps its turn in the row the board lays out, and the canvas keeps room for a box at its own place
+            // and the place it moves to, so nothing shifts when either effect ends.
+            var spot = component.At ?? new Point(next, Margin);
+            var at = moves.GetValueOrDefault(component.Id) ?? spot;
             var style = string.Create(CultureInfo.InvariantCulture, $"left: {at.X}px; top: {at.Y}px; width: {box.Width}px; height: {box.Height}px;");
             var view = viewOf(component, registration);
 
             next = component.At is null ? next + box.Width + Margin : next;
-            right = Math.Max(right, at.X + box.Width);
-            bottom = Math.Max(bottom, at.Y + box.Height);
+            right = Math.Max(right, Math.Max(spot.X, at.X) + box.Width);
+            bottom = Math.Max(bottom, Math.Max(spot.Y, at.Y) + box.Height);
+
+            if (hidden.Contains(component.Id))
+                continue;
 
             var faded = camera is { Count: > 0 } && !camera.Contains(component.Id);
 
             areas[component.Id] = new Area(at.X, at.Y, box.Width, box.Height);
             outlineOf[component.Id] = registration.Outline;
-            placed[component.Id] = at;
+            // A person's drag moves the component's own place, not the place a step moves it to.
+            placed[component.Id] = spot;
             found.Add(new Placement(component.Id, view, style, faded ? "av-component av-faded" : "av-component"));
 
             if (registration.Outline != Outline.None)
@@ -351,7 +369,7 @@ framed.Max(placed => placed.Y + placed.Height) - top) : null;
         shapes = JsonSerializer.Serialize(outlines, CanvasJson.Default.IReadOnlyListShape);
         lines = JsonSerializer.Serialize(drawn, CanvasJson.Default.IReadOnlyListLineShape);
         strokes = JsonSerializer.Serialize(painted, CanvasJson.Default.IReadOnlyListStrokeShape);
-        stepView = JsonSerializer.Serialize(new StepView(area, area is null ? null : focus, emphasized, Step),
+        stepView = JsonSerializer.Serialize(new StepView(area, area is null ? null : focus, emphasized, [.. moves.Keys.Where(areas.ContainsKey)], Step),
 CanvasJson.Default.StepView);
         placements = [.. strokeBoxes, .. found];
         placedAt = placed;

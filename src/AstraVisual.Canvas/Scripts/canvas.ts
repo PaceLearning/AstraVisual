@@ -61,7 +61,15 @@ interface StepView {
   area: Area | null;
   focus: string[] | null;
   emphasized: string[];
+  moved: string[];
   index: number | null;
+}
+
+// Components sliding to the place a step moves them to, or back: how far each still has to go when the slide starts, in
+// board units, and when it started.
+interface Tween {
+  deltas: Map<string, [number, number]>;
+  start: number;
 }
 
 // The board's C# side, which the script tells about what a person did.
@@ -113,6 +121,11 @@ interface Painting {
   boxing: Box | null;
   // A box whose corner handle is being dragged, with its size so far, so its outline and lines follow it.
   resizing: { id: string; box: Box } | null;
+  // The top left of each component's box as the board last placed it, so a moved component can slide from there.
+  places: Map<string, [number, number]>;
+  tween: Tween | null;
+  // The animation frame that paints the next step of the slide.
+  tweenFrame: number;
   // The person's own pan, in screen pixels, and zoom, as a factor, on top of where the step's camera puts the board.
   view: { x: number; y: number; zoom: number };
   // The paint waiting for a person to stop zooming.
@@ -141,6 +154,16 @@ const lineGap = 8;
 // The space between a step action's view and the component it shows beside, and between views on the same side.
 const actionGap = 16;
 
+// How long a component takes to slide to the place a step moves it to, the same as the camera's own move.
+const tweenTime = 500;
+
+// How much of a slide is still to go at a time, eased in and out, from 1 when it starts to 0 when it ends.
+function tweenLeft(tween: Tween | null, now: number): number {
+  const done = tween ? Math.min(1, (now - tween.start) / tweenTime) : 1;
+
+  return 1 - (done < 0.5 ? 2 * done * done : 1 - Math.pow(-2 * done + 2, 2) / 2);
+}
+
 const paintings = new WeakMap<HTMLCanvasElement, Painting>();
 
 export function draw(
@@ -163,6 +186,14 @@ export function draw(
   const step = JSON.parse(view) as StepView;
   const zoomed = painting.view.zoom !== 1;
   const stepped = step.index !== painting.step.index;
+  // Where each component shows right now, part way through a slide or not, which a new slide starts from.
+  const now = performance.now();
+  const togo = tweenLeft(painting.tween, now);
+  const seen = new Map([...painting.places].map(([id, [x, y]]) => {
+    const [dx, dy] = painting.tween?.deltas.get(id) ?? [0, 0];
+    return [id, [x + dx * togo, y + dy * togo] as [number, number]];
+  }));
+  const sliding = new Set([...painting.step.moved, ...step.moved, ...(painting.tween?.deltas.keys() ?? [])]);
 
   // A drag moved boxes ahead of the board; now the board has drawn them where they belong.
   for (const element of frame.querySelectorAll<HTMLElement>(".av-component")) element.style.translate = "";
@@ -173,6 +204,21 @@ export function draw(
     if (element.style.getPropertyValue("--av-resized")) element.style.cssText = element.dataset.resizedFrom ?? "";
     delete element.dataset.resizedFrom;
   }
+
+  // A component a step moves, or stops moving, slides from where it showed to where the board now places it, and a drag
+  // or an edit that moves anything else jumps. A slide under way carries on while nothing it moves was placed anew.
+  const places = new Map([...frame.querySelectorAll<HTMLElement>(".av-component[data-id]:not(.av-label):not(.av-action)")].map((element) => [element.dataset.id ?? "", [element.offsetLeft, element.offsetTop] as [number, number]]));
+  const replaced = [...sliding].some((id) => painting.places.get(id)?.join() !== places.get(id)?.join());
+  const deltas = new Map([...sliding].flatMap((id) => {
+    const from = seen.get(id);
+    const to = places.get(id);
+    return from && to && Math.hypot(from[0] - to[0], from[1] - to[1]) > 0.5 ? [[id, [from[0] - to[0], from[1] - to[1]] as [number, number]]] : [];
+  }));
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const tween = !replaced ? painting.tween : deltas.size > 0 && !still ? { deltas, start: now } : null;
+
+  painting.places = places;
+  painting.tween = tween;
 
   // A scale of 0 never matches, so the first fit after new shapes always paints.
   Object.assign(painting, {
@@ -201,6 +247,7 @@ export function draw(
     editor,
   });
   fit(painting);
+  slide(painting);
 
   if (stepped && zoomed) void editor?.invokeMethodAsync("Zoomed", 1);
 }
@@ -233,7 +280,7 @@ function start(frame: HTMLElement, canvas: HTMLCanvasElement): Painting {
     shapes: [],
     lines: [],
     strokes: [],
-    step: { area: null, focus: null, emphasized: [], index: null },
+    step: { area: null, focus: null, emphasized: [], moved: [], index: null },
     scale: 0,
     placed: false,
     tool: null,
@@ -250,6 +297,9 @@ function start(frame: HTMLElement, canvas: HTMLCanvasElement): Painting {
     editing: null,
     boxing: null,
     resizing: null,
+    places: new Map(),
+    tween: null,
+    tweenFrame: 0,
     view: { x: 0, y: 0, zoom: 1 },
     sharpen: 0,
     editor: null,
@@ -411,6 +461,7 @@ function start(frame: HTMLElement, canvas: HTMLCanvasElement): Painting {
     stopFit();
     stopPan();
     clearTimeout(painting.sharpen);
+    cancelAnimationFrame(painting.tweenFrame);
     stopEdit();
     stopLines();
     stopResize();
@@ -423,6 +474,33 @@ function start(frame: HTMLElement, canvas: HTMLCanvasElement): Painting {
   paintings.set(canvas, painting);
 
   return painting;
+}
+
+// Paints each frame of a slide until it is done, then once more with everything at its place.
+function slide(painting: Painting): void {
+  cancelAnimationFrame(painting.tweenFrame);
+
+  const next = (): void => {
+    const tween = painting.tween;
+
+    if (!tween) return;
+
+    if (performance.now() - tween.start >= tweenTime) {
+      painting.tween = null;
+
+      for (const id of tween.deltas.keys()) {
+        for (const element of painting.frame.querySelectorAll<HTMLElement>(`.av-component[data-id="${CSS.escape(id)}"]:not(.av-label), .av-action[data-anchor="${CSS.escape(id)}"]`)) element.style.translate = "";
+      }
+
+      paint(painting);
+      return;
+    }
+
+    paint(painting);
+    painting.tweenFrame = requestAnimationFrame(next);
+  };
+
+  painting.tweenFrame = requestAnimationFrame(next);
 }
 
 // The frame takes the height of the whole board shrunk to the frame's width, never past its own size, since a
@@ -505,8 +583,15 @@ function paint(painting: Painting): void {
   };
   const offset = painting.offset;
   const resizing = painting.resizing;
-  const shifted = (id: string | null, x: number, y: number): [number, number] =>
-    offset && id !== null && offset.ids.has(id) ? [x + offset.dx, y + offset.dy] : [x, y];
+  const tween = painting.tween;
+  const togo = tweenLeft(tween, performance.now());
+  // A component is drawn where a drag has taken it so far, and where a slide has taken it so far.
+  const shifted = (id: string | null, x: number, y: number): [number, number] => {
+    const [tweenX, tweenY] = id !== null ? (tween?.deltas.get(id) ?? [0, 0]) : [0, 0];
+    const dragged = offset !== null && id !== null && offset.ids.has(id);
+
+    return [x + tweenX * togo + (dragged ? offset.dx : 0), y + tweenY * togo + (dragged ? offset.dy : 0)];
+  };
   const shiftedEnd = (end: LineEnd): LineEnd => {
     // An end on a box being resized heads from the middle of its new box.
     if (resizing && end.id === resizing.id) return { ...end, x: resizing.box.x + resizing.box.width / 2, y: resizing.box.y + resizing.box.height / 2, box: resizing.box };
@@ -537,6 +622,13 @@ function paint(painting: Painting): void {
     element.style.left = `${across}px`;
     element.style.top = `${down}px`;
     stacked.set(key, before + (side === "Right" || side === "Left" ? element.offsetHeight : element.offsetWidth) + actionGap);
+  }
+
+  // While components slide, their boxes and the views of step actions anchored on them slide with them.
+  for (const id of tween?.deltas.keys() ?? []) {
+    const [dx, dy] = shifted(id, 0, 0);
+
+    for (const element of boardElement?.querySelectorAll<HTMLElement>(`.av-component[data-id="${CSS.escape(id)}"]:not(.av-label), .av-action[data-anchor="${CSS.escape(id)}"]`) ?? []) element.style.translate = `${dx}px ${dy}px`;
   }
 
   // While components are dragged, what hangs off them follows: the views of step actions anchored on them.

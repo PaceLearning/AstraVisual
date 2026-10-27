@@ -26,6 +26,23 @@ public sealed class BoardGeometry(ComponentCatalog components)
     /// </summary>
     public BoardLayout Measure(BoardSpec board)
     {
+        return Measure(board, []);
+    }
+
+    /// <summary>
+    /// Where each component of <paramref name="board"/> sits while <paramref name="effects"/> are on, such as the effects
+    /// <see cref="StepActionCatalog.FindEffects(BoardSpec, int, int)"/> finds for a step, and how big the canvas is. It
+    /// measures the way <see cref="Measure(BoardSpec)"/> does, except that a component under <see cref="Hidden"/> is left
+    /// out, and so is a line anchored on one, and a box or stroke under <see cref="MoveTo"/> sits with its top left at
+    /// the place it moves to, with the lines anchored on it following. A hidden box still takes its turn in the row the
+    /// board lays out, and a canvas the board doesn't give fits every box and stroke at its own place, hidden or not, and
+    /// at the place it moves to, so the board keeps its size from step to step.
+    /// </summary>
+    public BoardLayout Measure(BoardSpec board, IReadOnlyList<AppliedEffect> effects)
+    {
+        var hidden = effects.Where(applied => applied.Effect is Hidden { Hides: true }).Select(applied => applied.Id).ToHashSet(StringComparer.Ordinal);
+        var moves = effects.Where(applied => applied.Effect is MoveTo).GroupBy(applied => applied.Id, StringComparer.Ordinal).ToDictionary(group => group.Key, group => ((MoveTo)group.Last().Effect).To, StringComparer.Ordinal);
+        var extents = new List<Box>();
         var areas = new Dictionary<string, Box>(StringComparer.Ordinal);
         var placed = new List<PlacedComponent>();
         var lines = new List<(string Id, Line Line, Size? Label)>();
@@ -38,14 +55,21 @@ public sealed class BoardGeometry(ComponentCatalog components)
             var points = registration?.FindStroke(component);
 
             // Lines are placed once every box is, since they run between the boxes.
-            if (registration is not null && line is not null)
+            if (registration is not null && line is not null && !hidden.Contains(component.Id))
                 lines.Add((component.Id, line, registration.View is null ? null : registration.DefaultSize));
 
             if (points is { Count: > 0 })
             {
                 var left = points.Min(point => point.X) - StrokePadding;
                 var top = points.Min(point => point.Y) - StrokePadding;
-                var stroke = new Box(left, top, points.Max(point => point.X) + StrokePadding - left, points.Max(point => point.Y) + StrokePadding - top);
+                var own = new Box(left, top, points.Max(point => point.X) + StrokePadding - left, points.Max(point => point.Y) + StrokePadding - top);
+                // A moved stroke keeps its shape, with the top left of its points at the place it moves to.
+                var stroke = moves.GetValueOrDefault(component.Id) is { } to ? own with { X = to.X - StrokePadding, Y = to.Y - StrokePadding } : own;
+
+                extents.AddRange([own, stroke]);
+
+                if (hidden.Contains(component.Id))
+                    continue;
 
                 areas[component.Id] = stroke;
                 placed.Add(new PlacedComponent(component.Id, PlacedKind.Stroke, stroke));
@@ -54,10 +78,16 @@ public sealed class BoardGeometry(ComponentCatalog components)
             if (line is not null || points is not null || registration?.View is null || (component.Size ?? registration.DefaultSize) is not { } size)
                 continue;
 
-            var at = component.At ?? new Point(next, Margin);
+            var spot = component.At ?? new Point(next, Margin);
+            var at = moves.GetValueOrDefault(component.Id) ?? spot;
             var box = new Box(at.X, at.Y, size.Width, size.Height);
 
             next = component.At is null ? next + size.Width + Margin : next;
+            extents.AddRange([box with { X = spot.X, Y = spot.Y }, box]);
+
+            if (hidden.Contains(component.Id))
+                continue;
+
             areas[component.Id] = box;
             placed.Add(new PlacedComponent(component.Id, PlacedKind.Box, box));
         }
@@ -86,8 +116,8 @@ public sealed class BoardGeometry(ComponentCatalog components)
             placed.Add(new PlacedComponent(id, PlacedKind.Line, drawn, words, [start, .. line.Via is { } via ? [via] : Array.Empty<Point>(), end]));
         }
 
-        var right = placed.Select(each => each.Box.X + each.Box.Width).Append(0).Max();
-        var bottom = placed.Select(each => each.Box.Y + each.Box.Height).Append(0).Max();
+        var right = placed.Select(each => each.Box).Concat(extents).Select(box => box.X + box.Width).Append(0).Max();
+        var bottom = placed.Select(each => each.Box).Concat(extents).Select(box => box.Y + box.Height).Append(0).Max();
 
         return new BoardLayout(board.Canvas ?? new Size(right + Margin, bottom + Margin), placed);
     }

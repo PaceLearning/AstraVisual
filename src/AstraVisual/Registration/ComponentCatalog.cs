@@ -40,10 +40,13 @@ public sealed class ComponentCatalog
         return Supporting(new EffectRegistration<TEffect>());
     }
 
-    /// <summary>Every component whose view reacts to the effect <paramref name="effect"/> registers.</summary>
+    /// <summary>
+    /// Every component whose view reacts to the effect <paramref name="effect"/> registers, or every component when the
+    /// board carries the effect out by itself.
+    /// </summary>
     public IReadOnlyList<ComponentRegistration> Supporting(EffectRegistration effect)
     {
-        return [.. _components.Values.Where(registration => registration.View is { } view && effect.IsSupportedBy(view))];
+        return [.. _components.Values.Where(registration => effect.ByBoard || (registration.View is { } view && effect.IsSupportedBy(view)))];
     }
 
     /// <summary>

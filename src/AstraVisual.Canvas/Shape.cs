@@ -23,9 +23,11 @@ internal sealed record Area(double X, double Y, double Width, double Height);
 /// <param name="Area">The area around the step's camera components, or null to show the whole board.</param>
 /// <param name="Focus">The ids of the components in focus, or null when every component is.</param>
 /// <param name="Emphasized">The ids of the components the step emphasizes, whose outlines stand out.</param>
+/// <param name="Moved">The ids of the components a MoveTo effect moves, which the canvas slides from where they were
+/// drawn before to their new place, and back when the effect ends.</param>
 /// <param name="Index">The step shown, or null for none, so the canvas knows when the step changes and drops a person's
 /// own pan and zoom.</param>
-internal sealed record StepView(Area? Area, IReadOnlyList<string>? Focus, IReadOnlyList<string> Emphasized, int? Index);
+internal sealed record StepView(Area? Area, IReadOnlyList<string>? Focus, IReadOnlyList<string> Emphasized, IReadOnlyList<string> Moved, int? Index);
 
 /// <summary>
 /// One end of a line the canvas paints: the point it heads from, and for an end on a component, that component's box

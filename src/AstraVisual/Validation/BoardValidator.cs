@@ -6,7 +6,8 @@ namespace AstraVisual;
 /// <summary>
 /// Checks a board that was read fine against the rules the core knows on its own: component ids are unique, cameras
 /// and the fields an app marked as references point at components on the board, every effect a step applies is
-/// registered and lands on a component that reacts to it, a canvas has a size, and a step's hold and its actions' after
+/// registered and lands on a component that reacts to it or on any component when the board carries it out, nothing
+/// moves a line, a canvas has a size, and a step's hold and its actions' after
 /// and keep are ones the board can play. Failures are at the same paths as reading problems, such as
 /// <c>components[4].id</c>.
 /// </summary>
@@ -71,8 +72,8 @@ public sealed class BoardValidator : AbstractValidator<BoardSpec>
 
     /// <summary>
     /// Adds a failure for each repeated component id, for each camera id or reference in a component or step action that
-    /// is not on the board, and for each effect a step applies that isn't registered or lands on a component that
-    /// doesn't react to it.
+    /// is not on the board, for each effect a step applies that isn't registered or lands on a component that doesn't
+    /// react to it, and for each <see cref="MoveTo"/> on a line, which has no place of its own to move.
     /// </summary>
     private void CheckIds(BoardSpec board, ValidationContext<BoardSpec> context)
     {
@@ -123,7 +124,7 @@ public sealed class BoardValidator : AbstractValidator<BoardSpec>
                     var name = applied.Effect.GetType().Name;
                     var found = components.TryGetValue(applied.Id, out var component);
                     var registration = found ? _components.Find(component!) : null;
-                    var supported = registration?.View is { } view && effect?.IsSupportedBy(view) == true;
+                    var supported = effect?.ByBoard == true || (registration?.View is { } view && effect?.IsSupportedBy(view) == true);
                     var supporting = effect is null ? [] : _components.Supporting(effect).Select(supporter => supporter.Name).ToList();
                     var others = supporting.Count > 0 ? $"Components that can: {string.Join(", ", supporting)}." : "No component can yet.";
 
@@ -136,6 +137,9 @@ public sealed class BoardValidator : AbstractValidator<BoardSpec>
 
                     if (found && effect is not null && !supported)
                         context.AddFailure(new ValidationFailure(applied.Path, $"A {registration?.Name ?? "component"} can't react to {name}. {others}"));
+
+                    if (applied.Effect is MoveTo && registration?.FindLine(component!) is not null)
+                        context.AddFailure(new ValidationFailure(applied.Path, $"'{applied.Id}' is a {registration.Name}, which runs between its ends and has no place of its own, so it can't be moved. Move the components it is anchored on instead."));
                 }
             }
         }
