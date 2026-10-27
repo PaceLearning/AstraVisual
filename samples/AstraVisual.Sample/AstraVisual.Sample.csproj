@@ -1,5 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
 
+  <!-- The sample's own MCP server, so an AI can change the open board live; it is only a demo, not part of the library. -->
+  <ItemGroup>
+    <PackageReference Include="ModelContextProtocol.AspNetCore" />
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\..\src\AstraVisual.Common\AstraVisual.Common.csproj" />
     <ProjectReference Include="..\..\src\AstraVisual.Generators\AstraVisual.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />

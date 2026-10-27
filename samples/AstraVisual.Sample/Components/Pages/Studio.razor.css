@@ -12,16 +12,10 @@
     font-family: var(--av-sans);
 }
 
+/* The board fills the whole window under the panels, and pans and zooms inside it. */
 .stage {
     position: absolute;
-    inset: 76px 32px 84px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-}
-
-.stage ::deep .av-figure {
-    width: min(100%, 1400px);
+    inset: 0;
 }
 
 /* The title shows in the corner instead, next to the app's name. */
@@ -29,10 +23,8 @@
     display: none;
 }
 
-.stage ::deep .av-frame {
-    border: 1px solid var(--studio-edge);
-    border-radius: 14px;
-    box-shadow: var(--studio-shadow);
+.stage ::deep .av-board {
+    box-shadow: 0 0 0 1px var(--studio-edge), var(--studio-shadow);
 }
 
 /* Everything else floats over the board on small panels. */
@@ -107,6 +99,7 @@
 }
 
 .tool {
+    position: relative;
     display: grid;
     place-items: center;
     width: 36px;
@@ -131,6 +124,18 @@
 
 .tool:hover:not(:disabled) {
     background: var(--av-accent-soft);
+}
+
+/* The key that picks a tool sits small in its bottom right corner, as in Excalidraw. */
+.tool[data-key]::after {
+    content: attr(data-key);
+    position: absolute;
+    right: 3px;
+    bottom: 1px;
+    color: var(--av-muted);
+    font-family: var(--av-sans);
+    font-size: 9px;
+    text-transform: uppercase;
 }
 
 .tool.on {
@@ -176,6 +181,34 @@
     pointer-events: none;
 }
 
+.view {
+    left: 16px;
+    bottom: 16px;
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    height: 48px;
+    padding: 0 6px;
+}
+
+.zoom {
+    min-width: 56px;
+    height: 36px;
+    padding: 0 6px;
+    border: none;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--av-fg);
+    font: inherit;
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+    cursor: pointer;
+}
+
+.zoom:hover {
+    background: var(--av-accent-soft);
+}
+
 .steps {
     right: 16px;
     bottom: 16px;
@@ -205,7 +238,7 @@
 
 .problems {
     left: 16px;
-    bottom: 16px;
+    bottom: 80px;
     max-width: 520px;
     margin: 0;
     padding: 12px 16px 12px 32px;

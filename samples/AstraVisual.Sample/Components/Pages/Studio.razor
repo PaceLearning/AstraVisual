@@ -1,22 +1,25 @@
+@page "/"
 @page "/app"
 @rendermode InteractiveServer
-@using System.Text.Json
 @using Microsoft.JSInterop
-@inject BoardChecker Checker
+@implements IDisposable
+@inject LiveBoard Live
 @inject BoardWriter Writer
 @inject IJSRuntime JS
 
 <PageTitle>@(board?.Title ?? "AstraVisual")</PageTitle>
 
 @* The sample as an app: the board fills the window and everything else floats over it, as in Excalidraw. What a person
-   draws is kept in the browser, so it is still there after a reload, until Reset brings back the demo board. *@
+   draws is kept in the browser, so it is still there after a reload, until Reset brings back the demo board. Every open
+   page shows the same live board, which the sample's MCP server at /mcp can change, so an AI can draw while people
+   watch; what it changes can be undone like a person's own edit. *@
 <div class="studio">
     @if (board is not null)
     {
         var steps = board.Steps ?? [];
 
         <div class="stage">
-            <Board @bind-Spec="board" @bind-Spec:after="Save" @bind-Step="step" @bind-Selection="selected" @bind-Tool="tool" />
+            <Board @ref="view" @bind-Spec="board" @bind-Spec:after="Save" @bind-Step="step" @bind-Step:after="() => Live.Play(step, this)" @bind-Selection="selected" @bind-Tool="tool" @bind-Zoom="zoom" Shortcuts="shortcuts" Fill />
         </div>
 
         <header class="brand panel">
@@ -27,23 +30,23 @@
         </header>
 
         <nav class="toolbar panel" aria-label="Tools">
-            <button class="tool @(tool is null ? "on" : "")" title="Look around" aria-label="Look around" @onclick="() => tool = null">
+            <button class="tool @(tool is null ? "on" : "")" title="Look around (H)" aria-label="Look around" data-key="h" @onclick="() => tool = null">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 11V6a2 2 0 0 0-4 0v5M14 10V4a2 2 0 0 0-4 0v6M10 10.5V6a2 2 0 0 0-4 0v8l-1.8-1.8a2 2 0 0 0-2.8 2.8L6 19.5A6 6 0 0 0 10.2 21H14a6 6 0 0 0 6-6v-4a2 2 0 0 0-4 0" /></svg>
             </button>
-            <button class="tool @(tool == BoardTool.Select ? "on" : "")" title="Select and move" aria-label="Select and move" @onclick="() => tool = BoardTool.Select">
+            <button class="tool @(tool == BoardTool.Select ? "on" : "")" title="Select and move (V)" aria-label="Select and move" data-key="v" @onclick="() => tool = BoardTool.Select">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3l14 8-6 1.5L10 19z" /></svg>
             </button>
             <span class="divider"></span>
-            <button class="tool @(tool == card ? "on" : "")" title="Card" aria-label="Card" @onclick="() => tool = card">
+            <button class="tool @(tool == card ? "on" : "")" title="Card (R)" aria-label="Card" data-key="r" @onclick="() => tool = card">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="6" width="17" height="12" rx="2.5" /></svg>
             </button>
-            <button class="tool @(tool == arrow ? "on" : "")" title="Arrow" aria-label="Arrow" @onclick="() => tool = arrow">
+            <button class="tool @(tool == arrow ? "on" : "")" title="Arrow (A)" aria-label="Arrow" data-key="a" @onclick="() => tool = arrow">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15M14 7l5 5-5 5" /></svg>
             </button>
-            <button class="tool @(tool == pen ? "on" : "")" title="Pen" aria-label="Pen" @onclick="() => tool = pen">
+            <button class="tool @(tool == pen ? "on" : "")" title="Pen (P)" aria-label="Pen" data-key="p" @onclick="() => tool = pen">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4z" /></svg>
             </button>
-            <button class="tool @(tool == note ? "on" : "")" title="Sticky note" aria-label="Sticky note" @onclick="() => tool = note">
+            <button class="tool @(tool == note ? "on" : "")" title="Sticky note (N)" aria-label="Sticky note" data-key="n" @onclick="() => tool = note">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v10l-6 6H4zM14 20v-6h6" /></svg>
             </button>
             <span class="divider"></span>
@@ -56,6 +59,23 @@
         </nav>
 
         <p class="hint">@(tool switch { BoardTool.SelectTool => "Click to select, drag to move, double click to edit text", BoardTool.CreateTool when tool == note => "Drag out a note, then write on it", BoardTool.CreateTool => "Drag out a card", BoardTool.ConnectTool => "Click two things to connect them", BoardTool.DrawTool => "Draw freehand", _ => "Pick a tool to start drawing" })</p>
+
+        <nav class="view panel" aria-label="Zoom and history">
+            <button class="tool" title="Zoom out" aria-label="Zoom out" @onclick="() => zoom = Math.Max(0.1, Math.Round(zoom / 1.25, 2))">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12" /></svg>
+            </button>
+            <button class="zoom" title="Back to the whole view" @onclick="() => zoom = 1">@($"{zoom:P0}")</button>
+            <button class="tool" title="Zoom in" aria-label="Zoom in" @onclick="() => zoom = Math.Min(5, Math.Round(zoom * 1.25, 2))">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12M12 6v12" /></svg>
+            </button>
+            <span class="divider"></span>
+            <button class="tool" title="Undo (Ctrl+Z)" aria-label="Undo" disabled="@(view?.CanUndo != true)" @onclick="() => view?.Undo() ?? Task.CompletedTask">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11" /></svg>
+            </button>
+            <button class="tool" title="Redo (Ctrl+Shift+Z)" aria-label="Redo" disabled="@(view?.CanRedo != true)" @onclick="() => view?.Redo() ?? Task.CompletedTask">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 14l5-5-5-5M20 9H9.5a5.5 5.5 0 0 0 0 11H13" /></svg>
+            </button>
+        </nav>
 
         <nav class="steps panel" aria-label="Steps">
             <button class="tool" title="Previous step" aria-label="Previous step" disabled="@(step is null)" @onclick="() => step = step > 0 ? step - 1 : null">
@@ -93,40 +113,16 @@
 @code {
     private const string Key = "astravisual-sample-board";
 
-    // The demo board: how a web app finds its data, with a cache in front of the database, notes, a pen mark and steps to
-    // present it.
-    private const string Demo = """
-        {
-          "title": "Where the app looks",
-          "canvas": { "width": 1300, "height": 560 },
-          "components": [
-            { "type": "card", "id": "browser", "at": { "x": 60, "y": 40 }, "label": "Browser", "detail": "Chrome on a laptop" },
-            { "type": "card", "id": "app", "at": { "x": 60, "y": 300 }, "label": "App server", "detail": "Node.js on port 3000" },
-            { "type": "card", "id": "cache", "at": { "x": 520, "y": 300 }, "label": "Cache", "detail": "Redis, in memory", "colour": "blue" },
-            { "type": "card", "id": "database", "at": { "x": 980, "y": 295 }, "size": { "width": 240, "height": 130 }, "label": "Database", "detail": "Postgres, on disk", "colour": "violet" },
-            { "type": "arrow", "id": "requests", "from": "browser", "to": "app", "label": "requests" },
-            { "type": "arrow", "id": "asks", "from": "app", "to": "cache", "label": "asks" },
-            { "type": "arrow", "id": "miss", "from": "cache", "to": "database", "label": "on a miss", "colour": "red" },
-            { "type": "arrow", "id": "fills", "from": "database", "to": "cache", "via": { "x": 850, "y": 500 }, "label": "fills", "colour": "green" },
-            { "type": "note", "id": "try", "at": { "x": 340, "y": 36 }, "size": { "width": 230, "height": 130 }, "text": "Try it: double click a card to rename it, or pick the pen and circle something." },
-            { "type": "note", "id": "fast", "at": { "x": 1010, "y": 60 }, "size": { "width": 200, "height": 130 }, "text": "A hit is about 100 times faster than a trip to disk.", "colour": "pink" },
-            { "type": "stroke", "id": "circle", "colour": "red", "points": [{"x":748.0,"y":314.0},{"x":754.6,"y":324.9},{"x":760.7,"y":335.7},{"x":767.3,"y":346.8},{"x":772.9,"y":358.5},{"x":774.8,"y":370.9},{"x":770.8,"y":383.0},{"x":761.6,"y":394.0},{"x":749.4,"y":403.8},{"x":736.1,"y":412.9},{"x":722.0,"y":421.4},{"x":706.0,"y":428.9},{"x":687.6,"y":434.0},{"x":667.6,"y":436.2},{"x":647.6,"y":436.3},{"x":628.4,"y":435.9},{"x":609.2,"y":435.9},{"x":589.5,"y":435.8},{"x":569.3,"y":434.1},{"x":550.2,"y":429.6},{"x":533.5,"y":422.6},{"x":518.9,"y":413.9},{"x":505.4,"y":404.7},{"x":492.7,"y":394.9},{"x":482.3,"y":384.0},{"x":476.5,"y":371.9},{"x":476.5,"y":359.2},{"x":481.3,"y":346.9},{"x":487.8,"y":335.4},{"x":494.1,"y":324.2},{"x":500.3,"y":313.0},{"x":508.6,"y":302.0},{"x":520.5,"y":292.2},{"x":535.7,"y":283.9},{"x":552.6,"y":277.1},{"x":570.1,"y":270.6},{"x":588.4,"y":264.3},{"x":608.3,"y":259.1},{"x":629.8,"y":256.5},{"x":651.6,"y":257.6},{"x":672.1,"y":261.9},{"x":690.8,"y":267.7},{"x":708.5,"y":273.8},{"x":725.7,"y":280.2},{"x":741.6,"y":287.6},{"x":754.7,"y":296.7},{"x":764.1,"y":307.1},{"x":770.7,"y":318.0},{"x":776.8,"y":328.8}] }
-          ],
-          "steps": [
-            { "title": "A request comes in", "camera": ["browser", "app"], "actions": [ { "do": "highlight", "components": ["app"] }, { "do": "popup", "at": "app", "text": "Every page load asks the app for data." } ] },
-            { "title": "Ask the cache first", "camera": ["app", "cache"], "notes": "Memory answers in under a millisecond.", "actions": [ { "do": "highlight", "components": ["cache"] }, { "do": "popup", "at": "cache", "text": "Memory answers in under a millisecond." } ] },
-            { "title": "On a miss, go to disk", "camera": ["cache", "database"], "actions": [ { "do": "highlight", "components": ["miss", "database"] }, { "do": "popup", "at": "database", "text": "Disk takes around ten milliseconds." } ] },
-            { "title": "Keep a copy", "camera": ["cache", "database"], "actions": [ { "do": "highlight", "components": ["fills", "cache"] } ] },
-            { "title": "The whole picture" }
-          ]
-        }
-        """;
-
     private BoardSpec? board;
     private IReadOnlyList<Problem> problems = [];
     private BoardTool? tool = BoardTool.Select;
     private IReadOnlyList<string> selected = [];
     private int? step;
+    private double zoom = 1;
+    private Board? view;
+
+    // Whether the page is showing a change from the live board, which it shouldn't hand back as its own.
+    private bool following;
 
     // The colour new things are made in and the last swatch picked, or null for ink.
     private Palette? colour;
@@ -136,42 +132,64 @@
     private readonly BoardTool pen;
     private readonly BoardTool note;
 
+    // The key that picks each tool, shown in a corner of its button; h takes the tool away, to only look.
+    private readonly IReadOnlyDictionary<string, BoardTool?> shortcuts;
+
     public Studio()
     {
         card = BoardTool.Create((id, at, size) => new CardSpec { Id = id, At = at, Size = size, Label = "New card", Colour = colour });
         arrow = BoardTool.Connect((id, from, to) => new ArrowSpec { Id = id, From = from, To = to, Colour = colour });
         pen = BoardTool.Draw((id, points) => new StrokeSpec { Id = id, Points = points, Colour = colour });
         note = BoardTool.Create((id, at, size) => new NoteSpec { Id = id, At = at, Size = size, Text = "", Colour = colour }, edit: true);
+        shortcuts = new Dictionary<string, BoardTool?> { ["v"] = BoardTool.Select, ["r"] = card, ["a"] = arrow, ["p"] = pen, ["n"] = note, ["h"] = null };
     }
 
-    // The browser's storage is only there once the page is interactive, so the saved board is read after the first render,
-    // falling back to the demo board when there is none or it no longer reads.
+    // The browser's storage is only there once the page is interactive, so the saved board is read after the first render.
+    // It only comes back while nobody has changed the live board yet; after that, the live board wins.
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (!firstRender)
             return;
 
         var saved = await JS.InvokeAsync<string?>("localStorage.getItem", Key);
-        var read = saved is null ? null : Check(saved) as ReadResult<BoardSpec>.Read;
-        var demo = Check(Demo);
+        var read = saved is null || Live.Touched ? null : Live.Check(saved) as ReadResult<BoardSpec>.Read;
 
-        board = read?.Spec ?? (demo as ReadResult<BoardSpec>.Read)?.Spec;
-        problems = read is null && demo is ReadResult<BoardSpec>.Failed failed ? failed.Problems : [];
+        if (read is not null)
+            Live.Show(read.Spec, this);
+
+        board = Live.Board;
+        step = Live.Step;
+        problems = board is null && Live.Check(DemoBoard.Json) is ReadResult<BoardSpec>.Failed failed ? failed.Problems : [];
+        Live.Changed += Follow;
         StateHasChanged();
     }
 
-    private ReadResult<BoardSpec> Check(string json)
+    // Another page or the AI changed the live board. A new change goes through the board, so it can be undone here; each
+    // further piece of the AI's drawing just shows, so one undo takes the whole drawing back.
+    private void Follow(object? by, bool continues)
     {
-        try
-        {
-            using var document = JsonDocument.Parse(json);
+        if (by == this)
+            return;
 
-            return Checker.Check(document.RootElement);
-        }
-        catch (JsonException exception)
+        _ = InvokeAsync(async () =>
         {
-            return ReadResult<BoardSpec>.Fail("", exception.Message);
-        }
+            var changed = Live.Board;
+
+            following = true;
+
+            if (changed is not null && view is not null && !continues && !ReferenceEquals(changed, board))
+                await view.Change(changed);
+
+            if (changed is not null && continues)
+            {
+                board = changed;
+                await Save();
+            }
+
+            following = false;
+            step = Live.Step;
+            StateHasChanged();
+        });
     }
 
     private async Task Save()
@@ -179,26 +197,38 @@
         if (board is null)
             return;
 
+        if (!following)
+            Live.Show(board, this);
+
         await JS.InvokeVoidAsync("localStorage.setItem", Key, Writer.Write(board));
     }
 
     private async Task Reset()
     {
         await JS.InvokeVoidAsync("localStorage.removeItem", Key);
-        board = (Check(Demo) as ReadResult<BoardSpec>.Read)?.Spec;
+        board = (Live.Check(DemoBoard.Json) as ReadResult<BoardSpec>.Read)?.Spec;
         selected = [];
         step = null;
+
+        if (board is not null)
+            Live.Show(board, this);
+
+        Live.Play(null, this);
     }
 
-    // Picking a swatch colours what is made next, and recolours what is selected.
+    public void Dispose()
+    {
+        Live.Changed -= Follow;
+    }
+
+    // Picking a swatch colours what is made next, and recolours what is selected through the board, so it can be undone.
     private async Task Pick(Palette swatch)
     {
         colour = swatch == Palette.Ink ? null : swatch;
 
-        if (board is null || selected.Count == 0)
+        if (board is null || view is null || selected.Count == 0)
             return;
 
-        board = board with { Components = [.. board.Components.Select(component => selected.Contains(component.Id) ? component with { Colour = colour } : component)] };
-        await Save();
+        await view.Change(board with { Components = [.. board.Components.Select(component => selected.Contains(component.Id) ? component with { Colour = colour } : component)] });
     }
 }
