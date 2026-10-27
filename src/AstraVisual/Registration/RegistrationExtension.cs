@@ -25,6 +25,7 @@ public static class RegistrationExtension
             services.TryAddSingleton<StepReader>();
             services.TryAddSingleton<BoardReader>();
             services.TryAddSingleton<BoardWriter>();
+            services.TryAddSingleton<BoardGuide>();
             services.TryAddSingleton<BoardValidator>();
             services.TryAddSingleton<BoardChecker>();
             services.TryAddSingleton<BoardDeleter>();
@@ -48,14 +49,15 @@ public static class RegistrationExtension
         /// and, when given, checked with <paramref name="validator"/> and with <paramref name="references"/> saying which
         /// fields hold component ids, and drawn as a line when <paramref name="line"/> is given, or as a freehand stroke
         /// when <paramref name="stroke"/> is.
+        /// What the AI reads about it comes from <paramref name="descriptor"/> when given.
         /// </summary>
         /// <typeparam name="TSpec">The record the component's JSON is read into.</typeparam>
-        public IServiceCollection AddComponent<TSpec>(string name, JsonTypeInfo<TSpec> json, IValidator<TSpec>? validator = null, SpecReferences<TSpec>? references = null, SpecLine<TSpec>? line = null, SpecStroke<TSpec>? stroke = null) where TSpec : ComponentSpec
+        public IServiceCollection AddComponent<TSpec>(string name, JsonTypeInfo<TSpec> json, IValidator<TSpec>? validator = null, SpecReferences<TSpec>? references = null, SpecLine<TSpec>? line = null, SpecStroke<TSpec>? stroke = null, SpecDescriptor<TSpec>? descriptor = null) where TSpec : ComponentSpec
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(name);
             ArgumentNullException.ThrowIfNull(json);
 
-            services.AddSingleton<ComponentRegistration>(new ComponentRegistration<TSpec> { Name = name, Json = json, Validator = validator, References = references, Line = line, Stroke = stroke });
+            services.AddSingleton<ComponentRegistration>(new ComponentRegistration<TSpec> { Name = name, Json = json, Validator = validator, References = references, Line = line, Stroke = stroke, Descriptor = descriptor });
 
             return services;
         }
@@ -66,16 +68,17 @@ public static class RegistrationExtension
         /// <paramref name="name"/>, read with <paramref name="json"/> and, when given, checked with
         /// <paramref name="validator"/> and with <paramref name="references"/> saying which fields hold component ids. With
         /// <paramref name="line"/> it is drawn as a line instead, with the view as its label in the middle.
+        /// What the AI reads about it comes from <paramref name="descriptor"/> when given.
         /// </summary>
         /// <typeparam name="TSpec">The record the component's JSON is read into.</typeparam>
         /// <typeparam name="TView">The Razor view that draws the component's words.</typeparam>
-        public IServiceCollection AddComponent<TSpec, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] TView>(string name, JsonTypeInfo<TSpec> json, Size defaultSize, IValidator<TSpec>? validator = null, SpecReferences<TSpec>? references = null, Outline outline = Outline.Rectangle, SpecLine<TSpec>? line = null) where TSpec : ComponentSpec where TView : ComponentView<TSpec>
+        public IServiceCollection AddComponent<TSpec, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] TView>(string name, JsonTypeInfo<TSpec> json, Size defaultSize, IValidator<TSpec>? validator = null, SpecReferences<TSpec>? references = null, Outline outline = Outline.Rectangle, SpecLine<TSpec>? line = null, SpecDescriptor<TSpec>? descriptor = null) where TSpec : ComponentSpec where TView : ComponentView<TSpec>
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(name);
             ArgumentNullException.ThrowIfNull(json);
             ArgumentNullException.ThrowIfNull(defaultSize);
 
-            services.AddSingleton<ComponentRegistration>(new ComponentRegistration<TSpec> { Name = name, Json = json, Validator = validator, References = references, View = typeof(TView), DefaultSize = defaultSize, Outline = outline, Line = line });
+            services.AddSingleton<ComponentRegistration>(new ComponentRegistration<TSpec> { Name = name, Json = json, Validator = validator, References = references, View = typeof(TView), DefaultSize = defaultSize, Outline = outline, Line = line, Descriptor = descriptor });
 
             return services;
         }
@@ -84,14 +87,15 @@ public static class RegistrationExtension
         /// Registers a type of step action, found in JSON by <paramref name="name"/>, read with <paramref name="json"/>
         /// and, when given, checked with <paramref name="validator"/> and with <paramref name="references"/> saying which
         /// fields hold component ids, applying the effects <paramref name="effects"/> says while its step plays.
+        /// What the AI reads about it comes from <paramref name="descriptor"/> when given.
         /// </summary>
         /// <typeparam name="TSpec">The record the action's JSON is read into.</typeparam>
-        public IServiceCollection AddStepAction<TSpec>(string name, JsonTypeInfo<TSpec> json, IValidator<TSpec>? validator = null, SpecReferences<TSpec>? references = null, StepEffects<TSpec>? effects = null) where TSpec : StepActionSpec
+        public IServiceCollection AddStepAction<TSpec>(string name, JsonTypeInfo<TSpec> json, IValidator<TSpec>? validator = null, SpecReferences<TSpec>? references = null, StepEffects<TSpec>? effects = null, SpecDescriptor<TSpec>? descriptor = null) where TSpec : StepActionSpec
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(name);
             ArgumentNullException.ThrowIfNull(json);
 
-            services.AddSingleton<StepActionRegistration>(new StepActionRegistration<TSpec> { Name = name, Json = json, Validator = validator, References = references, Effects = effects });
+            services.AddSingleton<StepActionRegistration>(new StepActionRegistration<TSpec> { Name = name, Json = json, Validator = validator, References = references, Effects = effects, Descriptor = descriptor });
 
             return services;
         }
@@ -102,16 +106,17 @@ public static class RegistrationExtension
         /// <paramref name="name"/>, read with <paramref name="json"/> and, when given, checked with
         /// <paramref name="validator"/> and <paramref name="references"/>, applying the effects <paramref name="effects"/>
         /// says.
+        /// What the AI reads about it comes from <paramref name="descriptor"/> when given.
         /// </summary>
         /// <typeparam name="TSpec">The record the action's JSON is read into.</typeparam>
         /// <typeparam name="TView">The Razor view that draws the action.</typeparam>
-        public IServiceCollection AddStepAction<TSpec, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] TView>(string name, JsonTypeInfo<TSpec> json, Size defaultSize, IValidator<TSpec>? validator = null, SpecReferences<TSpec>? references = null, StepEffects<TSpec>? effects = null, SpecPlace<TSpec>? place = null) where TSpec : StepActionSpec where TView : StepActionView<TSpec>
+        public IServiceCollection AddStepAction<TSpec, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] TView>(string name, JsonTypeInfo<TSpec> json, Size defaultSize, IValidator<TSpec>? validator = null, SpecReferences<TSpec>? references = null, StepEffects<TSpec>? effects = null, SpecPlace<TSpec>? place = null, SpecDescriptor<TSpec>? descriptor = null) where TSpec : StepActionSpec where TView : StepActionView<TSpec>
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(name);
             ArgumentNullException.ThrowIfNull(json);
             ArgumentNullException.ThrowIfNull(defaultSize);
 
-            services.AddSingleton<StepActionRegistration>(new StepActionRegistration<TSpec> { Name = name, Json = json, Validator = validator, References = references, Effects = effects, Place = place, View = typeof(TView), DefaultSize = defaultSize });
+            services.AddSingleton<StepActionRegistration>(new StepActionRegistration<TSpec> { Name = name, Json = json, Validator = validator, References = references, Effects = effects, Place = place, View = typeof(TView), DefaultSize = defaultSize, Descriptor = descriptor });
 
             return services;
         }

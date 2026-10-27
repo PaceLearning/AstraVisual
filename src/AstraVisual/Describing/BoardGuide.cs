@@ -1,0 +1,185 @@
+using System.Buffers;
+using System.Text;
+using System.Text.Json;
+
+namespace AstraVisual;
+
+/// <summary>
+/// Writes the guide the AI reads before it writes a board: the board's own format, the fields every component has, then
+/// each piece the app registered, with what it is for, what its fields mean and an example, from its descriptor.
+/// </summary>
+/// <remarks>Builds the guide from the pieces in <paramref name="components"/> and <paramref name="stepActions"/>.</remarks>
+public sealed class BoardGuide(ComponentCatalog components, StepActionCatalog stepActions)
+{
+    private readonly ComponentCatalog _components = components;
+    private readonly StepActionCatalog _stepActions = stepActions;
+
+    /// <summary>The whole guide, as text for the AI.</summary>
+    public string Write()
+    {
+        var colours = string.Join(", ", Enum.GetNames<Palette>().Select(name => name.ToLowerInvariant()));
+        var guide = new StringBuilder();
+
+        guide.AppendLine("""
+            # Writing an AstraVisual board
+
+            A board is one JSON object:
+            { "title": "...", "canvas": { "width": 1200, "height": 600 }, "components": [ ... ], "steps": [ ... ] }
+
+            - "title" (text, optional): the board's title.
+            - "canvas" (a size, optional): how big the board is, in board units; without one, it grows to fit what is on it.
+            - "components" (a list, required): everything drawn on the board.
+            - "steps" (a list, optional): the steps that play the board one after another, like slides.
+
+            Places and sizes are in board units, with x across and y down from the top left of the board.
+
+            ## Every component
+
+            A component is a JSON object named by "type", with these fields besides its own:
+            - "id" (text, required): its id, unique on the board, which lines and steps use to point at it.
+            - "at" (a place, optional): where its top left corner sits; without one, the board lays it out.
+            - "size" (a size, optional): how big it is; without one, its type's default size.
+            """);
+        guide.AppendLine($"""- "colour" (a colour name, optional): one of {colours}; without one, ink.""");
+        guide.AppendLine();
+        guide.AppendLine("## Components");
+
+        foreach (var registration in _components.All)
+        {
+            var piece = registration.Describe();
+
+            guide.AppendLine();
+            guide.AppendLine($"""### "{piece.Name}" """.TrimEnd());
+
+            if (piece.Purpose is not null)
+                guide.AppendLine(piece.Purpose);
+
+            foreach (var field in piece.Fields)
+                guide.AppendLine($"""- "{field.Name}" ({Words(field.Type)}, {(field.Required ? "required" : "optional")}){(field.Meaning is null ? "" : ": " + field.Meaning)}""");
+
+            if (piece.Example is { } example)
+                guide.AppendLine($"Example: {Written("type", piece.Name, example)}");
+        }
+
+        guide.AppendLine("""
+
+            ## Steps
+
+            A step is a JSON object:
+            - "title" (text, optional): its title, shown in the presentation's outline.
+            - "notes" (text, optional): notes for whoever presents it, never shown on the board.
+            - "camera" (a list of component ids, optional): the components the step is about, which the camera frames; without one, the whole board.
+            - "actions" (a list, optional): what happens while the step plays, each a JSON object named by "do".
+
+            ## Step actions
+            """);
+
+        foreach (var registration in _stepActions.All)
+        {
+            var piece = registration.Describe();
+
+            guide.AppendLine();
+            guide.AppendLine($"""### "{piece.Name}" """.TrimEnd());
+
+            if (piece.Purpose is not null)
+                guide.AppendLine(piece.Purpose);
+
+            foreach (var field in piece.Fields)
+                guide.AppendLine($"""- "{field.Name}" ({Words(field.Type)}, {(field.Required ? "required" : "optional")}){(field.Meaning is null ? "" : ": " + field.Meaning)}""");
+
+            if (piece.Example is { } example)
+                guide.AppendLine($"Example: {Written("do", piece.Name, example)}");
+        }
+
+        guide.AppendLine("""
+
+            ## Checking
+
+            Every board is checked before anyone sees it: ids are unique, every id a piece points at is on the board, and each
+            piece follows its own rules. Each problem comes back at its path, such as steps[1].actions[0].components[0],
+            written as a fix.
+            """);
+
+        return guide.ToString();
+    }
+
+    // A type in words the AI reads, such as "a list, each a place" for a list of points.
+    private static string Words(Type type)
+    {
+        var inner = Nullable.GetUnderlyingType(type) ?? type;
+        var lists = new[] { typeof(IReadOnlyList<>), typeof(IReadOnlyCollection<>), typeof(IEnumerable<>), typeof(IList<>), typeof(List<>) };
+        var item = inner.IsArray ? inner.GetElementType() : inner.IsGenericType && lists.Contains(inner.GetGenericTypeDefinition()) ? inner.GetGenericArguments()[0] : null;
+
+        if (item == typeof(string))
+            return "a list of text";
+
+        if (item is not null)
+            return $"a list, each {Words(item)}";
+
+        return inner switch
+        {
+            _ when inner == typeof(string) => "text",
+            _ when inner == typeof(bool) => "true or false",
+            _ when inner == typeof(double) || inner == typeof(int) || inner == typeof(float) || inner == typeof(long) => "a number",
+            _ when inner == typeof(Point) => """a place, { "x": 100, "y": 50 }""",
+            _ when inner == typeof(Size) => """a size, { "width": 200, "height": 110 }""",
+            _ when inner == typeof(Anchor) => """a component id, such as "cache", or a place""",
+            _ when inner == typeof(Palette) => "a colour name",
+            _ when inner == typeof(StrokePoint) => """a point, { "x": 100, "y": 50, "pressure": 0.5 } with pressure optional""",
+            _ when inner.IsEnum => $"one of {string.Join(", ", Enum.GetNames(inner).Select(name => name.ToLowerInvariant()))}",
+            _ => inner.Name,
+        };
+    }
+
+    // An example written on one line the way the AI writes it: its name, then its id, then the rest, leaving out fields
+    // without a value at every depth, such as a stroke point's missing pressure.
+    private static string Written(string key, string name, JsonElement example)
+    {
+        var buffer = new ArrayBufferWriter<byte>();
+        using var writer = new Utf8JsonWriter(buffer);
+
+        static void Copy(JsonElement value, Utf8JsonWriter writer)
+        {
+            if (value.ValueKind == JsonValueKind.Array)
+            {
+                writer.WriteStartArray();
+
+                foreach (var each in value.EnumerateArray())
+                    Copy(each, writer);
+
+                writer.WriteEndArray();
+                return;
+            }
+
+            if (value.ValueKind != JsonValueKind.Object)
+            {
+                value.WriteTo(writer);
+                return;
+            }
+
+            writer.WriteStartObject();
+
+            foreach (var property in value.EnumerateObject().Where(property => property.Value.ValueKind != JsonValueKind.Null))
+            {
+                writer.WritePropertyName(property.Name);
+                Copy(property.Value, writer);
+            }
+
+            writer.WriteEndObject();
+        }
+
+        writer.WriteStartObject();
+        writer.WriteString(key, name);
+
+        foreach (var property in example.EnumerateObject().Where(property => property.Value.ValueKind != JsonValueKind.Null).OrderBy(property => property.Name == "id" ? 0 : 1))
+        {
+            writer.WritePropertyName(property.Name);
+            Copy(property.Value, writer);
+        }
+
+        writer.WriteEndObject();
+        writer.Flush();
+
+        return Encoding.UTF8.GetString(buffer.WrittenSpan);
+    }
+}

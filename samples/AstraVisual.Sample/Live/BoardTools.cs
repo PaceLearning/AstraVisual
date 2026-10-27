@@ -5,51 +5,35 @@ using ModelContextProtocol.Server;
 namespace AstraVisual.Sample;
 
 /// <summary>
-/// The sample's MCP tools, which let an AI read and change the live board every open app page shows. Only a demo: the
-/// library's own MCP server will describe each app's pieces from their registrations instead of a written guide.
+/// The sample's MCP tools, which let an AI read and change the live board every open app page shows. Only a demo; the
+/// guide they hand the AI is the library's, written from each piece's descriptor.
 /// </summary>
-/// <remarks>Builds the tools over <paramref name="live"/>, checking boards with <paramref name="checker"/> and writing them with <paramref name="writer"/>.</remarks>
+/// <remarks>
+/// Builds the tools over <paramref name="live"/>, checking boards with <paramref name="checker"/>, writing them with
+/// <paramref name="writer"/> and describing them with <paramref name="guide"/>.
+/// </remarks>
 [McpServerToolType]
-public sealed class BoardTools(LiveBoard live, BoardChecker checker, BoardWriter writer)
+public sealed class BoardTools(LiveBoard live, BoardChecker checker, BoardWriter writer, BoardGuide guide)
 {
-    private const string Guide = """
-        AstraVisual board, as drawn in the sample app. A board is JSON:
-        { "title": "...", "canvas": { "width": 1300, "height": 560 }, "components": [ ... ], "steps": [ ... ] }
+    // How to use these tools, after the guide the library writes from each piece's descriptor.
+    private const string Work = """
+        ## Working on the live board
 
-        Positions and sizes are in board units, with x across and y down from the top left of the canvas. Every component
-        has a unique "id", and may have "at": { "x", "y" } (its top left corner), "size": { "width", "height" } and
-        "colour", one of: ink, gray, red, orange, yellow, green, teal, blue, violet, pink (ink when left out).
-
-        Components, named by "type":
-        - card: a box for one thing. "label" (at most 30 characters), "detail" (a short second line, at most 60). Default
-          size 200 by 110. Without "at" the board lays cards out in a row.
-        - arrow: a line between two things. "from" and "to" are each a component id, such as "cache", or a place
-          { "x", "y" }. "label" (optional, sits on the middle), "via" (optional place the arrow bends through). An arrow
-          has no "at" or "size".
-        - note: a sticky note. "text" (at most 200 characters, may have line breaks). Default size 160 by 160, filled
-          yellow unless it has a colour. A person can close a note down to a tab: it then has "closed": true, "size"
-          150 by 40, and "openSize", the size it opens back to.
-        - stroke: a freehand pen mark. "points": [ { "x", "y", "pressure" (optional, 0 to 1) }, ... ].
-
-        Steps play one after another like slides. Each step may have "title", "notes" (for the presenter only), "camera"
-        (the component ids the step frames; without one, the whole board) and "actions", each named by "do":
-        - highlight: "components", a list of component ids to emphasize while the step plays.
-        - popup: "at", a component id the popup shows beside (or a place), and "text" (at most 120 characters).
-
-        Work like this: get_board to see what is there, change the JSON, check_board until it has no problems, then
-        set_board. Keep the ids of things you don't mean to change, so arrows and steps that point at them still work.
-        Everyone with the app open sees the change at once, and can undo it with Ctrl+Z.
+        Use get_board to see what is there, change the JSON, check_board until it has no problems, then set_board. Keep
+        the ids of things you don't mean to change, so arrows and steps that point at them still work. Everyone with the
+        app open watches the new pieces drawn one after another, and can undo the whole change with Ctrl+Z.
         """;
 
     private readonly LiveBoard _live = live;
     private readonly BoardChecker _checker = checker;
     private readonly BoardWriter _writer = writer;
+    private readonly BoardGuide _guide = guide;
 
     /// <summary>How to write a board for the sample app.</summary>
     [McpServerTool(Name = "get_guide", ReadOnly = true), Description("How to write a board for the AstraVisual sample app: the components, colours, steps and step actions it knows. Read this before writing a board.")]
-    public static string GetGuide()
+    public string GetGuide()
     {
-        return Guide;
+        return $"{_guide.Write()}\n{Work}";
     }
 
     /// <summary>The live board as JSON, with the step playing.</summary>

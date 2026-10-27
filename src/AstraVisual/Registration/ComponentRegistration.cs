@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
@@ -38,6 +39,9 @@ public abstract record ComponentRegistration
     /// of this registration's type.
     /// </summary>
     public abstract JsonElement? Write(ComponentSpec spec);
+
+    /// <summary>What the AI reads about this piece: its name, what it is for, its own fields and an example.</summary>
+    public abstract PieceDescription Describe();
 
     /// <summary>Checks <paramref name="spec"/> against this type's own rules, giving back what is wrong at <paramref name="path"/>.</summary>
     public abstract IReadOnlyList<Problem> Validate(ComponentSpec spec, string path);
@@ -92,6 +96,9 @@ public sealed record ComponentRegistration<TSpec> : ComponentRegistration where 
     /// <summary>Makes the component a freehand stroke through a list of points, such as a pen mark.</summary>
     public SpecStroke<TSpec>? Stroke { get; init; }
 
+    /// <summary>What the component is for and what its fields mean, for the AI; without it, only its fields' names and types are known.</summary>
+    public SpecDescriptor<TSpec>? Descriptor { get; init; }
+
     /// <inheritdoc/>
     public override Type Spec => typeof(TSpec);
 
@@ -112,6 +119,19 @@ public sealed record ComponentRegistration<TSpec> : ComponentRegistration where 
     public override JsonElement? Write(ComponentSpec spec)
     {
         return spec is TSpec typed ? JsonSerializer.SerializeToElement(typed, Json) : null;
+    }
+
+    /// <inheritdoc/>
+    public override PieceDescription Describe()
+    {
+        // The fields every component has are described once, by the guide.
+        var fields = Json.Properties
+            .Where(property => property.AttributeProvider is not MemberInfo { DeclaringType: var declaring } || declaring != typeof(ComponentSpec))
+            .Select(property => new FieldDescription(property.Name, property.PropertyType, property.IsRequired, property.AttributeProvider is MemberInfo member ? Descriptor?.Fields.GetValueOrDefault(member.Name) : null))
+            .ToList();
+        JsonElement? example = Descriptor?.ExampleSpec is { } shown ? JsonSerializer.SerializeToElement(shown, Json) : null;
+
+        return new PieceDescription(Name, Descriptor?.Purpose, fields, example);
     }
 
     /// <inheritdoc/>
