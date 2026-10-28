@@ -236,6 +236,23 @@
     letter-spacing: 0.06em;
 }
 
+/* The state picker reads as the state's title, and opens to the list of states to jump to. */
+.where select {
+    max-width: 220px;
+    padding: 1px 4px;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--av-fg);
+    font: inherit;
+    text-align: center;
+    cursor: pointer;
+}
+
+.where select:hover {
+    background: var(--av-accent-soft);
+}
+
 .problems {
     left: 16px;
     bottom: 80px;

@@ -1,0 +1,45 @@
+.choose {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    height: 100%;
+    box-sizing: border-box;
+    padding: 8px 12px 10px;
+    border-radius: 8px;
+    background: var(--av-surface);
+    color: var(--av-fg);
+    box-shadow: var(--av-sticky-shadow);
+    font-family: var(--av-hand);
+    font-size: 16px;
+}
+
+.choose p {
+    margin: 0 0 2px;
+}
+
+.choose button {
+    padding: 4px 10px;
+    border: 1.5px solid var(--av-accent);
+    border-radius: 6px;
+    background: var(--av-paper);
+    color: var(--av-fg);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.choose button:hover:not(:disabled) {
+    background: var(--av-accent-soft);
+}
+
+.choose button:disabled {
+    border-color: var(--av-muted);
+    color: var(--av-muted);
+    cursor: default;
+}
+
+.choose button.chosen {
+    border-color: var(--av-accent);
+    background: var(--av-accent-soft);
+    color: var(--av-fg);
+}

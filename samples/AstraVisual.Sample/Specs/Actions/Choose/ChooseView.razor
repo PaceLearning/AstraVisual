@@ -1,0 +1,24 @@
+@namespace AstraVisual.Sample
+@using Microsoft.AspNetCore.Components.Web
+@inherits StepActionView<ChooseSpec>
+
+@* A question card beside the component; the board places it and shows it only on its state. The reader answers once:
+   the pressed button stays marked and the others are switched off. *@
+<div class="choose">
+    <p>@Spec.Text</p>
+    @foreach (var option in Spec.Options)
+    {
+        <button class="@(option == chosen ? "chosen" : null)" disabled="@(chosen is not null)" @onclick="() => Choose(option)">@option</button>
+    }
+</div>
+
+@code {
+    private string? chosen;
+
+    private async Task Choose(string option)
+    {
+        chosen = option;
+        await Raise(new Answered(option));
+        await Done();
+    }
+}

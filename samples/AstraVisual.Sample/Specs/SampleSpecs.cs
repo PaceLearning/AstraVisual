@@ -3,13 +3,14 @@ using Microsoft.Extensions.DependencyInjection;
 namespace AstraVisual.Sample;
 
 /// <summary>
-/// Registers every piece the sample puts on a board: its components, its step actions and the effects they apply.
+/// Registers every piece the sample puts on a board: its components, its step actions, the effects they apply and the
+/// events they raise.
 /// </summary>
 public static class SampleSpecs
 {
     extension(IServiceCollection services)
     {
-        /// <summary>Registers the sample's components, step actions and effects, after <c>AddAstraVisual</c>.</summary>
+        /// <summary>Registers the sample's components, step actions, effects and events, after <c>AddAstraVisual</c>.</summary>
         public IServiceCollection AddSampleSpecs()
         {
             // The effects the sample's step actions apply, beyond the library's Emphasize.
@@ -28,6 +29,10 @@ public static class SampleSpecs
             services.AddEffect<Pick>();
             services.AddEffect<Hidden>();
             services.AddEffect<MoveTo>();
+
+            // The events the sample's pieces raise, beyond the library's next, entered, clicked and done.
+            services.AddEvent<Answered, AnsweredMatch>("answered", SampleJson.Default.AnsweredMatch,
+                validator: new AnsweredMatchValidator(), descriptor: new AnsweredDescriptor());
 
             // Boxes with words in them.
             services.AddComponent<CardSpec, CardView>("card", SampleJson.Default.CardSpec, CardSpec.DefaultSize, new CardSpecValidator(), descriptor: new CardSpecDescriptor());
@@ -72,16 +77,22 @@ public static class SampleSpecs
             services.AddStepAction<PointSpec, PointView>("point", SampleJson.Default.PointSpec, PointSpec.DefaultSize, new PointSpecValidator(), place: new PointSpecPlace(), descriptor: new PointSpecDescriptor());
             services.AddStepAction<NumberSpec, NumberView>("number", SampleJson.Default.NumberSpec, NumberSpec.DefaultSize, new NumberSpecValidator(), place: new NumberSpecPlace(), descriptor: new NumberSpecDescriptor());
 
-            // Step actions that apply an effect to components.
+            // Step actions that ask the reader something and raise an event with the answer.
+            services.AddStepAction<ChooseSpec, ChooseView>("choose", SampleJson.Default.ChooseSpec, ChooseSpec.DefaultSize, new ChooseSpecValidator(),
+                place: new ChooseSpecPlace(), descriptor: new ChooseSpecDescriptor(), raises: [typeof(Answered)], reportsDone: true);
+
+            // Step actions that apply an effect to components. Those whose animation plays once (shake, bounce, appear,
+            // strike, mark) report done when it ends, through Fx; the rest are done as soon as they start, since they last
+            // or repeat while the state plays.
             services.AddStepAction("highlight", SampleJson.Default.HighlightSpec, new HighlightSpecValidator(), new HighlightSpecReferences(), new HighlightSpecEffects(), descriptor: new HighlightSpecDescriptor());
             services.AddStepAction("pulse", SampleJson.Default.PulseSpec, new ComponentsValidator<PulseSpec>(pulse => pulse.Components, "pulse"), new ComponentsReferences<PulseSpec>(pulse => pulse.Components, (pulse, ids) => pulse with { Components = ids }), new ComponentsEffect<PulseSpec>(pulse => pulse.Components, _ => new Pulse()), descriptor: new PulseSpecDescriptor());
-            services.AddStepAction("shake", SampleJson.Default.ShakeSpec, new ComponentsValidator<ShakeSpec>(shake => shake.Components, "shake"), new ComponentsReferences<ShakeSpec>(shake => shake.Components, (shake, ids) => shake with { Components = ids }), new ComponentsEffect<ShakeSpec>(shake => shake.Components, _ => new Shake()), descriptor: new ShakeSpecDescriptor());
-            services.AddStepAction("bounce", SampleJson.Default.BounceSpec, new ComponentsValidator<BounceSpec>(bounce => bounce.Components, "bounce"), new ComponentsReferences<BounceSpec>(bounce => bounce.Components, (bounce, ids) => bounce with { Components = ids }), new ComponentsEffect<BounceSpec>(bounce => bounce.Components, _ => new Bounce()), descriptor: new BounceSpecDescriptor());
-            services.AddStepAction("appear", SampleJson.Default.AppearSpec, new ComponentsValidator<AppearSpec>(appear => appear.Components, "appear"), new ComponentsReferences<AppearSpec>(appear => appear.Components, (appear, ids) => appear with { Components = ids }), new ComponentsEffect<AppearSpec>(appear => appear.Components, _ => new Appear()), descriptor: new AppearSpecDescriptor());
+            services.AddStepAction("shake", SampleJson.Default.ShakeSpec, new ComponentsValidator<ShakeSpec>(shake => shake.Components, "shake"), new ComponentsReferences<ShakeSpec>(shake => shake.Components, (shake, ids) => shake with { Components = ids }), new ComponentsEffect<ShakeSpec>(shake => shake.Components, _ => new Shake()), descriptor: new ShakeSpecDescriptor(), reportsDone: true);
+            services.AddStepAction("bounce", SampleJson.Default.BounceSpec, new ComponentsValidator<BounceSpec>(bounce => bounce.Components, "bounce"), new ComponentsReferences<BounceSpec>(bounce => bounce.Components, (bounce, ids) => bounce with { Components = ids }), new ComponentsEffect<BounceSpec>(bounce => bounce.Components, _ => new Bounce()), descriptor: new BounceSpecDescriptor(), reportsDone: true);
+            services.AddStepAction("appear", SampleJson.Default.AppearSpec, new ComponentsValidator<AppearSpec>(appear => appear.Components, "appear"), new ComponentsReferences<AppearSpec>(appear => appear.Components, (appear, ids) => appear with { Components = ids }), new ComponentsEffect<AppearSpec>(appear => appear.Components, _ => new Appear()), descriptor: new AppearSpecDescriptor(), reportsDone: true);
             services.AddStepAction("spin", SampleJson.Default.SpinSpec, new ComponentsValidator<SpinSpec>(spin => spin.Components, "spin"), new ComponentsReferences<SpinSpec>(spin => spin.Components, (spin, ids) => spin with { Components = ids }), new ComponentsEffect<SpinSpec>(spin => spin.Components, _ => new Spin()), descriptor: new SpinSpecDescriptor());
             services.AddStepAction("blink", SampleJson.Default.BlinkSpec, new ComponentsValidator<BlinkSpec>(blink => blink.Components, "blink"), new ComponentsReferences<BlinkSpec>(blink => blink.Components, (blink, ids) => blink with { Components = ids }), new ComponentsEffect<BlinkSpec>(blink => blink.Components, _ => new Blink()), descriptor: new BlinkSpecDescriptor());
-            services.AddStepAction("strike", SampleJson.Default.StrikeSpec, new ComponentsValidator<StrikeSpec>(strike => strike.Components, "strike"), new ComponentsReferences<StrikeSpec>(strike => strike.Components, (strike, ids) => strike with { Components = ids }), new ComponentsEffect<StrikeSpec>(strike => strike.Components, _ => new Strike()), descriptor: new StrikeSpecDescriptor());
-            services.AddStepAction("mark", SampleJson.Default.MarkSpec, new ComponentsValidator<MarkSpec>(mark => mark.Components, "mark"), new ComponentsReferences<MarkSpec>(mark => mark.Components, (mark, ids) => mark with { Components = ids }), new ComponentsEffect<MarkSpec>(mark => mark.Components, mark => new Mark(mark.Kind)), descriptor: new MarkSpecDescriptor());
+            services.AddStepAction("strike", SampleJson.Default.StrikeSpec, new ComponentsValidator<StrikeSpec>(strike => strike.Components, "strike"), new ComponentsReferences<StrikeSpec>(strike => strike.Components, (strike, ids) => strike with { Components = ids }), new ComponentsEffect<StrikeSpec>(strike => strike.Components, _ => new Strike()), descriptor: new StrikeSpecDescriptor(), reportsDone: true);
+            services.AddStepAction("mark", SampleJson.Default.MarkSpec, new ComponentsValidator<MarkSpec>(mark => mark.Components, "mark"), new ComponentsReferences<MarkSpec>(mark => mark.Components, (mark, ids) => mark with { Components = ids }), new ComponentsEffect<MarkSpec>(mark => mark.Components, mark => new Mark(mark.Kind)), descriptor: new MarkSpecDescriptor(), reportsDone: true);
             services.AddStepAction("glow", SampleJson.Default.GlowSpec, new ComponentsValidator<GlowSpec>(glow => glow.Components, "glow"), new ComponentsReferences<GlowSpec>(glow => glow.Components, (glow, ids) => glow with { Components = ids }), new ComponentsEffect<GlowSpec>(glow => glow.Components, glow => new Glow(glow.Colour)), descriptor: new GlowSpecDescriptor());
             services.AddStepAction("type", SampleJson.Default.TypeSpec, new ComponentsValidator<TypeSpec>(type => type.Components, "type"), new ComponentsReferences<TypeSpec>(type => type.Components, (type, ids) => type with { Components = ids }), new ComponentsEffect<TypeSpec>(type => type.Components, _ => new Typewrite()), descriptor: new TypeSpecDescriptor());
             services.AddStepAction("count", SampleJson.Default.CountSpec, references: new ComponentReferences<CountSpec>(count => count.Component), effects: new ComponentEffect<CountSpec>(count => count.Component, count => new CountTo(count.Value)), descriptor: new CountSpecDescriptor());

@@ -12,8 +12,12 @@ public sealed class AnimationEventArgs : EventArgs
     public string AnimationName { get; set; } = "";
 }
 
-/// <summary>Tells the Razor compiler that <c>@onanimationend</c> hands a view an <see cref="AnimationEventArgs"/>.</summary>
+/// <summary>
+/// Tells the Razor compiler that <c>@onanimationend</c> hands a view an <see cref="AnimationEventArgs"/>. The compiler
+/// only looks for custom events on a class named EventHandlers; under any other name it writes
+/// <c>@onanimationend</c> out as a plain attribute and the view never hears the event.
+/// </summary>
 [EventHandler("onanimationend", typeof(AnimationEventArgs), enableStopPropagation: true, enablePreventDefault: true)]
-public static class AnimationEvents
+public static class EventHandlers
 {
 }

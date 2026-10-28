@@ -1,0 +1,83 @@
+@page "/lessons/events"
+
+<Lesson Json="@Json" Subject="Programming" />
+
+@code {
+    // A board that reacts to the reader instead of only playing in order: they click the block the app asks first, then
+    // answer one question about a cache miss. The first and third states wait, so only a click or an answer moves on; a
+    // wrong click shakes the database and says why, and the wrong answer shakes the cache and, once the shake is done,
+    // asks the question again.
+    private const string Json = """
+        {
+          "title": "Where does the app look first?",
+          "components": [
+            { "type": "card", "id": "app", "at": { "x": 60, "y": 220 }, "label": "App" },
+            { "type": "card", "id": "cache", "at": { "x": 500, "y": 220 }, "label": "Cache", "detail": "In memory" },
+            { "type": "card", "id": "database", "at": { "x": 940, "y": 220 }, "label": "Database", "detail": "On disk" },
+            { "type": "arrow", "id": "toCache", "from": "app", "to": "cache" },
+            { "type": "arrow", "id": "toDatabase", "from": "cache", "to": "database" }
+          ],
+          "states": [
+            {
+              "id": "ask",
+              "title": "Which first?",
+              "notes": "The app needs order 42, and it can look in two places: the cache in memory, or the database on disk. I let you decide. Click the block you think the app asks first.",
+              "camera": ["app", "cache", "database"],
+              "wait": true,
+              "actions": [
+                { "do": "popup", "at": "app", "text": "The app needs order 42. Click the block it asks first." }
+              ],
+              "on": [
+                { "event": "clicked", "from": "cache", "go": "right" },
+                { "event": "clicked", "from": "database",
+                  "do": [
+                    { "do": "shake", "components": ["database"] },
+                    { "do": "popup", "at": "database", "text": "That works, but a disk is slow. Try again." }
+                  ] }
+              ]
+            },
+            {
+              "id": "right",
+              "title": "Memory first",
+              "notes": "Memory first. A cache keeps copies of things the app asked for lately, in memory, so the answer comes back in well under a millisecond and the database is never bothered.",
+              "camera": ["app", "cache"],
+              "actions": [
+                { "do": "highlight", "components": ["cache"] },
+                { "do": "popup", "at": "cache", "text": "Right: memory answers in under a millisecond." }
+              ]
+            },
+            {
+              "id": "miss",
+              "title": "A miss",
+              "notes": "But a cache only has what it was given. When it has no copy, that is a miss, and something has to happen next. I ask you what.",
+              "camera": ["cache", "database"],
+              "wait": true,
+              "actions": [
+                { "do": "choose", "id": "q", "at": "cache", "text": "The cache has no copy of order 42. What now?",
+                  "options": ["Ask the database", "Ask again later"] }
+              ],
+              "on": [
+                { "event": "answered", "from": "q", "match": { "is": "Ask again later" },
+                  "do": [
+                    { "do": "shake", "id": "no", "components": ["cache"] },
+                    { "do": "popup", "at": "cache", "text": "Asking again never fills a cache.", "after": 400 }
+                  ] },
+                { "event": "done", "from": "no", "after": 1500, "go": "miss" },
+                { "event": "answered", "from": "q", "match": { "is": "Ask the database" },
+                  "do": [ { "do": "glow", "components": ["database"], "colour": "green" } ],
+                  "after": 800, "go": "load" }
+              ]
+            },
+            {
+              "id": "load",
+              "title": "Fill the cache",
+              "notes": "The cache asks the database, which is slow but always has the answer, and it keeps a copy on the way back. The next time the app asks for order 42, the cache answers by itself.",
+              "camera": ["cache", "database"],
+              "actions": [
+                { "do": "popup", "at": "database", "text": "The database sends order 42, and the cache keeps a copy." }
+              ]
+            }
+          ]
+        }
+        """;
+}

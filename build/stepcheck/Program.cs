@@ -6,6 +6,8 @@ using AstraVisual.Sample;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.HtmlRendering.Infrastructure;
 using Microsoft.AspNetCore.Components.Rendering;
+using Microsoft.AspNetCore.Components.RenderTree;
+using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.JSInterop;
@@ -24,7 +26,31 @@ if (args.Length == 3 && args[0] == "--dump")
 }
 
 // The lesson pages to play, by class name, or every lesson page when none is given.
-var pages = args.Length > 0 ? args : ["Chemistry", "Biology", "Programming", "Chemistry2", "Biology2", "Programming2", "Api", "WeatherApi"];
+var pages = args.Length > 0 ? args : ["Chemistry", "Biology", "Programming", "Chemistry2", "Biology2", "Programming2", "Api", "WeatherApi", "Events"];
+
+// The pages whose states wait for the reader, played by what a reader does: clicks, answers, and the animations that
+// a browser would end. Each move names where the board should land and, where it matters, how many visits the path has.
+var scripts = new Dictionary<string, IReadOnlyList<Move>>
+{
+    ["Events"] =
+    [
+        new("Next to ask", (view, _) => view.Next(), "ask", 400, 1),
+        new("Next while ask waits", (view, _) => view.Next(), "ask", 100, 1),
+        new("a click on the app, which nobody listens for", (view, _) => view.Clicked("app", null), "ask", 100, 1),
+        new("a click on the database", (view, _) => view.Clicked("database", null), "ask", 400, 1),
+        new("the database's shake ends", (_, renderer) => renderer.Fire("onanimationend", new AnimationEventArgs { AnimationName = "shake" }), "ask", 100, 1),
+        new("a click on the cache", (view, _) => view.Clicked("cache", null), "right", 400, 2),
+        new("Next to miss", (view, _) => view.Next(), "miss", 400, 3),
+        new("answering Ask again later", (_, renderer) => renderer.Fire("onclick", new MouseEventArgs(), "Ask again later"), "miss", 600, 3),
+        new("the cache's shake ends, and the board asks again", (_, renderer) => renderer.Fire("onanimationend", new AnimationEventArgs { AnimationName = "shake" }), "miss", 1800, 4),
+        new("answering Ask the database", (_, renderer) => renderer.Fire("onclick", new MouseEventArgs(), "Ask the database"), "load", 1200, 5),
+        new("Back to the second miss", (view, _) => view.Back(), "miss", 100, 4),
+        new("Back to the first miss", (view, _) => view.Back(), "miss", 100, 3),
+        new("Back to right", (view, _) => view.Back(), "right", 100, 2),
+        new("Back to ask", (view, _) => view.Back(), "ask", 100, 1),
+        new("Back to the whole board", (view, _) => view.Back(), null, 100, 0),
+    ],
+};
 var services = new ServiceCollection();
 
 services.AddLogging();
@@ -70,6 +96,15 @@ foreach (var page in pages)
     await using var renderer = new StepRenderer(provider, provider.GetRequiredService<ILoggerFactory>());
     var order = StateOrder.Find(board);
     var broken = new List<string>();
+    var forward = int.TryParse(Environment.GetEnvironmentVariable("STEP_WAIT"), out var wait) ? wait : 400;
+
+    // A plain lesson has no handlers, so the board's own Next is pressed for each state in the default order, the way a
+    // learner does, and the board is expected to land on it; then Back again, ending on the whole board. A page whose
+    // states wait for the reader is played by its own script instead.
+    IReadOnlyList<Move> moves = scripts.TryGetValue(page, out var script) ? script : [
+        .. order.Select(state => new Move($"Next to {state.Name} ({state.Spec.Title})", (view, _) => view.Next(), state.Name, forward)),
+        .. order.Reverse().Skip(1).Select(each => (string?)each.Name).Append(null).Select(state => new Move($"Back to {state ?? "the whole board"}", (view, _) => view.Back(), state, 100)),
+    ];
 
     await renderer.Dispatcher.InvokeAsync(async () =>
     {
@@ -77,38 +112,25 @@ foreach (var page in pages)
 
         await root.QuiescenceTask;
 
-        // The board's own Next is pressed for each state in the default order, the way a learner does, and the board
-        // is expected to land on it, since a lesson page has no handlers; then the views' own timers (counting, typing)
-        // are given time to render a few frames.
-        foreach (var state in order)
+        // After each move the views' own timers (counting, typing) and the board's delayed gos are given time to run.
+        foreach (var move in moves)
         {
-            await Harness.Current!.Board!.Next();
+            await move.Do(Harness.Current!.Board!, renderer);
             await root.QuiescenceTask;
-            await Task.Delay(int.TryParse(Environment.GetEnvironmentVariable("STEP_WAIT"), out var wait) ? wait : 400);
+            await Task.Delay(move.Wait);
 
-            if (Harness.Current.State != state.Name)
-                broken.Add($"state {state.Name} ({state.Spec.Title}): Next went to {Harness.Current.State ?? "the whole board"} instead.");
+            if (Harness.Current.State != move.Lands)
+                broken.Add($"{move.Says}: the board went to {Harness.Current.State ?? "the whole board"} instead of {move.Lands ?? "the whole board"}.");
+
+            if (move.Visits is { } visits && Harness.Current.Board!.Path.Count != visits)
+                broken.Add($"{move.Says}: the path has {Harness.Current.Board!.Path.Count} visits instead of {visits}.");
 
             foreach (var error in renderer.TakeErrors())
-                broken.Add($"state {state.Name} ({state.Spec.Title}): {error}");
-        }
-
-        // And Back again, ending on the whole board.
-        foreach (var state in order.Reverse().Skip(1).Select(each => (string?)each.Name).Append(null))
-        {
-            await Harness.Current!.Board!.Back();
-            await root.QuiescenceTask;
-            await Task.Delay(100);
-
-            if (Harness.Current.State != state)
-                broken.Add($"back to {state ?? "the whole board"}: Back went to {Harness.Current.State ?? "the whole board"} instead.");
-
-            foreach (var error in renderer.TakeErrors())
-                broken.Add($"back to {state ?? "the whole board"}: {error}");
+                broken.Add($"{move.Says}: {error}");
         }
     });
 
-    Console.WriteLine(broken.Count == 0 ? $"{page}: {order.Count} states forward and back, no render errors." : $"{page}: {broken.Count} render error(s)");
+    Console.WriteLine(broken.Count == 0 ? $"{page}: {moves.Count} moves over {order.Count} states, no render errors." : $"{page}: {broken.Count} render error(s)");
 
     foreach (var line in broken)
         Console.WriteLine($"  {line}");
@@ -156,6 +178,14 @@ public sealed class Harness : ComponentBase
     }
 }
 
+/// <summary>One thing the check does to a board, and where the board should be afterwards.</summary>
+/// <param name="Says">What the move is, as a report names it.</param>
+/// <param name="Do">The move, given the board and the renderer, which can fire browser events.</param>
+/// <param name="Lands">The name of the state the board should be on afterwards, or null for the whole board.</param>
+/// <param name="Wait">How long to let timers run afterwards, in milliseconds.</param>
+/// <param name="Visits">How many visits the path should have afterwards, or null to leave it unchecked.</param>
+public sealed record Move(string Says, Func<Board, StepRenderer, Task> Do, string? Lands, int Wait, int? Visits = null);
+
 /// <summary>Blazor's static renderer, keeping each render exception instead of throwing it, so every state is tried.</summary>
 public sealed class StepRenderer(IServiceProvider services, ILoggerFactory loggers) : StaticHtmlRenderer(services, loggers)
 {
@@ -170,6 +200,53 @@ public sealed class StepRenderer(IServiceProvider services, ILoggerFactory logge
 
         return taken;
     }
+
+    /// <summary>
+    /// Hands an event to every element on show with a handler named <paramref name="name"/>, such as <c>onclick</c>, the
+    /// way a browser would; with <paramref name="text"/>, only to elements holding exactly that text, such as a button's
+    /// words. The elements are found again before each one, since a handler may render the page anew.
+    /// </summary>
+    // Blazor marks the render tree types as internal detail, which is what a check like this needs to read.
+#pragma warning disable BL0006
+    public async Task Fire(string name, EventArgs args, string? text = null)
+    {
+        for (var reached = 0; Find(name, text) is { } found && reached < found.Count; reached++)
+            await DispatchEventAsync(found[reached], null, args);
+    }
+
+    // The ids of the handlers named name on the elements now on show, walking every component from the first one
+    // rendered.
+    private List<ulong> Find(string name, string? text)
+    {
+        var handlers = new List<ulong>();
+        var components = new Stack<int>([0]);
+
+        while (components.TryPop(out var component))
+        {
+            var frames = GetCurrentRenderTreeFrames(component);
+
+            for (var i = 0; i < frames.Count; i++)
+            {
+                var frame = frames.Array[i];
+
+                if (frame.FrameType == RenderTreeFrameType.Component)
+                    components.Push(frame.ComponentId);
+
+                if (frame.FrameType != RenderTreeFrameType.Element)
+                    continue;
+
+                var subtree = frames.Array.AsSpan(i + 1, frame.ElementSubtreeLength - 1).ToArray();
+                var handler = subtree.TakeWhile(each => each.FrameType == RenderTreeFrameType.Attribute).FirstOrDefault(each => each.AttributeName == name).AttributeEventHandlerId;
+                var holds = text is null || subtree.Any(each => each.FrameType == RenderTreeFrameType.Text && each.TextContent == text);
+
+                if (handler != 0 && holds)
+                    handlers.Add(handler);
+            }
+        }
+
+        return handlers;
+    }
+#pragma warning restore BL0006
 
     /// <inheritdoc/>
     protected override void HandleException(Exception exception)

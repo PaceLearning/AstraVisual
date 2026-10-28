@@ -2,10 +2,12 @@
 @page "/app"
 @rendermode InteractiveServer
 @using Microsoft.JSInterop
+@using Microsoft.Extensions.Logging
 @implements IDisposable
 @inject LiveBoard Live
 @inject BoardWriter Writer
 @inject IJSRuntime JS
+@inject ILogger<Studio> Logger
 
 <PageTitle>@(board?.Title ?? "AstraVisual")</PageTitle>
 
@@ -18,9 +20,11 @@
     {
         var order = StateOrder.Find(board);
         var at = state is null ? -1 : order.Select(ordered => ordered.Name).ToList().IndexOf(state);
+        // A state that waits holds Next until the reader clicks or answers, so its button is off too.
+        var waits = at >= 0 && order[at].Spec.Wait == true;
 
         <div class="stage">
-            <Board @ref="view" @bind-Spec="board" @bind-Spec:after="Save" @bind-State="state" @bind-State:after="() => Live.Play(state, this)" @bind-Selection="selected" @bind-Tool="tool" @bind-Zoom="zoom" Shortcuts="shortcuts" Fill />
+            <Board @ref="view" @bind-Spec="board" @bind-Spec:after="Save" @bind-State="state" @bind-State:after="() => Live.Play(state, this)" @bind-Selection="selected" @bind-Tool="tool" @bind-Zoom="zoom" Raised="Raised" Shortcuts="shortcuts" Fill />
         </div>
 
         <header class="brand panel">
@@ -85,16 +89,22 @@
             <span class="where">
                 @if (at >= 0)
                 {
-                    <small>@(at + 1) of @order.Count</small>
-                    @order[at].Spec.Title
+                    <small>@(at + 1) of @order.Count, @(view?.Path.Count ?? 0) visited</small>
                 }
                 @if (state is null)
                 {
                     <small>@order.Count states</small>
-                    @("The whole board")
                 }
+                @* Picking a state jumps there: the board shows the lesson as written up to it, with no answers replayed. *@
+                <select aria-label="Jump to a state" value="@(state ?? "")" @onchange="Jump">
+                    <option value="">The whole board</option>
+                    @foreach (var ordered in order)
+                    {
+                        <option value="@ordered.Name">@(ordered.Spec.Title ?? ordered.Name)</option>
+                    }
+                </select>
             </span>
-            <button class="tool" title="Next state" aria-label="Next state" disabled="@(at == order.Count - 1 || order.Count == 0)" @onclick="() => view!.Next()">
+            <button class="tool" title="Next state" aria-label="Next state" disabled="@(at == order.Count - 1 || order.Count == 0 || waits)" @onclick="() => view!.Next()">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
             </button>
         </nav>
@@ -215,6 +225,22 @@
             Live.Show(board, this);
 
         Live.Play(null, this);
+    }
+
+    // Every event the board raises reaches the page after the board has run its handlers; the page only logs answers.
+    private void Raised(BoardEvent raised)
+    {
+        if (raised is not Answered answered)
+            return;
+
+        Logger.LogInformation("The reader answered {Value} to {Question}", answered.Value, answered.Source);
+    }
+
+    // The state picker jumps: the board builds the default order path to the state, and the live board follows.
+    private void Jump(ChangeEventArgs picked)
+    {
+        state = picked.Value is string { Length: > 0 } name ? name : null;
+        Live.Play(state, this);
     }
 
     public void Dispose()
