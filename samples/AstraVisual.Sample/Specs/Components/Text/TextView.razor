@@ -6,7 +6,7 @@
 
 @* The words, in the hand font at their scale, coloured in the text's colour. The board draws no outline. While the
    text is typed out, only the characters typed so far show. *@
-<Fx Effects="Effects" Run="Run" At="Spec.At" Radius="8px">
+<Fx Effects="Effects" Run="Run" At="Spec.At" Finished="Done" Radius="8px">
     <div class="text @Spec.Scale.ToString().ToLowerInvariant() @Spec.Align.ToString().ToLowerInvariant() @(Emphasized ? "emphasized" : "")" style="@(Spec.Colour is { } colour ? $"color: var(--av-palette-{colour.ToString().ToLowerInvariant()});" : "")">
         @if (Editing)
         {

@@ -77,24 +77,31 @@ foreach (var page in pages)
 
         await root.QuiescenceTask;
 
-        // Each state in the default order is shown after the one before it, the way a learner presses Next, and then
-        // given time for the views' own timers (counting, typing) to render a few frames.
+        // The board's own Next is pressed for each state in the default order, the way a learner does, and the board
+        // is expected to land on it, since a lesson page has no handlers; then the views' own timers (counting, typing)
+        // are given time to render a few frames.
         foreach (var state in order)
         {
-            Harness.Current!.Go(state.Name);
+            await Harness.Current!.Board!.Next();
             await root.QuiescenceTask;
             await Task.Delay(int.TryParse(Environment.GetEnvironmentVariable("STEP_WAIT"), out var wait) ? wait : 400);
+
+            if (Harness.Current.State != state.Name)
+                broken.Add($"state {state.Name} ({state.Spec.Title}): Next went to {Harness.Current.State ?? "the whole board"} instead.");
 
             foreach (var error in renderer.TakeErrors())
                 broken.Add($"state {state.Name} ({state.Spec.Title}): {error}");
         }
 
-        // And back again, the way Previous does, ending on the whole board.
+        // And Back again, ending on the whole board.
         foreach (var state in order.Reverse().Skip(1).Select(each => (string?)each.Name).Append(null))
         {
-            Harness.Current!.Go(state);
+            await Harness.Current!.Board!.Back();
             await root.QuiescenceTask;
             await Task.Delay(100);
+
+            if (Harness.Current.State != state)
+                broken.Add($"back to {state ?? "the whole board"}: Back went to {Harness.Current.State ?? "the whole board"} instead.");
 
             foreach (var error in renderer.TakeErrors())
                 broken.Add($"back to {state ?? "the whole board"}: {error}");
@@ -111,17 +118,24 @@ foreach (var page in pages)
 
 return failures == 0 ? 0 : 1;
 
-/// <summary>Shows a board at a state, and moves to another state when told, the way the lesson page does.</summary>
+/// <summary>
+/// Shows a board and follows the state it moves to, the way the lesson page does, with its holds paused so only the
+/// program's own Next and Back move it.
+/// </summary>
 public sealed class Harness : ComponentBase
 {
-    /// <summary>The harness on show, so the program can move it.</summary>
+    /// <summary>The harness on show, so the program can move its board.</summary>
     public static Harness? Current { get; private set; }
-
-    private string? state;
 
     /// <summary>The board to show.</summary>
     [Parameter]
     public BoardSpec Spec { get; set; } = default!;
+
+    /// <summary>The board shown, whose Next and Back the program presses.</summary>
+    public Board? Board { get; private set; }
+
+    /// <summary>The name of the state the board last moved to, or null for the whole board.</summary>
+    public string? State { get; private set; }
 
     /// <inheritdoc/>
     protected override void OnInitialized()
@@ -129,19 +143,15 @@ public sealed class Harness : ComponentBase
         Current = this;
     }
 
-    /// <summary>Shows the state named <paramref name="to"/>, or the whole board when it is null.</summary>
-    public void Go(string? to)
-    {
-        state = to;
-        StateHasChanged();
-    }
-
     /// <inheritdoc/>
     protected override void BuildRenderTree(RenderTreeBuilder builder)
     {
         builder.OpenComponent<Board>(0);
         builder.AddComponentParameter(1, nameof(Board.Spec), Spec);
-        builder.AddComponentParameter(2, nameof(Board.State), state);
+        builder.AddComponentParameter(2, nameof(Board.State), State);
+        builder.AddComponentParameter(3, nameof(Board.StateChanged), EventCallback.Factory.Create<string?>(this, to => State = to));
+        builder.AddComponentParameter(4, nameof(Board.Paused), true);
+        builder.AddComponentReferenceCapture(5, board => Board = (Board)board);
         builder.CloseComponent();
     }
 }

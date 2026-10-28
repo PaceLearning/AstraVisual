@@ -3,7 +3,7 @@
 @inherits EffectsView<PersonSpec>
 
 @* A stick figure drawn in the person's colour, with the name and role under it; the board draws no outline. *@
-<Fx Effects="Effects" Run="Run" At="Spec.At">
+<Fx Effects="Effects" Run="Run" At="Spec.At" Finished="Done">
     <div class="person @(Emphasized ? "emphasized" : "")" style="@(Spec.Colour is { } colour ? $"color: var(--av-palette-{colour.ToString().ToLowerInvariant()});" : "")">
         <svg class="figure" viewBox="0 0 60 80" aria-hidden="true">
             <circle cx="30" cy="12" r="9" />

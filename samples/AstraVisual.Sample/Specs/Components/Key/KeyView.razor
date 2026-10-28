@@ -3,7 +3,7 @@
 @inherits EffectsView<KeySpec>
 
 @* Each key as a keycap, with a plus between them; the board draws no outline. *@
-<Fx Effects="Effects" Run="Run" At="Spec.At">
+<Fx Effects="Effects" Run="Run" At="Spec.At" Finished="Done">
     <div class="keys @(Emphasized ? "emphasized" : "")">
         @if (Editing)
         {

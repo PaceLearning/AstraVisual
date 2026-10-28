@@ -8,7 +8,7 @@
    drifting liquid under a surface line, or a gas flying straight and bouncing off the walls on a path worked out here
    and run by the browser, so no frames cross the circuit. A heat scales the motion, shows a thermometer and, with a
    state, slides every particle to that state's place. Double-clicking edits the label. *@
-<Fx Effects="Effects" Run="Run" At="Spec.At">
+<Fx Effects="Effects" Run="Run" At="Spec.At" Finished="Done">
     <div class="particles @(Emphasized ? "emphasized" : "")" style="--dot: var(--av-palette-@(Tint)); --other: var(--av-palette-@(OtherTint));">
         <div class="box" style="width: @F(Width)px; height: @F(Height)px;">
             <div class="surface @(Shown == ParticleState.Liquid ? "shown" : "")" style="top: @F(Height / 3)px;"></div>

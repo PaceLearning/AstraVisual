@@ -29,11 +29,11 @@
                 }
             </span>
         </nav>
-        <Board @bind-Spec="board" @bind-State="state" @bind-Selection="selected" @bind-Tool="tool" Shortcuts="shortcuts" />
+        <Board @ref="view" @bind-Spec="board" @bind-State="state" @bind-Selection="selected" @bind-Tool="tool" Shortcuts="shortcuts" />
         <nav class="states">
-            <button @onclick="() => state = at > 0 ? order[at - 1].Name : null" disabled="@(state is null)">Previous</button>
+            <button @onclick="() => view!.Back()" disabled="@(state is null)">Previous</button>
             <span>@(at >= 0 ? $"State {at + 1} of {order.Count}: {order[at].Spec.Title}" : "The whole board")</span>
-            <button @onclick="() => state = order[at + 1].Name" disabled="@(at == order.Count - 1)">Next</button>
+            <button @onclick="() => view!.Next()" disabled="@(at == order.Count - 1)">Next</button>
         </nav>
     }
     @if (result2 is ReadResult<BoardSpec>.Read { Spec: var board1 })
@@ -130,7 +130,10 @@
     private readonly BoardTool note;
     // The key that picks each tool, shown on its button; h takes the tool away, to only look.
     private readonly IReadOnlyDictionary<string, BoardTool?> shortcuts;
+    // The name of the state shown, which the board keeps up to date as it moves, and the board, whose Next and Back the
+    // buttons press.
     private string? state;
+    private Board? view;
     private ReadResult<BoardSpec>? result2;
 
     public Home()

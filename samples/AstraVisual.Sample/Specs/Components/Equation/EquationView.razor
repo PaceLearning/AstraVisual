@@ -7,7 +7,7 @@
 @* The terms in one row with the arrow between the sides, the tally under them and the label last; the board draws no
    outline. Picked terms get a pill behind them. A balance sets the coefficients, which pop in with every tally number
    that changed, and the view keeps them until another balance arrives. Double-clicking edits the label. *@
-<Fx Effects="Effects" Run="Run" At="Spec.At">
+<Fx Effects="Effects" Run="Run" At="Spec.At" Finished="Done">
     <div class="equation @(Emphasized ? "emphasized" : "")" style="--term: var(--av-palette-@(Tint)); --term-fill: var(--av-palette-@(Tint)-fill);">
         <div class="row">
             @foreach (var (side, s) in new[] { Spec.Reactants, Spec.Products }.Select((side, s) => (side, s)))

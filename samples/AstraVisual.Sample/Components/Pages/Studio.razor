@@ -79,7 +79,7 @@
         </nav>
 
         <nav class="states panel" aria-label="States">
-            <button class="tool" title="Previous state" aria-label="Previous state" disabled="@(state is null)" @onclick="() => state = at > 0 ? order[at - 1].Name : null">
+            <button class="tool" title="Previous state" aria-label="Previous state" disabled="@(state is null)" @onclick="() => view!.Back()">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg>
             </button>
             <span class="where">
@@ -94,7 +94,7 @@
                     @("The whole board")
                 }
             </span>
-            <button class="tool" title="Next state" aria-label="Next state" disabled="@(at == order.Count - 1 || order.Count == 0)" @onclick="() => state = order[at + 1].Name">
+            <button class="tool" title="Next state" aria-label="Next state" disabled="@(at == order.Count - 1 || order.Count == 0)" @onclick="() => view!.Next()">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
             </button>
         </nav>

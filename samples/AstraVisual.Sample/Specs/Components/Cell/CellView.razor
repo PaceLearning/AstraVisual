@@ -4,7 +4,7 @@
 
 @* The cell's edge in its colour, its organelles in their textbook tints, and a name beside each part that is picked or
    always when named; the board draws no outline. Picked parts fill in and the rest fade. *@
-<Fx Effects="Effects" Run="Run" At="Spec.At">
+<Fx Effects="Effects" Run="Run" At="Spec.At" Finished="Done">
     <div class="cell @(Emphasized ? "emphasized" : "")" style="--cell: var(--av-palette-@(Tint)); --cell-fill: var(--av-palette-@(Tint)-fill);">
         <svg class="drawing" viewBox="0 0 @CellShapes.N(W) @CellShapes.N(H)" aria-hidden="true">
             <path class="body @BodyState" d="@BodyPath" />

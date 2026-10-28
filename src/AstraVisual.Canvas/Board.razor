@@ -4,6 +4,7 @@
 @implements IAsyncDisposable
 @inject ComponentCatalog Catalog
 @inject StepActionCatalog StepActions
+@inject EventCatalog Events
 @inject BoardDeleter Deleter
 @inject BoardCopier Copier
 @inject BoardGeometry Geometry
@@ -14,14 +15,22 @@
    anchors instead, with its view, if it has one, as a label in the middle. Components whose type has no view and isn't a
    line are left out. With a State, named by its id or its path, the camera frames that state's components, or its
    nearest parent's, the rest fade back, each view gets the effects the state applies to it, and each action playing in
-   the state, its parents' and its own, that has a view shows beside what it is anchored on. States play in their
-   default order, as a jump reaches them; handlers are not heard yet. A person can pan the board with the wheel or by
-   dragging and zoom it with Ctrl+wheel; that only changes the view, never the spec, and goes away when the state
-   changes. With Fill, the board takes the height its container gives it instead of the height its width allows, and
-   sits in the middle of it. Effects kept by earlier states are on from the start of a state, each action starts once
-   the state has played for its after, and a state with a hold moves on to the following state by itself unless the
-   board is paused or touched first. The effects the board carries out itself, Hidden, MoveTo and the line effects, are
-   applied here and in the canvas script. *@
+   the state, its parents' and its own, that has a view shows beside what it is anchored on. A person can pan the board
+   with the wheel or by dragging and zoom it with Ctrl+wheel; that only changes the view, never the spec, and goes away
+   when the state changes. With Fill, the board takes the height its container gives it instead of the height its width
+   allows, and sits in the middle of it.
+
+   The board plays its states as a graph. It keeps the path it took, each state entered with the events raised in it,
+   and works the picture out from the path alone: effects kept by earlier states are on from the start of a state, each
+   action starts once the state has played for its after, and the actions a handler started play from the event's
+   time. A new State from the app is a jump: the path becomes the default order up to that state, with no events, so a
+   jump shows the lesson as written. Next raises next, a hold raises it by itself unless the board is paused or touched
+   first, and with no handler that goes elsewhere the board goes on to the following state in the default order. Back
+   drops the last state and its events. Entering a state raises entered for it and each parent entered with it. A click
+   on a component raises clicked where a handler could hear it; elsewhere a click selects, as it always does. Each action
+   raises done when it finishes: the moment it starts, unless its registration says its view reports done. Every event,
+   the built in ones included, reaches the app through Raised. The effects the board carries out itself, Hidden, MoveTo
+   and the line effects, are applied here and in the canvas script. *@
 <figure class="@(Fill ? "av-figure av-filling" : "av-figure")">
     @if (Spec.Title is not null)
     {
@@ -35,7 +44,7 @@
             <canvas class="av-flow"></canvas>
             @foreach (var placement in placements)
             {
-                <div class="@(placement.Id == editingId ? placement.Class + " av-editing" : placement.Class)" data-id="@placement.Id" data-anchor="@placement.Anchor" data-side="@placement.Side" data-parts="@placement.Parts" style="@placement.Style">
+                <div @key="placement.Key ?? placement.Id" class="@(placement.Id == editingId ? placement.Class + " av-editing" : placement.Class)" data-id="@placement.Id" data-anchor="@placement.Anchor" data-side="@placement.Side" data-parts="@placement.Parts" style="@placement.Style">
                     @placement.View
                 </div>
             }
@@ -81,13 +90,28 @@
     private int pastes;
     // The zoom the script last showed, so a new Zoom from the app is only sent when it differs.
     private double shownZoom = 1;
-    // Whether a state was ever played, the state whose clock is running, how far into it the clock has reached in
-    // milliseconds, counted in the afters of its actions, and the timers that move the clock on, cancelled when the state
-    // changes.
-    private bool played;
-    private string? playing;
+    // The path the board has taken, the State the app last handed over, so a different one is the app's own jump rather
+    // than the board's move coming back through a binding, and how many states were entered along the way, which views
+    // tell a state entered again by.
+    private IReadOnlyList<Visit> path = [];
+    private string? given;
+    private int visits;
+    // Counts every move, so a move still raising events can tell when one of them moved the board again.
+    private int moved;
+    // The clock of the last state on the path: when it was entered, how far into it the clock has reached in
+    // milliseconds, counted in the afters of its actions and the times of its events, and the timers that move the clock
+    // on, cancelled when the state changes.
+    private long enteredAt;
     private int elapsed;
     private CancellationTokenSource? timeline;
+    private CancellationToken clock;
+    // Whether a handler's go of end stopped the board, so Next does nothing, the paths of the actions in the last state
+    // that already raised done, so none raises it twice, a handler's go waiting for its after, and the effects on show,
+    // which a view's finished effect is found in.
+    private bool ended;
+    private readonly HashSet<string> done = new(StringComparer.Ordinal);
+    private CancellationTokenSource? goTimer;
+    private IReadOnlyList<AppliedEffect> active = [];
     // Whether the state's hold may still move the board on, which pressing, scrolling or typing on the board takes away,
     // and the timer that does it. While it may, the board listens for those, and otherwise it doesn't, so a wheel turn
     // doesn't draw the board again.
@@ -98,12 +122,18 @@
     [Parameter, EditorRequired]
     public BoardSpec Spec { get; set; } = default!;
     // The name of the state shown, its id or, without one, its path such as "states[2]", or null to show the whole board.
+    // A name the app hands over is a jump: the board shows the lesson as written up to it, with no events.
     [Parameter]
     public string? State { get; set; }
-    // Raised with the following state in the default order when a state's hold runs out, so an app can write
-    // @bind-State.
+    // Raised with the name of the state entered, or null for the whole board, each time the board moves by itself: on
+    // Next, Back, a hold or a handler's go, so an app can write @bind-State. A state entered again raises it with the
+    // same name.
     [Parameter]
     public EventCallback<string?> StateChanged { get; set; }
+    // Raised with every event raised on the board, the built in ones included, after the board has run its handlers, so
+    // an app can log answers or save progress.
+    [Parameter]
+    public EventCallback<BoardEvent> Raised { get; set; }
     // Whether the person paused the board, so a state's hold doesn't move it on. Once unpaused, the hold starts again.
     [Parameter]
     public bool Paused { get; set; }
@@ -143,6 +173,32 @@
     /// <summary>Whether there is an undone change that <see cref="Redo"/> can bring back.</summary>
     public bool CanRedo => redos.Count > 0;
 
+    /// <summary>
+    /// The path the board has taken: each state entered, the first first, with the events raised in it. The last one is
+    /// the state playing; empty while the whole board shows. A jump builds the default order up to its state, with no
+    /// events.
+    /// </summary>
+    public IReadOnlyList<Visit> Path => path;
+
+    /// <summary>
+    /// Sets the parameters, then jumps when the app changed State to something other than where the board is: the path
+    /// becomes the default order up to it, with no events and nothing raised. The board's own move coming back through
+    /// a binding, or an app that never binds State, leaves the path alone.
+    /// </summary>
+    public override async Task SetParametersAsync(ParameterView parameters)
+    {
+        parameters.SetParameterProperties(this);
+
+        var jumped = State != given && State != (path.Count == 0 ? null : path[^1].State);
+
+        given = State;
+
+        if (jumped)
+            await Enter(StatePath.Jump(Spec, State), raiseEntered: false, announce: false);
+
+        await base.SetParametersAsync(ParameterView.Empty);
+    }
+
     protected override void OnParametersSet()
     {
         var found = new List<Placement>();
@@ -154,10 +210,7 @@
         var areas = new Dictionary<string, Area>(StringComparer.Ordinal);
         var outlineOf = new Dictionary<string, (Outline Outline, string? Path)>(StringComparer.Ordinal);
         var placed = new Dictionary<string, Point>(StringComparer.Ordinal);
-        var order = StateOrder.Find(Spec);
-        var position = State is null ? -1 : order.Select(each => each.Name).ToList().IndexOf(State);
-        var entry = position >= 0 ? order[position] : null;
-        var following = position >= 0 && position + 1 < order.Count ? order[position + 1].Name : null;
+        var entry = path.Count == 0 ? null : StateOrder.Find(Spec, path[^1].State);
         var cameraState = entry?.Framing;
         var framedAnchors = (cameraState?.Camera ?? []).Select(Anchor.OnComponent.Parse).ToList();
         var cameraAreas = cameraState?.CameraAreas ?? [];
@@ -166,27 +219,14 @@
         // A component is in focus when the camera names it or a part of it, or when it overlaps a camera rectangle.
         var focused = new HashSet<string>(StringComparer.Ordinal);
         Func<string, Area, bool> inFocus = (id, area) => cameraIds.Contains(id) || cameraAreas.Any(each => each.X < area.X + area.Width && area.X < each.X + each.Width && each.Y < area.Y + area.Height && area.Y < each.Y + each.Height);
-        var actions = entry?.Actions ?? [];
-        var stepped = !played || State != playing;
+        var actions = path.Count == 0 ? [] : StatePath.Playing(Spec, path, path.Count - 1);
         var resumed = wasPaused && !Paused;
 
         wasPaused = Paused;
 
-        if (stepped)
-        {
-            var token = Restart(ref timeline);
-
-            played = true;
-            playing = State;
-            elapsed = 0;
-            holding = entry?.Spec.Hold is not null && following is not null;
-
-            foreach (var after in actions.Select(action => action.Starts).Where(after => after > 0).Distinct())
-                _ = Reach(after, token);
-        }
-
-        if ((stepped || resumed) && holding && !Paused)
-            _ = Advance(entry!.Spec.Hold!.Value, following!, Restart(ref holdTimer));
+        // A hold that was waiting out a pause starts again once the board is unpaused.
+        if (resumed && holding)
+            _ = Advance(entry!.Spec.Hold!.Value, Restart(ref holdTimer));
 
         if (Paused || !holding)
             holdTimer?.Cancel();
@@ -198,7 +238,8 @@
             ["onkeydown"] = EventCallback.Factory.Create<KeyboardEventArgs>(this, Interacted),
         } : new Dictionary<string, object>();
 
-        var active = entry is not null ? StepActions.FindEffects(Spec, entry.Name, elapsed) : [];
+        active = StepActions.FindEffects(Spec, path, elapsed);
+
         var effects = active.ToLookup(applied => applied.Id, applied => applied.Effect, StringComparer.Ordinal);
         var kept = active.Where(applied => applied.Kept).ToLookup(applied => applied.Id, applied => applied.Effect, StringComparer.Ordinal);
         var hidden = active.Where(applied => applied.Effect is Hidden { Hides: true }).Select(applied => applied.Id).ToHashSet(StringComparer.Ordinal);
@@ -218,11 +259,14 @@
             builder.AddComponentParameter(1, nameof(ComponentView<>.Spec), component);
             builder.AddComponentParameter(2, nameof(ComponentView<>.Effects), (IReadOnlyList<Effect>)[.. effects[component.Id]]);
             builder.AddComponentParameter(3, nameof(ComponentView<>.KeptEffects), (IReadOnlyList<Effect>)[.. kept[component.Id]]);
-            builder.AddComponentParameter(4, nameof(ComponentView<>.State), State);
-            builder.AddComponentParameter(5, nameof(ComponentView<>.Editing), component.Id == editingId);
-            builder.AddComponentParameter(6, nameof(ComponentView<>.Changed), EventCallback.Factory.Create<ComponentSpec>(this, async changed =>
+            builder.AddComponentParameter(4, nameof(ComponentView<>.State), entry?.Name);
+            builder.AddComponentParameter(5, nameof(ComponentView<>.Visit), visits);
+            builder.AddComponentParameter(6, nameof(ComponentView<>.Editing), component.Id == editingId);
+            builder.AddComponentParameter(7, nameof(ComponentView<>.Changed), EventCallback.Factory.Create<ComponentSpec>(this, async changed =>
                 await Change(Spec with { Components = [.. Spec.Components.Select(each => each.Id == component.Id ? changed : each)] })));
-            builder.AddComponentParameter(7, nameof(ComponentView<>.EditingDone), EventCallback.Factory.Create(this, () => editingId = null));
+            builder.AddComponentParameter(8, nameof(ComponentView<>.EditingDone), EventCallback.Factory.Create(this, () => editingId = null));
+            builder.AddComponentParameter(9, nameof(ComponentView<>.Raised), EventCallback.Factory.Create<BoardEvent>(this, raised => RaisedBy(raised, component.Id)));
+            builder.AddComponentParameter(10, nameof(ComponentView<>.Finished), EventCallback.Factory.Create<Effect>(this, effect => FinishedOn(component.Id, effect)));
             builder.CloseComponent();
         };
 
@@ -300,22 +344,6 @@
                 outlines.Add(new Shape(component.Id, at.X, at.Y, box.Width, box.Height, outline, colourOf(component), outlinePath));
         }
 
-        // The data-part values that can mark a part in its component's view: the part as written, and its name or its
-        // position when the component's type lists its parts. Null for an anchor on the whole component.
-        Func<Anchor.OnComponent, IReadOnlyList<string>?> partsOf = anchor =>
-        {
-            if (anchor.Part is not { } part)
-                return null;
-
-            var owner = Spec.Components.FirstOrDefault(each => each.Id == anchor.Id);
-            var names = owner is null ? null : Catalog.Find(owner)?.FindParts(owner);
-            var named = anchor.Position is { } position && names is not null && position >= 1 && position <= names.Count ? names[position - 1] : null;
-            var index = names is null ? -1 : names.ToList().IndexOf(part);
-            IReadOnlyList<string> written = [part, .. named is null ? Array.Empty<string>() : [named], .. index < 0 ? Array.Empty<string>() : [(index + 1).ToString(CultureInfo.InvariantCulture)]];
-
-            return [.. written.Distinct(StringComparer.Ordinal)];
-        };
-
         // An end on a component heads from that component's middle and is cut at its outline; an end at a place is used as
         // it is. An end on a component that wasn't placed can't be drawn, and neither can its line. An end on a part
         // carries the part, and the canvas script moves it onto the part once it measures it.
@@ -323,7 +351,7 @@
         {
             Anchor.AtPoint { Point: var point } => new LineEnd(point.X, point.Y, null, null, null),
             Anchor.OnComponent { Id: var id } on when areas.TryGetValue(id, out var box) => new LineEnd(box.X + box.Width / 2, box.Y +
-box.Height / 2, box, outlineOf[id].Outline, id, partsOf(on), outlineOf[id].Path),
+box.Height / 2, box, outlineOf[id].Outline, id, PartsOf(on), outlineOf[id].Path),
             _ => null,
         };
 
@@ -369,11 +397,13 @@ box.Height / 2, box, outlineOf[id].Outline, id, partsOf(on), outlineOf[id].Path)
         // Auto sides are worked out from the board as this state shows it, measured only when some view asks for one.
         var layout = actions.Any(playing => (playing.Action.ViewSide ?? StepActions.Find(playing.Action)?.DefaultSide) == Side.Auto) ? Geometry.Measure(Spec, active) : null;
 
-        Func<StepActionSpec, StepActionRegistration, RenderFragment> actionViewOf = (action, registration) => builder =>
+        Func<PlayingAction, StepActionRegistration, RenderFragment> actionViewOf = (playing, registration) => builder =>
         {
             builder.OpenComponent(0, registration.View!);
-            builder.AddComponentParameter(1, nameof(StepActionView<>.Spec), action);
+            builder.AddComponentParameter(1, nameof(StepActionView<>.Spec), playing.Action);
             builder.AddComponentParameter(2, nameof(StepActionView<>.State), entry?.Name ?? "");
+            builder.AddComponentParameter(3, nameof(StepActionView<>.Raised), EventCallback.Factory.Create<BoardEvent>(this, raised => RaisedBy(raised, playing.Action.Id)));
+            builder.AddComponentParameter(4, nameof(StepActionView<>.Finished), EventCallback.Factory.Create(this, () => Finished(playing)));
             builder.CloseComponent();
         };
 
@@ -384,7 +414,7 @@ box.Height / 2, box, outlineOf[id].Outline, id, partsOf(on), outlineOf[id].Path)
             var place = registration?.FindPlace(action);
             var on = place?.At as Anchor.OnComponent;
             var id = on?.Id;
-            var parts = on is null ? null : partsOf(on);
+            var parts = on is null ? null : PartsOf(on);
             var target = id is null ? null : areas.GetValueOrDefault(id);
             var point = place?.At is Anchor.AtPoint { Point: var at } ? at : null;
 
@@ -417,12 +447,13 @@ box.Height / 2, box, outlineOf[id].Outline, id, partsOf(on), outlineOf[id].Path)
             if (actions[j].Starts > elapsed)
                 continue;
 
-            found.Add(new Placement(actions[j].Path, actionViewOf(action, registration), actionStyle, "av-component av-action", id, point is null ? side.ToString() : null, parts is null ? null : JsonSerializer.Serialize(parts, CanvasJson.Default.IReadOnlyListString)));
+            // A state entered again gets fresh views, so a question answered before shows unanswered.
+            found.Add(new Placement(actions[j].Path, actionViewOf(actions[j], registration), actionStyle, "av-component av-action", id, point is null ? side.ToString() : null, parts is null ? null : JsonSerializer.Serialize(parts, CanvasJson.Default.IReadOnlyListString), $"{visits}/{actions[j].Path}"));
         }
 
         var canvas = Spec.Canvas ?? new Size(right + Margin, bottom + Margin);
         // Parts are measured by the canvas script, so they go to it apart from the area around everything else.
-        var cameraParts = framedAnchors.Where(anchor => anchor.Part is not null && areas.ContainsKey(anchor.Id)).Select(anchor => new CameraPart(anchor.Id, partsOf(anchor)!, areas[anchor.Id])).ToList();
+        var cameraParts = framedAnchors.Where(anchor => anchor.Part is not null && areas.ContainsKey(anchor.Id)).Select(anchor => new CameraPart(anchor.Id, PartsOf(anchor)!, areas[anchor.Id])).ToList();
         var wholes = framedAnchors.Where(anchor => anchor.Part is null && areas.ContainsKey(anchor.Id)).Select(anchor => areas[anchor.Id]).ToList();
         var framing = wholes.Count > 0 || cameraParts.Count > 0 || cameraAreas.Count > 0;
         var framed = framing ? wholes.Concat(cameraAreas.Select(each => new Area(each.X, each.Y, each.Width, each.Height))).Concat(shown).ToList() : null;
@@ -438,7 +469,7 @@ framed.Max(placed => placed.Y + placed.Height) - top) : null;
         shapes = JsonSerializer.Serialize(outlines, CanvasJson.Default.IReadOnlyListShape);
         lines = JsonSerializer.Serialize(drawn, CanvasJson.Default.IReadOnlyListLineShape);
         strokes = JsonSerializer.Serialize(painted, CanvasJson.Default.IReadOnlyListStrokeShape);
-        stepView = JsonSerializer.Serialize(new StepView(area, framing ? [.. focused] : null, emphasized, [.. moves.Keys.Where(areas.ContainsKey)], State, cameraParts),
+        stepView = JsonSerializer.Serialize(new StepView(area, framing ? [.. focused] : null, emphasized, [.. moves.Keys.Where(areas.ContainsKey)], entry?.Name, cameraParts),
 CanvasJson.Default.StepView);
         placements = [.. strokeBoxes, .. found];
         placedAt = placed;
@@ -805,6 +836,22 @@ CanvasJson.Default.StepView);
         holdTimer?.Cancel();
     }
 
+    // The data-part values that can mark a part in its component's view: the part as written, and its name or its
+    // position when the component's type lists its parts. Null for an anchor on the whole component.
+    private IReadOnlyList<string>? PartsOf(Anchor.OnComponent anchor)
+    {
+        if (anchor.Part is not { } part)
+            return null;
+
+        var owner = Spec.Components.FirstOrDefault(each => each.Id == anchor.Id);
+        var names = owner is null ? null : Catalog.Find(owner)?.FindParts(owner);
+        var named = anchor.Position is { } position && names is not null && position >= 1 && position <= names.Count ? names[position - 1] : null;
+        var index = names is null ? -1 : names.ToList().IndexOf(part);
+        IReadOnlyList<string> written = [part, .. named is null ? Array.Empty<string>() : [named], .. index < 0 ? Array.Empty<string>() : [(index + 1).ToString(CultureInfo.InvariantCulture)]];
+
+        return [.. written.Distinct(StringComparer.Ordinal)];
+    }
+
     // Cancels a timer's earlier waits and gives back the token for new ones.
     private static CancellationToken Restart(ref CancellationTokenSource? timer)
     {
@@ -815,8 +862,251 @@ CanvasJson.Default.StepView);
         return timer.Token;
     }
 
+    /// <summary>
+    /// Presses Next: raises next in the state playing, and goes on to the following state in the default order unless a
+    /// handler goes elsewhere. Does nothing while the state waits, or after a handler's go of end. From the whole board,
+    /// enters the first state.
+    /// </summary>
+    public async Task Next()
+    {
+        var current = path.Count == 0 ? null : StateOrder.Find(Spec, path[^1].State);
+
+        if (ended || current?.Spec.Wait == true)
+            return;
+
+        var first = current is null ? StateOrder.Find(Spec).FirstOrDefault() : null;
+
+        if (first is not null)
+            await Enter([new Visit(first.Name, [])], raiseEntered: true, announce: true);
+
+        if (current is not null)
+            await Raise(new Next(), null);
+
+        Refresh();
+    }
+
+    /// <summary>
+    /// Presses Back: drops the last state and its events from the path, and shows the state before it as it was left, or
+    /// the whole board from the first state. Back is the same on every board, so the reader is never trapped.
+    /// </summary>
+    public async Task Back()
+    {
+        if (path.Count == 0)
+            return;
+
+        await Move("back");
+        Refresh();
+    }
+
+    // Called by the canvas script when a person clicks a component, or a part of one, with any tool or none. The click
+    // raises clicked only where a handler in the state playing, a state it sits in or on the board could hear it, and is
+    // left to select otherwise. A part may be marked by its name or its position, so a handler listening for the part
+    // gives the event the part's name as the handler wrote it.
+    [JSInvokable]
+    public async Task Clicked(string id, string? part)
+    {
+        if (path.Count == 0 || ended)
+            return;
+
+        var clicked = Events.Find(typeof(Clicked))?.Name;
+        var written = StatePath.Heard(Spec, path[^1].State)
+            .Where(heard => heard.Handler.Event == clicked && heard.Handler.From is not null)
+            .Select(heard => Anchor.OnComponent.Parse(heard.Handler.From!))
+            .FirstOrDefault(anchor => anchor.Id == id && part is not null && (PartsOf(anchor) ?? []).Contains(part))?.Written;
+        var source = written ?? (part is null ? id : $"{id}#{part}");
+
+        if (Events.Hear(Spec, path[^1].State, new Clicked { Source = source }).Count == 0)
+            return;
+
+        await Raise(new Clicked(), source);
+        Refresh();
+    }
+
+    // Called when a view raises an event: the board fills in the source, the id of the view's component or action, and
+    // runs the handlers.
+    private async Task RaisedBy(BoardEvent raised, string? source)
+    {
+        await Raise(raised, source);
+        Refresh();
+    }
+
+    // Called when an action's view says it has finished, so done is raised for the action, once.
+    private async Task Finished(PlayingAction playing)
+    {
+        if (playing.Action.Id is null || !done.Add(playing.Path))
+            return;
+
+        await Raise(new Done(), playing.Action.Id);
+        Refresh();
+    }
+
+    // Called when a component's view says an effect on it has finished playing: the action that applied it, found by its
+    // path, is done.
+    private async Task FinishedOn(string id, Effect effect)
+    {
+        var applied = active.FirstOrDefault(each => each.Id == id && !each.Kept && each.Effect.Equals(effect));
+        var playing = applied is null || path.Count == 0 ? null : StatePath.Playing(Spec, path, path.Count - 1).Where(each => applied.Path.StartsWith($"{each.Path}.", StringComparison.Ordinal)).OrderByDescending(each => each.Path.Length).FirstOrDefault();
+
+        if (playing is null)
+            return;
+
+        await Finished(playing);
+    }
+
+    // Raises an event in the state playing, from the action, component or state named by source: logs it on the path at
+    // its time, starts the actions of every handler that fits, the nearest first, tells the app, and then moves the
+    // board where the nearest fitting go says, after the handler's after, or on to the following state for a next no
+    // handler took anywhere. A go whose after is still running when another comes is dropped for the new one. With no
+    // state playing, the event only reaches the app.
+    private async Task Raise(BoardEvent raised, string? source)
+    {
+        var withSource = raised with { Source = source };
+
+        if (path.Count == 0)
+        {
+            await Raised.InvokeAsync(withSource);
+            return;
+        }
+
+        var current = path[^1];
+        var at = (int)Math.Min(int.MaxValue, Environment.TickCount64 - enteredAt);
+        var fired = Events.Hear(Spec, current.State, withSource);
+        var moves = moved;
+
+        path = [.. path.Take(path.Count - 1), current with { Events = [.. current.Events, new RaisedEvent(withSource, at, fired)] }];
+        elapsed = Math.Max(elapsed, at);
+        await Raised.InvokeAsync(withSource);
+
+        // The handlers' actions start from now, each after its own after; those starting at once may raise done here.
+        foreach (var starts in fired.SelectMany(each => each.Handler.Do ?? []).Select(action => at + (action.After ?? 0)).Where(starts => starts > at).Distinct())
+            _ = Reach(starts, clock);
+
+        await Started(at);
+
+        // A go belongs to the state the event was raised in, so once something on the way moved the board it is dropped.
+        var go = moves == moved ? fired.FirstOrDefault(each => each.Handler.Go is not null) : null;
+
+        if (moves == moved && go is null && withSource is Next)
+            await Move("next");
+
+        if (go is { Handler.After: > 0 and var after })
+            _ = GoLater(go.Handler.Go!, after, Restart(ref goTimer));
+
+        if (go is { Handler.After: null or <= 0 })
+            await Move(go.Handler.Go!);
+    }
+
+    // Goes where a handler's go says: end stops the board, back is the Back button, and next or a state id enters a
+    // state, raising entered for it and each parent entered with it.
+    private async Task Move(string go)
+    {
+        if (go == "end")
+        {
+            ended = true;
+            holding = false;
+            interactions = new Dictionary<string, object>();
+            holdTimer?.Cancel();
+            return;
+        }
+
+        if (go == "back" && path.Count > 0)
+            await Enter([.. path.Take(path.Count - 1)], raiseEntered: false, announce: true, settled: true);
+
+        if (go != "back" && StatePath.Go(Spec, path, go) is { } entered)
+            await Enter(entered, raiseEntered: true, announce: true);
+    }
+
+    // Makes entered the path, so its last state plays, or the whole board shows when it is empty. The clock restarts,
+    // or stands at the end when the state is shown as it was left, each action's after is waited out, a hold is started,
+    // entered is raised for the state and each parent entered with it when asked, done is raised for the actions starting
+    // at once that don't report it, and the app is told when the board moved by itself. A go raised on the way, by an
+    // entered or a done, moves the board again, and the rest is left to that move.
+    private async Task Enter(IReadOnlyList<Visit> entered, bool raiseEntered, bool announce, bool settled = false)
+    {
+        var token = Restart(ref timeline);
+        var entry = entered.Count == 0 ? null : StateOrder.Find(Spec, entered[^1].State);
+        var playing = entered.Count == 0 ? [] : StatePath.Playing(Spec, entered, entered.Count - 1);
+        var moves = ++moved;
+
+        holdTimer?.Cancel();
+        goTimer?.Cancel();
+        path = entered;
+        visits++;
+        clock = token;
+        elapsed = settled ? playing.Select(each => each.Starts).DefaultIfEmpty(0).Max() : 0;
+        enteredAt = Environment.TickCount64 - elapsed;
+        ended = false;
+        done.Clear();
+        holding = entry?.Spec.Hold is not null && entry.Spec.Wait != true;
+
+        foreach (var starts in playing.Select(each => each.Starts).Where(starts => starts > elapsed).Distinct())
+            _ = Reach(starts, token);
+
+        if (holding && !Paused)
+            _ = Advance(entry!.Spec.Hold!.Value, Restart(ref holdTimer));
+
+        foreach (var name in raiseEntered ? StatePath.Entered(Spec, entered) : [])
+        {
+            if (moves != moved)
+                return;
+
+            await Raise(new Entered(), name);
+        }
+
+        if (moves == moved && !settled)
+            await Started(0);
+
+        if (moves == moved && announce)
+            await StateChanged.InvokeAsync(entry?.Name);
+    }
+
+    // Raises done for each action in the state playing that starts at reached milliseconds, has an id and doesn't report
+    // done itself, once each, stopping when one of them moves the board.
+    private async Task Started(int reached)
+    {
+        var moves = moved;
+
+        foreach (var playing in path.Count == 0 ? [] : StatePath.Playing(Spec, path, path.Count - 1).Where(each => each.Starts == reached && each.Action.Id is not null && StepActions.Find(each.Action)?.ReportsDone != true))
+        {
+            if (moves != moved || !done.Add(playing.Path))
+                continue;
+
+            await Raise(new Done(), playing.Action.Id);
+        }
+    }
+
+    // Draws the board again after it moved or something started, the way a new parameter would.
+    private void Refresh()
+    {
+        OnParametersSet();
+        StateHasChanged();
+    }
+
     // Waits until the state has played for after milliseconds, then starts the actions waiting for it.
     private async Task Reach(int after, CancellationToken token)
+    {
+        try
+        {
+            await Task.Delay((int)Math.Max(0, after - (Environment.TickCount64 - enteredAt)), token);
+        }
+        catch (TaskCanceledException)
+        {
+            return;
+        }
+
+        await InvokeAsync(async () =>
+        {
+            if (token.IsCancellationRequested)
+                return;
+
+            elapsed = Math.Max(elapsed, after);
+            await Started(after);
+            Refresh();
+        });
+    }
+
+    // Waits out a handler's after, then goes where its go says, unless the board moved meanwhile.
+    private async Task GoLater(string go, int after, CancellationToken token)
     {
         try
         {
@@ -827,20 +1117,18 @@ CanvasJson.Default.StepView);
             return;
         }
 
-        await InvokeAsync(() =>
+        await InvokeAsync(async () =>
         {
             if (token.IsCancellationRequested)
                 return;
 
-            elapsed = Math.Max(elapsed, after);
-            OnParametersSet();
-            StateHasChanged();
+            await Move(go);
+            Refresh();
         });
     }
 
-    // Waits out a state's hold, then asks the app for the following state, unless the board was paused or touched
-    // meanwhile.
-    private async Task Advance(int hold, string following, CancellationToken token)
+    // Waits out a state's hold, then presses Next, unless the board was paused or touched meanwhile.
+    private async Task Advance(int hold, CancellationToken token)
     {
         try
         {
@@ -858,7 +1146,7 @@ CanvasJson.Default.StepView);
 
             holding = false;
             interactions = new Dictionary<string, object>();
-            await StateChanged.InvokeAsync(following);
+            await Next();
         });
     }
 
@@ -869,6 +1157,8 @@ CanvasJson.Default.StepView);
         timeline?.Dispose();
         holdTimer?.Cancel();
         holdTimer?.Dispose();
+        goTimer?.Cancel();
+        goTimer?.Dispose();
 
         if (module is null)
             return;
@@ -887,7 +1177,8 @@ CanvasJson.Default.StepView);
     /// <summary>
     /// One view, the box it sits in, its classes, which fade it when the camera is elsewhere, and for a step action's view,
     /// the component it is anchored on, so it follows that component while it is dragged, and for one on a part, the
-    /// data-part values that mark the part, as JSON.
+    /// data-part values that mark the part, as JSON. The key tells Blazor which view is which between renders: for an
+    /// action's view its path in the state entered, so a state entered again gets a fresh one, and otherwise the id.
     /// </summary>
-    private sealed record Placement(string Id, RenderFragment View, string Style, string Class, string? Anchor = null, string? Side = null, string? Parts = null);
+    private sealed record Placement(string Id, RenderFragment View, string Style, string Class, string? Anchor = null, string? Side = null, string? Parts = null, string? Key = null);
 }

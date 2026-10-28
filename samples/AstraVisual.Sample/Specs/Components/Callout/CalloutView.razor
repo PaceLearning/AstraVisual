@@ -5,7 +5,7 @@
 @implements IDisposable
 
 @* The tinted box with the kind's picture and the words; the board draws no outline. *@
-<Fx Effects="Effects" Run="Run" At="Spec.At">
+<Fx Effects="Effects" Run="Run" At="Spec.At" Finished="Done">
     <div class="callout @(Emphasized ? "emphasized" : "")" style="--kind: var(--av-palette-@(Tint)); --kind-fill: var(--av-palette-@(Tint)-fill);">
         <svg class="picture" viewBox="0 0 24 24" aria-hidden="true">
             <path d="@Path" />

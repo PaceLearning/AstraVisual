@@ -9,7 +9,7 @@
    the other outer electrons in pairs on the circle away from the bonds; the board draws no outline. A picked atom's
    circle and every electron inside it go accent, with a badge counting them. A join starts the atoms apart with every
    shared electron on its own circle, then slides them together. Double-clicking edits the label. *@
-<Fx Effects="Effects" Run="Run" At="Spec.At">
+<Fx Effects="Effects" Run="Run" At="Spec.At" Finished="Done">
     <div class="dotcross @(Emphasized ? "emphasized" : "") @(Joining ? "joining" : "")" style="--own: var(--av-palette-@(Tint)); --join: @F(JoinSeconds)s; --hold: @F(Hold)s;">
         <svg @key="joins" class="drawing" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
             @foreach (var (atom, i) in Spec.Atoms.Select((atom, i) => (atom, i)))

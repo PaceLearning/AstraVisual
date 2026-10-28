@@ -7,7 +7,7 @@
 @* The rails in the dna's colour with a lettered bar per base hanging from each, paired in the middle, and the label
    under; the board draws no outline. Picked bases stand out and the rest fade; an unzip parts the rails from a base
    onwards. *@
-<Fx Effects="Effects" Run="Run" At="Spec.At">
+<Fx Effects="Effects" Run="Run" At="Spec.At" Finished="Done">
     <div class="dna @(Emphasized ? "emphasized" : "")" style="--rail: var(--av-palette-@(Tint));">
         <svg class="drawing" viewBox="0 0 @N(W) @N(H)" aria-hidden="true">
             @foreach (var column in Columns)

@@ -68,23 +68,31 @@ public sealed class StepActionCatalog
 
     /// <summary>
     /// Every effect on <paramref name="board"/> while the state named <paramref name="state"/> plays, once it has played
-    /// for <paramref name="elapsed"/> milliseconds, reached by the default order of <see cref="StateOrder"/>. It folds over
-    /// the states before it in that order, taking the actions each one starts, those of the parents entered with it and
-    /// then its own, in the order they start, by <c>"after"</c> and then by place: the effects of an action with
-    /// <c>"keep"</c> stay on, and any later action that applies the same type of effect to the same component replaces
-    /// them, kept or not. Those kept effects are on from the start of the state, marked <see cref="AppliedEffect.Kept"/>.
-    /// Then every action playing in the state whose start has passed applies its effects, in the order they start, each
-    /// replacing a kept one of its type on its component: the actions of a parent entered earlier, which play from the
-    /// start, and those of the parents entered with it and its own, each from its <c>"after"</c>. The effects depend only
-    /// on the board, the state and the time, so jumping straight to a state gives the same effects as playing up to it.
-    /// A state that isn't on the board, or a parent, which is never current on its own, has none.
+    /// for <paramref name="elapsed"/> milliseconds, reached by a jump: the path the default order of
+    /// <see cref="StateOrder"/> gives to it, with no events, as <see cref="StatePath.Jump"/> builds. A state that isn't
+    /// on the board, or a parent, which is never current on its own, has none.
     /// </summary>
     public IReadOnlyList<AppliedEffect> FindEffects(BoardSpec board, string state, int elapsed)
     {
-        var order = StateOrder.Find(board);
-        var at = order.Select(each => each.Name).ToList().IndexOf(state);
+        return FindEffects(board, StatePath.Jump(board, state), elapsed);
+    }
 
-        if (at < 0)
+    /// <summary>
+    /// Every effect on <paramref name="board"/> at the end of <paramref name="path"/>, once its last state has played for
+    /// <paramref name="elapsed"/> milliseconds. It folds over the states before it on the path, taking the actions each
+    /// one started, those of the parents entered with it, its own and those its handlers started, in the order they
+    /// start, by <c>"after"</c> and then by place: the effects of an action with <c>"keep"</c> stay on, and any later
+    /// action that applies the same type of effect to the same component replaces them, kept or not. Those kept effects
+    /// are on from the start of the last state, marked <see cref="AppliedEffect.Kept"/>. Then every action playing in
+    /// the last state whose start has passed applies its effects, in the order they start, each replacing a kept one of
+    /// its type on its component: the actions of a parent entered earlier, which play from the start, those of the
+    /// parents entered with it and its own, each from its <c>"after"</c>, and those its handlers started, each from its
+    /// event's time plus its <c>"after"</c>. The effects depend only on the board, the path and the time, so Back and a
+    /// reload give the same picture as playing there. An empty path has none.
+    /// </summary>
+    public IReadOnlyList<AppliedEffect> FindEffects(BoardSpec board, IReadOnlyList<Visit> path, int elapsed)
+    {
+        if (path.Count == 0)
             return [];
 
         // The actions playing in a state with what each applies, in the order they start.
@@ -94,10 +102,10 @@ public sealed class StepActionCatalog
         Func<AppliedEffect, IReadOnlyList<AppliedEffect>, bool> replaced = (earlier, later) => later.Any(each => each.Id == earlier.Id && each.Effect.GetType() == earlier.Effect.GetType());
         IReadOnlyList<AppliedEffect> kept = [];
 
-        foreach (var (playing, applied) in order.Take(at).SelectMany(earlier => started(earlier.Actions.Where(each => !each.Carried))))
+        foreach (var (playing, applied) in Enumerable.Range(0, path.Count - 1).SelectMany(at => started(StatePath.Playing(board, path, at).Where(each => !each.Carried))))
             kept = [.. kept.Where(earlier => !replaced(earlier, applied)), .. playing.Action.Keep == true ? applied.Select(each => each with { Kept = true }) : []];
 
-        IReadOnlyList<AppliedEffect> own = [.. started(order[at].Actions).Where(each => each.Playing.Starts <= elapsed).SelectMany(each => each.Applied)];
+        IReadOnlyList<AppliedEffect> own = [.. started(StatePath.Playing(board, path, path.Count - 1)).Where(each => each.Playing.Starts <= elapsed).SelectMany(each => each.Applied)];
 
         return [.. kept.Where(earlier => !replaced(earlier, own)), .. own];
     }

@@ -5,7 +5,7 @@
 
 @* The title, a bar per label with its value above and its name below; the board sketches the box. Picked bars fill in
    the chart's colour and the rest fade. *@
-<Fx Effects="Effects" Run="Run" At="Spec.At">
+<Fx Effects="Effects" Run="Run" At="Spec.At" Finished="Done">
     <div class="bars @(Emphasized ? "emphasized" : "")" style="--bar: var(--av-palette-@(Tint)); --bar-fill: var(--av-palette-@(Tint)-fill);">
         @if (Spec.Title is not null)
         {

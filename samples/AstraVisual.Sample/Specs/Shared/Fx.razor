@@ -4,8 +4,9 @@
 @* Wraps a view's words with the looks the shared effects give them: a pulse, a shake, a bounce, popping in, blinking,
    a glow in a colour, two red strokes across, a badge on the corner, hiding, and sliding along a path to another
    place. The slide is on the outer box and the rest on an inner one, so a component can pulse while it moves. The key changes each time an effect that happens once starts, so the box is made again and its animation
-   runs again. *@
-<div @key="Run" class="fx @(glow is not null ? "glow" : "") @(Emphasized ? "emphasized" : "") @(IsHidden ? "hidden" : "") @(path is not null ? "moving" : "")" style="@(glow is null ? "" : $"--fx-glow: var(--av-palette-{glow});") --fx-radius: @Radius; @path">
+   runs again. When an animation that plays once ends, the effect it played is handed to Finished, so the view can tell
+   the board the effect is done. *@
+<div @key="Run" class="fx @(glow is not null ? "glow" : "") @(Emphasized ? "emphasized" : "") @(IsHidden ? "hidden" : "") @(path is not null ? "moving" : "")" style="@(glow is null ? "" : $"--fx-glow: var(--av-palette-{glow});") --fx-radius: @Radius; @path" @onanimationend="Ended">
     @* The looks that animate the box itself sit on an inner box, so they can play while the outer one slides along a path. *@
     <div class="look @(Pulsing ? "pulse" : "") @(Shaking ? "shake" : "") @(Bouncing ? "bounce" : "") @(Appearing ? "appear" : "") @(Blinking ? "blink" : "") @(Spinning ? "spin" : "")">
         @ChildContent
@@ -64,6 +65,10 @@
     [Parameter]
     public string Radius { get; set; } = "12px";
 
+    // Takes each effect whose animation has ended; a view hands it its Done.
+    [Parameter]
+    public EventCallback<Effect> Finished { get; set; }
+
     [Parameter]
     public RenderFragment? ChildContent { get; set; }
 
@@ -82,6 +87,24 @@
         glow = Effects.OfType<Glow>().FirstOrDefault()?.Colour.ToString().ToLowerInvariant();
         mark = Effects.OfType<Mark>().FirstOrDefault()?.Kind;
         path = Effects.OfType<MoveTo>().FirstOrDefault() is { } move ? PathOf(move) : null;
+    }
+
+    // The animations that play once are named after their effects in the stylesheet, so the name of the one that ended
+    // finds the effect; the ones that repeat never end, and a move that repeats is left out the same way.
+    private Task Ended(AnimationEventArgs ended)
+    {
+        Effect? finished = ended.AnimationName switch
+        {
+            "shake" => Effects.OfType<Shake>().FirstOrDefault(),
+            "bounce" => Effects.OfType<Bounce>().FirstOrDefault(),
+            "appear" => Effects.OfType<Appear>().FirstOrDefault(),
+            "pop" => Effects.OfType<Mark>().FirstOrDefault(),
+            "draw" => Effects.OfType<Strike>().FirstOrDefault(),
+            "travel" => Effects.OfType<MoveTo>().FirstOrDefault(move => !move.Repeat),
+            _ => null,
+        };
+
+        return finished is null ? Task.CompletedTask : Finished.InvokeAsync(finished);
     }
 
     // The path the box slides along, measured from its own place, as a CSS motion path with how long and how often.

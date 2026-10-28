@@ -3,7 +3,7 @@
 @inherits EffectsView<CircleSpec>
 
 @* The circle's words; the board sketches the oval under them. Double-clicking edits the label. *@
-<Fx Effects="Effects" Run="Run" At="Spec.At" Radius="50%">
+<Fx Effects="Effects" Run="Run" At="Spec.At" Finished="Done" Radius="50%">
     <div class="circle @(Emphasized ? "emphasized" : "")">
         @if (Editing)
         {

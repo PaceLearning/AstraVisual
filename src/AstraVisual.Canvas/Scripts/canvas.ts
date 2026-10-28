@@ -1,5 +1,6 @@
 import { getStroke } from "perfect-freehand";
 import rough from "roughjs";
+import { watchClick } from "./drawing/click";
 import { watchDisplay } from "./drawing/display";
 import { watchConnect, type ConnectEnd } from "./drawing/connect";
 import { watchCreate } from "./drawing/create";
@@ -409,6 +410,11 @@ function start(frame: HTMLElement, canvas: HTMLCanvasElement): Painting {
   const stopDisplay = watchDisplay(() => paint(painting));
   const stopFit = watchFit(frame, () => fit(painting));
 
+  // Clicks listen first of all, since they only report and never take a press from panning or a tool.
+  const stopClick = watchClick(frame, {
+    clicked: (id, part) => void painting.editor?.invokeMethodAsync("Clicked", id, part),
+  });
+
   // Panning listens before everything else, so a press that pans isn't also a tool's.
   const stopPan = watchPan(frame, {
     looking: () => painting.tool === null,
@@ -530,6 +536,7 @@ function start(frame: HTMLElement, canvas: HTMLCanvasElement): Painting {
   painting.stop = () => {
     stopDisplay();
     stopFit();
+    stopClick();
     stopPan();
     clearTimeout(painting.sharpen);
     cancelAnimationFrame(painting.tweenFrame);

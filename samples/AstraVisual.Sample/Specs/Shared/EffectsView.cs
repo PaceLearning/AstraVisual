@@ -4,7 +4,9 @@ namespace AstraVisual.Sample;
 /// A component view that reacts to the effects most components share: it stands out, pulses, shakes, bounces, pops in,
 /// blinks, is crossed out, wears a badge, glows, hides or slides to another place. The view wraps its words in an
 /// <see cref="Fx"/>, which draws each of them, and reads <see cref="Emphasized"/> to change its own look while it
-/// stands out. Views that react to more, like a counter counting, add those effects themselves.
+/// stands out. Views that react to more, like a counter counting, add those effects themselves. The view hands the
+/// <see cref="Fx"/> its <see cref="ComponentView{TSpec}.Done"/> as <c>Finished</c>, so an effect that plays once, such
+/// as a shake, is reported done to the board when its animation ends.
 /// </summary>
 /// <typeparam name="TSpec">The record of the component the view draws.</typeparam>
 public abstract class EffectsView<TSpec> : EditableView<TSpec>,

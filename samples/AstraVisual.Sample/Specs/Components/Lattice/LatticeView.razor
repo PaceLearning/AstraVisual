@@ -9,7 +9,7 @@
    sign; the board draws no outline. A picked ion gets a thick accent ring and short arrows from its neighbours. A heat
    jiggles the ions in place, or with a state slides them into a drifting liquid or a flying gas, the way the particles
    box does, with a thermometer at the right edge. Double-clicking edits the label. *@
-<Fx Effects="Effects" Run="Run" At="Spec.At">
+<Fx Effects="Effects" Run="Run" At="Spec.At" Finished="Done">
     <div class="lattice @(Emphasized ? "emphasized" : "")" style="--cation: var(--av-palette-@(CationTint)); --cation-fill: var(--av-palette-@(CationTint)-fill); --anion: var(--av-palette-@(AnionTint)); --anion-fill: var(--av-palette-@(AnionTint)-fill);" role="img" aria-label="@($"A lattice of {Spec.Cation} and {Spec.Anion} ions")">
         <div class="field" style="width: @F(Width)px; height: @F(Height)px;">
             <div class="surface @(Shown == ParticleState.Liquid ? "shown" : "")" style="top: @F(Height / 3)px;"></div>

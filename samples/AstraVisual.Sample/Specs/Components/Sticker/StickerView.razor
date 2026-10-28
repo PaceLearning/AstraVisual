@@ -4,7 +4,7 @@
 @implements IReactsToEffect<Spin>
 
 @* The emoji, as big as its box allows; the board draws no outline. *@
-<Fx Effects="Effects" Run="Run" At="Spec.At" Radius="50%">
+<Fx Effects="Effects" Run="Run" At="Spec.At" Finished="Done" Radius="50%">
     <div class="sticker @(IsEffectActive<Spin>() ? "spin" : "") @(Emphasized ? "emphasized" : "")">
         @if (Editing)
         {

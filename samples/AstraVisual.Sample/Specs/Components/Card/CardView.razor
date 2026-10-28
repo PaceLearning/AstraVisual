@@ -4,7 +4,7 @@
 
 @* The card's words; the board draws its outline, and draws it in the accent colour while the card is emphasized. The
    shared effects, such as a pulse or a badge, come from the wrapper. Double-clicking edits the label. *@
-<Fx Effects="Effects" Run="Run" At="Spec.At">
+<Fx Effects="Effects" Run="Run" At="Spec.At" Finished="Done">
     <div class="card @(Emphasized ? "emphasized" : "")">
         @if (Editing)
         {

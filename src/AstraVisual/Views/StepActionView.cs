@@ -19,4 +19,31 @@ public abstract class StepActionView<TSpec> : ComponentBase where TSpec : StepAc
     /// </summary>
     [Parameter, EditorRequired]
     public string State { get; set; } = "";
+
+    /// <summary>Set by the board: takes an event the view raises. Views call <see cref="Raise"/> instead.</summary>
+    [Parameter]
+    public EventCallback<BoardEvent> Raised { get; set; }
+
+    /// <summary>Set by the board: takes the word that the action has finished. Views call <see cref="Done"/> instead.</summary>
+    [Parameter]
+    public EventCallback Finished { get; set; }
+
+    /// <summary>
+    /// Hands the board an event this action raised, such as <c>new Answered(option)</c>. The board fills in its source
+    /// with this action's id and runs every handler that fits it.
+    /// </summary>
+    protected Task Raise(BoardEvent raised)
+    {
+        return Raised.InvokeAsync(raised);
+    }
+
+    /// <summary>
+    /// Tells the board this action has finished, such as when its question is answered or its typing ends, so the board
+    /// raises <see cref="AstraVisual.Done"/> with the action's id, if the action's registration says its view reports
+    /// done.
+    /// </summary>
+    protected Task Done()
+    {
+        return Finished.InvokeAsync();
+    }
 }

@@ -15,7 +15,7 @@
    gap (over a ghost, it arcs above). Picked nodes fill in the chain's colour, a tint takes the place of that fill, a
    badge sits under the value, and a value a state sets flashes. Double-clicking edits the values, with a comma between
    them. *@
-<Fx Effects="Effects" Run="Run" At="Spec.At">
+<Fx Effects="Effects" Run="Run" At="Spec.At" Finished="Done">
     <div class="chain @(Emphasized ? "emphasized" : "")" style="--node: var(--av-palette-@(Tint)); --node-fill: var(--av-palette-@(Tint)-fill);">
         @if (Spec.Label is not null)
         {

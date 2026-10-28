@@ -7,7 +7,7 @@
 @* The atoms as filled circles with their symbol, the bonds as sticks, wedges or dashes between them, lone pairs as
    dots and charges as small badges, drawn in a square that keeps its proportions, with the label under it; the board
    draws no outline. Picked atoms get an accent ring. Double-clicking edits the label. *@
-<Fx Effects="Effects" Run="Run" At="Spec.At">
+<Fx Effects="Effects" Run="Run" At="Spec.At" Finished="Done">
     <div class="molecule @(Emphasized ? "emphasized" : "")">
         <svg class="drawing" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
             @foreach (var bond in Bonds())

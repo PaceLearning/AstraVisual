@@ -9,7 +9,7 @@
 @* The individuals as a grid of dots ten wide, each in its trait's colour, on an optional patch of ground, with a legend
    and the label under; the board draws no outline. While a state shifts the mix, dots turn over to their new colour in
    place; while a state culls, chosen dots are pecked and leave empty rings; while a state tones, the ground darkens. *@
-<Fx Effects="Effects" Run="Run" At="Spec.At">
+<Fx Effects="Effects" Run="Run" At="Spec.At" Finished="Done">
     <div class="population @(Emphasized ? "emphasized" : "") @(Grounded ? $"grounded {Spec.Ground.ToString().ToLowerInvariant()}" : "")" style="--tone: @(ShownTone)%;">
         <svg class="grid" viewBox="0 0 @N(W) @N(GridHeight)" style="height: @(N(GridHeight))px;" aria-hidden="true">
             @if (Grounded)

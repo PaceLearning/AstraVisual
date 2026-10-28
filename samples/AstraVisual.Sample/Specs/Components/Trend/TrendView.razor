@@ -5,7 +5,7 @@
 
 @* Hand drawn axes with gridlines and labels, and the line over the shown points in the trend's colour, each newly
    shown point drawing in from the left; the board draws no outline. *@
-<Fx Effects="Effects" Run="Run" At="Spec.At">
+<Fx Effects="Effects" Run="Run" At="Spec.At" Finished="Done">
     <div class="trend @(Emphasized ? "emphasized" : "")" style="--line: var(--av-palette-@(Tint));">
         <svg class="drawing" viewBox="0 0 @N(W) @N(H)" aria-hidden="true">
             @if (Spec.Title is not null)

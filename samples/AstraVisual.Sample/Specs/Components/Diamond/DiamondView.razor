@@ -3,7 +3,7 @@
 @inherits EffectsView<DiamondSpec>
 
 @* The question; the board sketches the diamond under it. Double-clicking edits the question. *@
-<Fx Effects="Effects" Run="Run" At="Spec.At">
+<Fx Effects="Effects" Run="Run" At="Spec.At" Finished="Done">
     <div class="diamond @(Emphasized ? "emphasized" : "")">
         @if (Editing)
         {

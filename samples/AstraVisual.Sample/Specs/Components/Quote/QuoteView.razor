@@ -5,7 +5,7 @@
 @implements IDisposable
 
 @* A big quotation mark in the quote's colour, the words, and who said them; the board draws no outline. *@
-<Fx Effects="Effects" Run="Run" At="Spec.At">
+<Fx Effects="Effects" Run="Run" At="Spec.At" Finished="Done">
     <blockquote class="quote @(Emphasized ? "emphasized" : "")" style="@(Spec.Colour is { } colour ? $"--mark: var(--av-palette-{colour.ToString().ToLowerInvariant()});" : "")">
         <span class="mark" aria-hidden="true">&ldquo;</span>
         @if (Editing)

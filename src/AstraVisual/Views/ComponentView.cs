@@ -32,6 +32,22 @@ public abstract class ComponentView<TSpec> : ComponentBase where TSpec : Compone
     public string? State { get; set; }
 
     /// <summary>
+    /// How many states the board has entered along its path, counting the one playing, or 0 when the board shows all of
+    /// itself. It goes up each time a state is entered, the same one again included, so a view can tell a state entered
+    /// again, whose effects start afresh, from one still playing.
+    /// </summary>
+    [Parameter]
+    public int Visit { get; set; }
+
+    /// <summary>Set by the board: takes an event the view raises. Views call <see cref="Raise"/> instead.</summary>
+    [Parameter]
+    public EventCallback<BoardEvent> Raised { get; set; }
+
+    /// <summary>Set by the board: takes an effect whose animation ended. Views call <see cref="Done"/> instead.</summary>
+    [Parameter]
+    public EventCallback<Effect> Finished { get; set; }
+
+    /// <summary>
     /// Whether a person is editing this component, after double-clicking it with the select tool. A view that can be
     /// edited shows its fields as inputs while this is on, hands back the changed component with <see cref="Change"/>,
     /// and ends with <see cref="FinishEditing"/>; a view that can't be edited ignores it.
@@ -62,6 +78,25 @@ public abstract class ComponentView<TSpec> : ComponentBase where TSpec : Compone
         return EditingDone.InvokeAsync();
     }
 
+    /// <summary>
+    /// Hands the board an event this component raised, such as <c>new Answered(option)</c>. The board fills in its source
+    /// with this component's id and runs every handler that fits it.
+    /// </summary>
+    protected Task Raise(BoardEvent raised)
+    {
+        return Raised.InvokeAsync(raised);
+    }
+
+    /// <summary>
+    /// Tells the board that <paramref name="effect"/>, one of <see cref="Effects"/>, has finished playing on this
+    /// component, such as when its animation ends, so the board raises <see cref="AstraVisual.Done"/> for the action that
+    /// applied it, if that action's registration says its views report done.
+    /// </summary>
+    protected Task Done(Effect effect)
+    {
+        return Finished.InvokeAsync(effect);
+    }
+
     /// <summary>Whether <typeparamref name="TEffect"/> is on this component in the state that is playing.</summary>
     protected bool IsEffectActive<TEffect>() where TEffect : Effect
     {
@@ -76,18 +111,18 @@ public abstract class ComponentView<TSpec> : ComponentBase where TSpec : Compone
 
     /// <summary>
     /// Sets the parameters, then calls <see cref="IReactsToEffect{TEffect}.OnEffect"/> for each effect that just
-    /// started: those that weren't on before, and when the state changed, every effect the new state applies itself,
-    /// since each state plays its own effects afresh. A kept effect carried over from an earlier state, equal by value to
-    /// one that was on, doesn't start again.
+    /// started: those that weren't on before, and when a state was entered, every effect the state applies itself,
+    /// since each state plays its own effects afresh, even one entered again. A kept effect carried over from an earlier
+    /// state, equal by value to one that was on, doesn't start again.
     /// </summary>
     public override Task SetParametersAsync(ParameterView parameters)
     {
         var before = Effects;
-        var stateBefore = State;
+        var visitBefore = Visit;
 
         parameters.SetParameterProperties(this);
 
-        foreach (var effect in Effects.Where(effect => !before.Contains(effect) || (State != stateBefore && !KeptEffects.Contains(effect))))
+        foreach (var effect in Effects.Where(effect => !before.Contains(effect) || (Visit != visitBefore && !KeptEffects.Contains(effect))))
             EffectCatalog.Find(effect)?.Start(effect, this);
 
         return base.SetParametersAsync(ParameterView.Empty);

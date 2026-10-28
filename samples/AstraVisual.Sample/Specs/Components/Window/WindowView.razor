@@ -9,7 +9,7 @@
    typed out, only the characters typed so far show. While a program prints, its lines follow the words without a
    prompt, the new ones typed out with a cursor after the last, and the earliest drop off the top when they don't all
    fit. Double-clicking edits the words. *@
-<Fx Effects="Effects" Run="Run" At="Spec.At" Radius="@(Spec.Kind == WindowKind.Phone ? "28px" : "10px")">
+<Fx Effects="Effects" Run="Run" At="Spec.At" Finished="Done" Radius="@(Spec.Kind == WindowKind.Phone ? "28px" : "10px")">
     <div class="window @Spec.Kind.ToString().ToLowerInvariant() @(Emphasized ? "emphasized" : "")">
         <header class="bar">
             @if (Spec.Kind != WindowKind.Phone)

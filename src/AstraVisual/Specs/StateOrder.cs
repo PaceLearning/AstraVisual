@@ -80,18 +80,24 @@ public sealed record OrderedState(StateSpec Spec, string Path, IReadOnlyList<Par
 public sealed record ParentState(StateSpec Spec, string Path, bool EnteredHere);
 
 /// <summary>
-/// One action playing while a state is current: its own, or one of a parent's.
+/// One action playing while a state is current: its own, one of a parent's, or one a handler started.
 /// </summary>
 /// <param name="Action">The action.</param>
-/// <param name="Path">Where the action is in the board's JSON, such as <c>states[3].actions[1]</c>.</param>
+/// <param name="Path">
+/// Where the action is in the board's JSON, such as <c>states[3].actions[1]</c> or <c>states[3].on[0].do[1]</c>.
+/// </param>
 /// <param name="Carried">
 /// Whether it belongs to a parent entered before the state, so it started earlier and plays from the state's start.
 /// </param>
-public sealed record PlayingAction(StepActionSpec Action, string Path, bool Carried)
+/// <param name="Since">
+/// How long after the state was entered whatever started the action happened, in milliseconds: 0 for an entry action,
+/// or the time of the event whose handler started it.
+/// </param>
+public sealed record PlayingAction(StepActionSpec Action, string Path, bool Carried, int Since = 0)
 {
     /// <summary>
-    /// How long after the state is entered the action begins, in milliseconds: its <c>after</c>, or 0 when it was carried
-    /// in from a parent entered earlier.
+    /// How long after the state is entered the action begins, in milliseconds: its <c>after</c> counted from
+    /// <see cref="Since"/>, or 0 when it was carried in from a parent entered earlier.
     /// </summary>
-    public int Starts => Carried ? 0 : Action.After ?? 0;
+    public int Starts => Carried ? 0 : Since + (Action.After ?? 0);
 }

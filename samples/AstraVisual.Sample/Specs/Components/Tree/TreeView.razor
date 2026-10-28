@@ -14,7 +14,7 @@
    draws itself from the parent. Picked nodes fill in the tree's colour and wear a badge with their place in the pick,
    the last picked one with a soft pulse; a tint takes the place of the pick's fill; a state's badge sits below right;
    a value a state sets flashes; pointers sit above their nodes. *@
-<Fx Effects="Effects" Run="Run" At="Spec.At">
+<Fx Effects="Effects" Run="Run" At="Spec.At" Finished="Done">
     <div class="tree @(Emphasized ? "emphasized" : "")" style="--node: var(--av-palette-@(Tint)); --node-fill: var(--av-palette-@(Tint)-fill);">
         @if (Spec.Label is not null)
         {

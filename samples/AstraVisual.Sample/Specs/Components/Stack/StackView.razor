@@ -5,7 +5,7 @@
 
 @* The layers as a pile of tinted slabs, the top one first, with the label under; the board draws no outline. Picked
    layers fill in the stack's colour. Double-clicking edits the layers, one per line. *@
-<Fx Effects="Effects" Run="Run" At="Spec.At">
+<Fx Effects="Effects" Run="Run" At="Spec.At" Finished="Done">
     <div class="stack @(Emphasized ? "emphasized" : "")" style="--slab: var(--av-palette-@(Tint)); --slab-fill: var(--av-palette-@(Tint)-fill);">
         @if (Editing)
         {

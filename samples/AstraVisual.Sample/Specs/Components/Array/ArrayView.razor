@@ -13,7 +13,7 @@
    cells fill in the array's colour and a tint takes the place of that fill; a badge sits under a cell's value; a
    value a state sets swaps at once and flashes. A cell a reveal leaves out is an empty dashed slot, or a faint one with
    its value as a ghost. Double-clicking edits the values, with a comma between them. *@
-<Fx Effects="Effects" Run="Run" At="Spec.At">
+<Fx Effects="Effects" Run="Run" At="Spec.At" Finished="Done">
     <div class="array @Spec.Direction.ToString().ToLowerInvariant() @(Emphasized ? "emphasized" : "")" style="--cell: var(--av-palette-@(Tint)); --cell-fill: var(--av-palette-@(Tint)-fill);">
         @if (Spec.Label is not null)
         {

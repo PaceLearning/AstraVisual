@@ -13,7 +13,7 @@
    accent. A count moves the electrons to another number, the leaving or arriving ones sliding along their radius. A
    transfer lets electrons go toward the other atom, then lands them here with the other mark, and only then changes
    the badge. The view keeps the result until another count or transfer arrives. Double-clicking edits the label. *@
-<Fx Effects="Effects" Run="Run" At="Spec.At" Radius="50%">
+<Fx Effects="Effects" Run="Run" At="Spec.At" Finished="Done" Radius="50%">
     <div class="atom @(Emphasized ? "emphasized" : "")" style="--own: var(--av-palette-@(Tint)); --own-fill: var(--av-palette-@(Tint)-fill);">
         <svg class="drawing" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
             @foreach (var shell in Shells())

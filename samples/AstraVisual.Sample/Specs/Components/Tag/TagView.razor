@@ -3,7 +3,7 @@
 @inherits EffectsView<TagSpec>
 
 @* The whole pill, filled with its colour's fill and written in its colour; the board draws no outline. *@
-<Fx Effects="Effects" Run="Run" At="Spec.At" Radius="999px">
+<Fx Effects="Effects" Run="Run" At="Spec.At" Finished="Done" Radius="999px">
     <div class="tag @(Emphasized ? "emphasized" : "")" style="background: var(--av-palette-@(Fill)-fill); color: var(--av-palette-@(Fill));">
         @if (Editing)
         {

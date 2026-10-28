@@ -5,7 +5,7 @@
 
 @* Two rows of phospholipids along the wall, heads out and tails in, broken by the proteins set into it, each with its
    name on the outside face; the board draws no outline. Picked proteins fill in and their gap lights up, open. *@
-<Fx Effects="Effects" Run="Run" At="Spec.At">
+<Fx Effects="Effects" Run="Run" At="Spec.At" Finished="Done">
     <div class="membrane @(Emphasized ? "emphasized" : "")" style="--head: var(--av-palette-@(Tint)); --head-fill: var(--av-palette-@(Tint)-fill);">
         <svg class="drawing" viewBox="0 0 @N(W) @N(H)" aria-hidden="true">
             <rect class="stripe" x="@N(At(0, T / 2 - 8).X)" y="@N(At(0, T / 2 - 8).Y)" width="@N(Vertical ? 16 : L)" height="@N(Vertical ? L : 16)" />

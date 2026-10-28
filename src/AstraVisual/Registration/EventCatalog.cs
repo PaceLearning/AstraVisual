@@ -39,4 +39,23 @@ public sealed class EventCatalog
     {
         return _events.Values.FirstOrDefault(registration => registration.Event == type);
     }
+
+    /// <summary>
+    /// Every handler that fires for <paramref name="raised"/> while the state named <paramref name="state"/> is current
+    /// on <paramref name="board"/>, the nearest first: the state's own, then each parent's from the innermost out, then
+    /// the board's. A handler fires when its event is the one raised, its <c>from</c> is missing, is the event's source
+    /// or names the component whose part the event came from, and its match, if any, fits. The first of them with a
+    /// <c>go</c> is the one that moves the board. Empty for an event that was never registered.
+    /// </summary>
+    public IReadOnlyList<HeardHandler> Hear(BoardSpec board, string state, BoardEvent raised)
+    {
+        var registration = Find(raised.GetType());
+
+        if (registration is null)
+            return [];
+
+        Func<string?, bool> from = named => named is null || named == raised.Source || (raised.Source is { } source && source.StartsWith($"{named}#", StringComparison.Ordinal));
+
+        return [.. StatePath.Heard(board, state).Where(heard => heard.Handler.Event == registration.Name && from(heard.Handler.From) && registration.Fits(raised, heard.Handler.Match))];
+    }
 }

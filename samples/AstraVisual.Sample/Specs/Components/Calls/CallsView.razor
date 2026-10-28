@@ -15,7 +15,7 @@
    frame's changed line or local flashes. Picked frames are tinted in the accent, a state's tint colours a frame by
    its condition, and a state's badge sits before the name. Double-clicking edits the frames, one per line as
    "name @4: a = 1, b = 2". *@
-<Fx Effects="Effects" Run="Run" At="Spec.At">
+<Fx Effects="Effects" Run="Run" At="Spec.At" Finished="Done">
     <div class="calls @(Emphasized ? "emphasized" : "")" style="--top: var(--av-palette-@(Tint)); --top-fill: var(--av-palette-@(Tint)-fill);">
         @if (Spec.Label is not null)
         {

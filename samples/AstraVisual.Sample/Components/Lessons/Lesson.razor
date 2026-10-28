@@ -19,7 +19,7 @@
         var at = state is null ? -1 : order.Select(ordered => ordered.Name).ToList().IndexOf(state);
 
         <div class="stage">
-            <Board Spec="board" State="@state" Fill />
+            <Board @ref="view" Spec="board" @bind-State="state" Fill />
         </div>
 
         <header class="brand panel">
@@ -84,9 +84,11 @@
     private IReadOnlyList<Problem> problems = [];
     private IReadOnlyList<string> warnings = [];
     private bool linting;
-    // The states in the order Next plays them, and the name of the one shown, or null for the whole board.
+    // The states in the order Next plays them, the name of the one shown, or null for the whole board, which the board
+    // keeps up to date as it moves, and the board itself, whose Next and Back the buttons press.
     private IReadOnlyList<OrderedState> order = [];
     private string? state;
+    private Board? view;
     private IJSObjectReference? module;
     private IJSObjectReference? keys;
     private DotNetObjectReference<Lesson>? self;
@@ -127,33 +129,30 @@
         keys = await module.InvokeAsync<IJSObjectReference>("watch", self);
     }
 
-    /// <summary>Goes to the next state in the default order; called by the Next button and the right arrow key.</summary>
+    /// <summary>
+    /// Presses the board's Next, which goes on to the next state unless a handler goes elsewhere; called by the Next
+    /// button and the right arrow key.
+    /// </summary>
     [JSInvokable]
-    public void Next()
+    public async Task Next()
     {
-        var at = state is null ? -1 : order.Select(ordered => ordered.Name).ToList().IndexOf(state);
-
-        if (order.Count == 0 || at == order.Count - 1)
+        if (view is null)
             return;
 
-        state = order[at + 1].Name;
-        StateHasChanged();
+        await view.Next();
     }
 
     /// <summary>
-    /// Goes to the state before in the default order, or back to the whole board; called by the Previous button and the
-    /// left arrow key.
+    /// Presses the board's Back, which returns to the state before on the path, or to the whole board; called by the
+    /// Previous button and the left arrow key.
     /// </summary>
     [JSInvokable]
-    public void Previous()
+    public async Task Previous()
     {
-        if (state is null)
+        if (view is null)
             return;
 
-        var at = order.Select(ordered => ordered.Name).ToList().IndexOf(state);
-
-        state = at > 0 ? order[at - 1].Name : null;
-        StateHasChanged();
+        await view.Back();
     }
 
     /// <inheritdoc/>
