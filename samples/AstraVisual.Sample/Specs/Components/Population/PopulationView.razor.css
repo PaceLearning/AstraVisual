@@ -1,0 +1,213 @@
+.population {
+    --pop-ink: var(--av-ink);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    height: 100%;
+    color: var(--av-fg);
+    font-family: var(--av-hand);
+}
+
+.grid {
+    width: 100%;
+    flex: none;
+    overflow: visible;
+}
+
+/* Each ground has a strong and a pale shade; the tone mixes the pale one toward a near black made from the strong one. */
+.bark {
+    --ground-strong: color-mix(in srgb, var(--av-palette-gray) 65%, var(--av-palette-orange));
+    --ground-light: color-mix(in srgb, var(--av-palette-gray-fill) 70%, var(--av-palette-orange-fill));
+    --spot: color-mix(in srgb, var(--av-palette-green-fill) 45%, var(--av-paper));
+}
+
+.sand {
+    --ground-strong: var(--av-palette-yellow);
+    --ground-light: var(--av-palette-yellow-fill);
+    --spot: color-mix(in srgb, var(--av-palette-orange) 70%, var(--av-fg));
+}
+
+.grass {
+    --ground-strong: var(--av-palette-green);
+    --ground-light: var(--av-palette-green-fill);
+}
+
+.water {
+    --ground-strong: var(--av-palette-blue);
+    --ground-light: var(--av-palette-blue-fill);
+}
+
+.grounded {
+    --deep: color-mix(in srgb, var(--av-fg) 82%, var(--ground-strong));
+    --pale: var(--ground-light);
+    --ground-now: color-mix(in srgb, var(--deep) var(--tone), var(--pale));
+}
+
+/* In dark mode the near black comes from the page, so dark bark still reads as dark and ink dots as darker still. */
+@media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) .grounded {
+        --deep: color-mix(in srgb, var(--av-paper) 80%, var(--ground-strong));
+        --pale: color-mix(in srgb, var(--ground-strong) 60%, var(--av-paper));
+        --pop-ink: color-mix(in srgb, var(--av-paper) 88%, var(--av-ink));
+    }
+}
+
+:root[data-theme="dark"] .grounded {
+    --deep: color-mix(in srgb, var(--av-paper) 80%, var(--ground-strong));
+    --pale: color-mix(in srgb, var(--ground-strong) 60%, var(--av-paper));
+    --pop-ink: color-mix(in srgb, var(--av-paper) 88%, var(--av-ink));
+}
+
+.ground {
+    fill: var(--ground-now);
+    stroke: color-mix(in srgb, var(--ground-now) 70%, var(--av-muted));
+    stroke-width: 1.5;
+    transition: fill 1.5s ease, stroke 1.5s ease;
+}
+
+.texture {
+    fill: none;
+    stroke: color-mix(in srgb, var(--ground-now) 55%, var(--deep));
+    stroke-width: 1.6;
+    stroke-linecap: round;
+    transition: stroke 1.5s ease;
+}
+
+.grass .texture {
+    stroke: color-mix(in srgb, var(--ground-now) 50%, var(--ground-strong));
+}
+
+.water .texture {
+    stroke: color-mix(in srgb, var(--ground-now) 45%, var(--ground-strong));
+}
+
+.spot {
+    fill: var(--spot);
+    transition: opacity 1.5s ease;
+}
+
+/* Each dot turns to its new colour softly when the mix shifts. */
+.dot {
+    fill: var(--dot);
+    stroke: color-mix(in srgb, var(--dot) 65%, var(--av-ink));
+    stroke-width: 1.5;
+    transition: fill 0.4s ease, stroke 0.4s ease;
+}
+
+.core {
+    fill: var(--core);
+    stroke: none;
+    transition: fill 0.4s ease;
+}
+
+.emphasized .dot {
+    stroke: var(--av-accent);
+}
+
+/* An eaten dot is pecked, swells, shrinks away and leaves an empty dotted ring, each after its own delay. */
+.prey {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: eaten 0.45s ease-in var(--delay) forwards;
+}
+
+@keyframes eaten {
+    30% {
+        transform: scale(1.15);
+    }
+
+    to {
+        transform: scale(0);
+        opacity: 0;
+    }
+}
+
+.peck {
+    fill: none;
+    stroke: var(--av-palette-red);
+    stroke-width: 3;
+    stroke-linecap: round;
+    opacity: 0;
+    animation: peck 0.7s ease var(--delay) forwards;
+}
+
+@keyframes peck {
+    15%, 65% {
+        opacity: 1;
+    }
+
+    to {
+        opacity: 0;
+    }
+}
+
+.ring {
+    fill: none;
+    stroke: var(--av-muted);
+    stroke-width: 1.5;
+    stroke-dasharray: 2 3;
+    opacity: 0;
+    animation: ring 0.4s ease calc(var(--delay) + 0.3s) forwards;
+}
+
+.grounded .ring {
+    stroke: color-mix(in srgb, var(--av-paper) 70%, var(--av-muted));
+}
+
+@keyframes ring {
+    to {
+        opacity: 1;
+    }
+}
+
+/* A newborn fills a ring left by the cull of the step before. */
+.born {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: born 0.5s cubic-bezier(0.2, 1.4, 0.4, 1) 0.3s backwards;
+}
+
+@keyframes born {
+    from {
+        transform: scale(0);
+    }
+}
+
+.legend {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 2px 12px;
+    height: 22px;
+    font-size: 12px;
+    color: var(--av-muted);
+}
+
+.trait {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+}
+
+.trait i {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: var(--dot);
+    border: 1px solid color-mix(in srgb, var(--dot) 65%, var(--av-ink));
+}
+
+.trait i.carrier {
+    background: radial-gradient(circle, var(--core) 0 45%, var(--dot) 46%);
+}
+
+.trait b {
+    font-weight: normal;
+    color: var(--av-fg);
+}
+
+.label {
+    height: 18px;
+    font-size: 13px;
+    color: var(--av-muted);
+}

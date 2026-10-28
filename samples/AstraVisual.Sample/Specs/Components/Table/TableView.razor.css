@@ -1,0 +1,40 @@
+.table {
+    height: 100%;
+    padding: 10px 12px;
+    box-sizing: border-box;
+    color: var(--av-fg);
+    font-family: var(--av-hand);
+    font-size: 15px;
+    overflow: hidden;
+}
+
+.grid {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+th {
+    padding: 4px 8px;
+    border-bottom: 2px solid var(--av-ink);
+    font-weight: normal;
+    text-align: left;
+    color: var(--av-muted);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    font-size: 12px;
+}
+
+td {
+    padding: 4px 8px;
+    border-bottom: 1px solid var(--av-dot);
+}
+
+.emphasized th {
+    border-bottom-color: var(--av-accent);
+    color: var(--av-accent);
+}
+
+.picked td {
+    background: var(--av-accent-soft);
+    color: var(--av-accent);
+}

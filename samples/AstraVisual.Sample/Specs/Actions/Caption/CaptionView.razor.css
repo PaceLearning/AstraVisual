@@ -1,0 +1,10 @@
+.caption {
+    height: 100%;
+    padding: 6px 4px 0;
+    box-sizing: border-box;
+    border-top: 2px solid var(--av-accent);
+    color: var(--av-fg);
+    font-family: var(--av-hand);
+    font-size: 15px;
+    line-height: 1.3;
+}

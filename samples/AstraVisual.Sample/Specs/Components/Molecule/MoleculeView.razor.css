@@ -1,0 +1,102 @@
+.molecule {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    height: 100%;
+    padding: 4px;
+    box-sizing: border-box;
+    color: var(--av-fg);
+    font-family: var(--av-hand);
+}
+
+.drawing {
+    flex: 1;
+    width: 100%;
+    min-height: 0;
+    overflow: visible;
+}
+
+.bond {
+    fill: var(--av-fg);
+    stroke: var(--av-fg);
+    stroke-width: 2;
+    stroke-linecap: round;
+    transition: stroke 0.3s ease, fill 0.3s ease;
+}
+
+.bond polygon {
+    stroke-width: 0.5;
+}
+
+.bond.picked {
+    fill: var(--av-accent);
+    stroke: var(--av-accent);
+}
+
+.atom circle {
+    fill: var(--fill);
+    stroke: var(--av-fg);
+    stroke-width: 1.5;
+    transition: stroke 0.3s ease, stroke-width 0.3s ease;
+}
+
+/* The symbol is paper coloured on a dark fill and ink coloured on a light one; the texts come as markup, so the
+   rules reach past the scope. */
+.atom ::deep .symbol {
+    font-family: var(--av-hand);
+    fill: var(--av-paper);
+    text-anchor: middle;
+    dominant-baseline: central;
+}
+
+.atom.light ::deep .symbol {
+    fill: var(--av-fg);
+}
+
+.atom.picked circle,
+.emphasized .atom circle {
+    stroke: var(--av-accent);
+    stroke-width: 2.5;
+}
+
+.atom.picked ::deep .symbol {
+    fill: var(--av-accent);
+}
+
+.atom .pair {
+    fill: var(--av-fg);
+    stroke: none;
+}
+
+.atom .charge circle {
+    fill: var(--av-paper);
+    stroke: var(--av-fg);
+    stroke-width: 0.6;
+}
+
+.charge ::deep text {
+    font-family: var(--av-hand);
+    font-size: 4.5px;
+    fill: var(--av-fg);
+    text-anchor: middle;
+    dominant-baseline: central;
+}
+
+.label {
+    color: var(--av-muted);
+    font-size: 14px;
+    text-align: center;
+}
+
+.typing {
+    width: 90%;
+    border: none;
+    border-bottom: 1.5px dashed var(--av-accent);
+    outline: none;
+    background: transparent;
+    color: inherit;
+    font-family: inherit;
+    font-size: 14px;
+    text-align: center;
+}

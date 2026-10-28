@@ -1,0 +1,119 @@
+.dotcross {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    height: 100%;
+    padding: 4px;
+    box-sizing: border-box;
+    color: var(--av-fg);
+    font-family: var(--av-hand);
+}
+
+.drawing {
+    flex: 1;
+    width: 100%;
+    min-height: 0;
+    overflow: visible;
+}
+
+.shell {
+    fill: none;
+    stroke: var(--av-fg);
+    stroke-width: 1.5;
+    transition: stroke 0.3s ease, stroke-width 0.3s ease;
+}
+
+.atom.picked .shell,
+.emphasized .shell {
+    stroke: var(--av-accent);
+    stroke-width: 2.5;
+}
+
+/* The texts come as markup, so their rules reach past the scope. */
+.dotcross ::deep .symbol {
+    font-family: var(--av-hand);
+    fill: var(--av-fg);
+    text-anchor: middle;
+    dominant-baseline: central;
+}
+
+.atom.picked ::deep .symbol {
+    fill: var(--av-accent);
+}
+
+.mark.dot {
+    fill: var(--av-fg);
+    transition: fill 0.3s ease;
+}
+
+.mark.cross {
+    fill: none;
+    stroke: var(--own);
+    stroke-width: 1;
+    stroke-linecap: round;
+    transition: stroke 0.3s ease;
+}
+
+.mark.dot.picked {
+    fill: var(--av-accent);
+}
+
+.mark.cross.picked {
+    stroke: var(--av-accent);
+}
+
+.badge circle {
+    fill: var(--av-accent);
+    animation: pop 0.3s ease-out;
+    transform-box: fill-box;
+    transform-origin: center;
+}
+
+.badge ::deep text {
+    font-family: var(--av-hand);
+    font-size: 5.5px;
+    fill: var(--av-paper);
+    text-anchor: middle;
+    dominant-baseline: central;
+}
+
+@keyframes pop {
+    from {
+        transform: scale(0);
+    }
+}
+
+/* While a join plays, the atoms and their shared electrons start apart and slide to their places after a short pause. */
+.joining .atom,
+.joining .shared {
+    animation: come var(--join) ease-in-out var(--hold) both;
+}
+
+@keyframes come {
+    from {
+        translate: var(--jx) var(--jy);
+    }
+}
+
+.label {
+    color: var(--av-muted);
+    font-size: 14px;
+    text-align: center;
+}
+
+.emphasized .label {
+    color: var(--av-accent);
+}
+
+.typing {
+    width: 90%;
+    border: none;
+    border-bottom: 1.5px dashed var(--av-accent);
+    outline: none;
+    background: transparent;
+    color: inherit;
+    font-family: inherit;
+    font-size: 14px;
+    text-align: center;
+}

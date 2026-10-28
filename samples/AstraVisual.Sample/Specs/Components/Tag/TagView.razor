@@ -1,0 +1,29 @@
+@namespace AstraVisual.Sample
+@using Microsoft.AspNetCore.Components.Web
+@inherits EffectsView<TagSpec>
+
+@* The whole pill, filled with its colour's fill and written in its colour; the board draws no outline. *@
+<Fx Effects="Effects" Run="Run" At="Spec.At" Radius="999px">
+    <div class="tag @(Emphasized ? "emphasized" : "")" style="background: var(--av-palette-@(Fill)-fill); color: var(--av-palette-@(Fill));">
+        @if (Editing)
+        {
+            <input class="typing" @ref="Input" @bind="Draft" @bind:event="oninput" @onkeydown="KeyDown" @onblur="Keep" maxlength="24" />
+        }
+        @if (!Editing)
+        {
+            <span>@Spec.Text</span>
+        }
+    </div>
+</Fx>
+
+@code {
+    // A tag without a colour is grey, so it stays quiet.
+    private string Fill => Spec.Colour is null or Palette.Ink ? "gray" : Spec.Colour.Value.ToString().ToLowerInvariant();
+
+    protected override string? Written => Spec.Text;
+
+    protected override TagSpec Rewritten(string? text)
+    {
+        return Spec with { Text = text ?? Spec.Text };
+    }
+}

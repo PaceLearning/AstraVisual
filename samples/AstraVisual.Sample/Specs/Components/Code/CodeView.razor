@@ -1,0 +1,71 @@
+@namespace AstraVisual.Sample
+@using Microsoft.AspNetCore.Components.Web
+@inherits EffectsView<CodeSpec>
+@implements IReactsToEffect<Pick>
+@implements IReactsToEffect<Typewrite>
+@implements IReactsToEffect<Tinted>
+@implements IDisposable
+
+@* The code with its line numbers under a thin header; the board sketches the box. Picked lines are tinted in the
+   accent, over any tint a step gives a line in a colour (a band at its left, a background, or dimmed text), and while
+   the code is typed out only the characters typed so far show. Double-clicking edits the code. *@
+<Fx Effects="Effects" Run="Run" At="Spec.At">
+    <div class="code @(Emphasized ? "emphasized" : "")">
+        <header class="header">
+            <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
+            <span class="title">@(Spec.Title ?? Spec.Language ?? "code")</span>
+        </header>
+        @if (Editing)
+        {
+            <textarea class="typing" @ref="Input" @bind="Draft" @bind:event="oninput" @onkeydown="KeyDown" @onblur="Keep" maxlength="2000" spellcheck="false"></textarea>
+        }
+        @if (!Editing)
+        {
+            <pre class="lines">@foreach (var (line, i) in (typing.Shown ?? Spec.Code).Split('\n').Select((line, i) => (line, i)))
+{<span class="line @tints.GetValueOrDefault(i + 1)?.Class @(Picked(i + 1) ? "picked" : "")" style="@tints.GetValueOrDefault(i + 1)?.Style"><span class="number">@(i + 1)</span>@line
+</span>}</pre>
+        }
+    </div>
+</Fx>
+
+@code {
+    private readonly Typing typing;
+    private IReadOnlyDictionary<int, PartTint> tints = new Dictionary<int, PartTint>();
+
+    public CodeView()
+    {
+        typing = new Typing(() => InvokeAsync(StateHasChanged));
+    }
+
+    private bool Picked(int line)
+    {
+        return ActiveEffect<Pick>()?.Positions.Contains(line) == true;
+    }
+
+    protected override string? Written => Spec.Code;
+    protected override bool Multiline => true;
+
+    protected override CodeSpec Rewritten(string? text)
+    {
+        return Spec with { Code = text ?? Spec.Code };
+    }
+
+    public void OnEffect(Typewrite effect)
+    {
+        typing.Start(Spec.Code);
+    }
+
+    protected override void OnParametersSet()
+    {
+        base.OnParametersSet();
+        tints = PartTint.Of(Effects);
+
+        if (!IsEffectActive<Typewrite>())
+            typing.Stop();
+    }
+
+    public void Dispose()
+    {
+        typing.Stop();
+    }
+}

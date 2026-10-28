@@ -1,0 +1,200 @@
+.array {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    height: 100%;
+    padding: 2px;
+    box-sizing: border-box;
+    color: var(--av-fg);
+    font-family: var(--av-hand);
+}
+
+.label {
+    color: var(--av-muted);
+    font-size: 14px;
+}
+
+/* The pointer band comes before the cells: above them in a row, to their left in a column. */
+.body {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 4px;
+    min-height: 0;
+}
+
+.column .body {
+    flex-direction: row;
+}
+
+/* The cells share the box; a row runs across and a column down. */
+.cells {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    gap: 2px;
+}
+
+.column .cells {
+    flex-direction: column;
+}
+
+.slot {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+}
+
+.column .slot {
+    flex-direction: row;
+    align-items: center;
+    gap: 6px;
+}
+
+.cell {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    justify-content: center;
+    min-width: 0;
+    min-height: 0;
+    border: 2px solid var(--cell);
+    background: var(--cell-fill);
+    font-size: 16px;
+    flex-direction: column;
+    gap: 1px;
+    font-variant-numeric: tabular-nums;
+    overflow: hidden;
+    transition: background-color 300ms ease, border-color 300ms ease, color 300ms ease, opacity 300ms ease;
+}
+
+.value {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.picked {
+    background: var(--cell);
+    color: var(--av-paper);
+}
+
+/* A value that just changed flashes in the accent; the cell is made again for each flash. */
+.flash {
+    animation: flash 600ms ease-out;
+}
+
+@keyframes flash {
+    0%, 35% {
+        background: var(--av-accent-soft);
+    }
+}
+
+.index {
+    color: var(--av-muted);
+    font-size: 11px;
+    text-align: center;
+}
+
+.column .index {
+    width: 1.5em;
+    text-align: right;
+}
+
+.emphasized .cell {
+    border-color: var(--av-accent);
+}
+
+.typing {
+    flex: 1;
+    width: 100%;
+    border: none;
+    border-bottom: 1.5px dashed var(--av-accent);
+    outline: none;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    box-sizing: border-box;
+}
+
+/* A tint takes the place of the pick's fill. */
+.tint-fill {
+    border-color: var(--tint);
+    background: var(--tint-fill);
+    color: var(--tint);
+}
+
+.tint-ring {
+    border: 3px solid var(--tint);
+    background: var(--cell-fill);
+    color: var(--av-fg);
+}
+
+.tint-faint {
+    border-color: var(--tint);
+    background: var(--tint-fill);
+    color: var(--tint);
+    opacity: 0.35;
+}
+
+/* A step's badge sits under the value, inside the cell, above the index. */
+.tag {
+    padding: 0 4px;
+    border: 1px solid var(--badge);
+    border-radius: 5px;
+    background: var(--badge-fill);
+    color: var(--badge);
+    font-family: var(--av-mono);
+    font-size: 10px;
+    font-weight: 600;
+    line-height: 1.25;
+    white-space: nowrap;
+}
+
+.popping {
+    animation: tag-pop 200ms cubic-bezier(0.2, 1.4, 0.4, 1);
+}
+
+@keyframes tag-pop {
+    from {
+        scale: 0.6;
+        opacity: 0;
+    }
+}
+
+.changed {
+    animation: tag-flash 600ms ease-out;
+}
+
+@keyframes tag-flash {
+    0%, 35% {
+        border-color: var(--av-accent);
+        background: var(--av-accent-soft);
+    }
+}
+
+/* A cell not revealed yet is an empty dashed slot; as a ghost it shows its value faintly. */
+.unrevealed {
+    border-style: dashed;
+    border-color: color-mix(in srgb, var(--cell) 55%, transparent);
+    background: transparent;
+}
+
+.ghost .value {
+    opacity: 0.3;
+}
+
+/* A cell just revealed fades in. */
+.arriving {
+    animation: arrive 300ms ease;
+}
+
+@keyframes arrive {
+    from {
+        opacity: 0;
+    }
+}

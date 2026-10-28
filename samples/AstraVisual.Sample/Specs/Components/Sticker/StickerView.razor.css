@@ -1,0 +1,38 @@
+.sticker {
+    display: grid;
+    place-items: center;
+    height: 100%;
+    container-type: size;
+}
+
+/* The emoji is as tall as most of its box. */
+.emoji {
+    font-size: 70cqmin;
+    line-height: 1;
+    user-select: none;
+}
+
+.spin {
+    animation: turn 1.5s linear infinite;
+}
+
+@keyframes turn {
+    to {
+        rotate: 360deg;
+    }
+}
+
+.emphasized {
+    filter: drop-shadow(0 0 6px var(--av-accent));
+}
+
+.typing {
+    width: 80%;
+    border: none;
+    border-bottom: 1.5px dashed var(--av-accent);
+    outline: none;
+    background: transparent;
+    color: inherit;
+    font-size: 24px;
+    text-align: center;
+}

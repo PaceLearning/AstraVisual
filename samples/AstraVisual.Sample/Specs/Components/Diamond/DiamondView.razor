@@ -1,0 +1,26 @@
+@namespace AstraVisual.Sample
+@using Microsoft.AspNetCore.Components.Web
+@inherits EffectsView<DiamondSpec>
+
+@* The question; the board sketches the diamond under it. Double-clicking edits the question. *@
+<Fx Effects="Effects" Run="Run" At="Spec.At">
+    <div class="diamond @(Emphasized ? "emphasized" : "")">
+        @if (Editing)
+        {
+            <input class="label typing" @ref="Input" @bind="Draft" @bind:event="oninput" @onkeydown="KeyDown" @onblur="Keep" maxlength="40" />
+        }
+        @if (!Editing)
+        {
+            <strong class="label">@Spec.Label</strong>
+        }
+    </div>
+</Fx>
+
+@code {
+    protected override string? Written => Spec.Label;
+
+    protected override DiamondSpec Rewritten(string? text)
+    {
+        return Spec with { Label = text ?? Spec.Label };
+    }
+}

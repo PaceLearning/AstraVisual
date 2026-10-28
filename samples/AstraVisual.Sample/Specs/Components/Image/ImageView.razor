@@ -1,0 +1,13 @@
+@namespace AstraVisual.Sample
+@inherits EffectsView<ImageSpec>
+
+@* The picture in a thin frame with its caption under it; the board draws no outline. *@
+<Fx Effects="Effects" Run="Run" At="Spec.At">
+    <figure class="image @(Emphasized ? "emphasized" : "")">
+        <img class="picture @Spec.Fit.ToString().ToLowerInvariant()" src="@Spec.Url" alt="@(Spec.Caption ?? "")" draggable="false" />
+        @if (Spec.Caption is not null)
+        {
+            <figcaption class="caption">@Spec.Caption</figcaption>
+        }
+    </figure>
+</Fx>

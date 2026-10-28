@@ -1,0 +1,184 @@
+@namespace AstraVisual.Sample
+@using System.Globalization
+@inherits EffectsView<DnaSpec>
+@implements IReactsToEffect<Pick>
+@implements IReactsToEffect<Unzip>
+
+@* The rails in the dna's colour with a lettered bar per base hanging from each, paired in the middle, and the label
+   under; the board draws no outline. Picked bases stand out and the rest fade; an unzip parts the rails from a base
+   onwards. *@
+<Fx Effects="Effects" Run="Run" At="Spec.At">
+    <div class="dna @(Emphasized ? "emphasized" : "")" style="--rail: var(--av-palette-@(Tint));">
+        <svg class="drawing" viewBox="0 0 @N(W) @N(H)" aria-hidden="true">
+            @foreach (var column in Columns)
+            {
+                var state = Picking ? (Picked(column.Index + 1) ? "picked" : "faded") : "";
+                var open = Opened(column.Index) ? "open" : "";
+                var taller = Picked(column.Index + 1) ? 3 : 0;
+
+                <g class="column @state" style="--base: var(--av-palette-@(Base(column.Top))); --base-fill: var(--av-palette-@(Base(column.Top))-fill);">
+                    <g class="strand top @open">
+                        <path class="rail" d="@Rail(column, TopY)" />
+                        <rect class="bar" x="@N(column.Centre - 11)" y="@N(TopY)" width="22" height="@N(BarLength + taller)" rx="5" />
+                        <text class="letter" x="@N(column.Centre)" y="@N(TopY + (BarLength + taller) / 2 + 1)">@column.Top</text>
+                        @if (column.Index == 0)
+                        {
+                            <g><text class="end" x="@N(column.Left - 3)" y="@N(TopY + 4)" text-anchor="end">5'</text></g>
+                        }
+                        @if (column.Index == Spec.Sequence.Length - 1)
+                        {
+                            <g><text class="end" x="@N(column.Right + 3)" y="@N(TopY + 4)">3'</text></g>
+                        }
+                    </g>
+                    @if (Spec.Kind == DnaKind.Dna)
+                    {
+                        <g class="strand bottom @open" style="--base: var(--av-palette-@(Base(column.Bottom))); --base-fill: var(--av-palette-@(Base(column.Bottom))-fill);">
+                            <path class="rail" d="@Rail(column, BottomY)" />
+                            <rect class="bar @(Spec.Show == DnaShow.Top ? "stub" : "")" x="@N(column.Centre - 11)" y="@N(BottomY - BarLength - taller)" width="22" height="@N(BarLength + taller)" rx="5" />
+                            @if (Spec.Show == DnaShow.Both)
+                            {
+                                <g><text class="letter" x="@N(column.Centre)" y="@N(BottomY - (BarLength + taller) / 2 + 1)">@column.Bottom</text></g>
+                            }
+                            @if (column.Index == 0)
+                            {
+                                <g><text class="end" x="@N(column.Left - 3)" y="@N(BottomY + 4)" text-anchor="end">3'</text></g>
+                            }
+                            @if (column.Index == Spec.Sequence.Length - 1)
+                            {
+                                <g><text class="end" x="@N(column.Right + 3)" y="@N(BottomY + 4)">5'</text></g>
+                            }
+                        </g>
+                    }
+                    @if (Spec.Codons && column.Index % 3 == 0)
+                    {
+                        <g><text class="codon" x="@N(CodonCentre(column.Index))" y="@N(CodonY)">@(column.Index / 3 + 1)</text></g>
+                    }
+                </g>
+            }
+            @if (Fork is { } fork)
+            {
+                <path class="rail fork" d="@fork.Top" />
+                @if (Spec.Kind == DnaKind.Dna)
+                {
+                    <path class="rail fork" d="@fork.Bottom" />
+                }
+            }
+        </svg>
+        @if (Spec.Label is not null)
+        {
+            <span class="label">@Spec.Label</span>
+        }
+    </div>
+</Fx>
+
+@code {
+    private sealed record Column(int Index, char Top, char Bottom, double Left, double Right, double Centre);
+
+    private const double Pitch = 34;
+    private const double Gap = 10;
+
+    private double W, H, TopY, BottomY, BarLength, CodonY;
+    private IReadOnlyList<Column> Columns = [];
+
+    private string Tint => (Spec.Colour ?? Palette.Ink).ToString().ToLowerInvariant();
+    private bool Picking => ActiveEffect<Pick>() is not null;
+
+    private bool Picked(int position)
+    {
+        return ActiveEffect<Pick>()?.Positions.Contains(position) == true;
+    }
+
+    private bool Opened(int index)
+    {
+        return ActiveEffect<Unzip>() is { } unzip && index >= unzip.From - 1;
+    }
+
+    private static string N(double value)
+    {
+        return value.ToString("0.#", CultureInfo.InvariantCulture);
+    }
+
+    private static string Base(char letter)
+    {
+        return letter switch
+        {
+            'A' => "green",
+            'C' => "blue",
+            'G' => "orange",
+            _ => "red",
+        };
+    }
+
+    private char Complement(char letter)
+    {
+        return letter switch
+        {
+            'A' => 'T',
+            'T' => 'A',
+            'U' => 'A',
+            'C' => 'G',
+            _ => 'C',
+        };
+    }
+
+    protected override void OnParametersSet()
+    {
+        base.OnParametersSet();
+
+        var size = Spec.Size ?? DnaSpec.DefaultSize;
+        var sequence = Spec.Sequence.ToUpperInvariant();
+        var n = sequence.Length;
+        var gaps = Spec.Codons ? (n + 2) / 3 - 1 : 0;
+        var content = n * Pitch + gaps * Gap;
+        var labelHeight = Spec.Label is null ? 0 : 20;
+        var codonHeight = Spec.Codons ? 16 : 0;
+        var x0 = Math.Max(4, (size.Width - content) / 2);
+        var h = size.Height - labelHeight - codonHeight;
+
+        W = size.Width;
+        H = size.Height;
+        TopY = 14;
+        BottomY = h - 14;
+        BarLength = Spec.Kind == DnaKind.Dna ? (BottomY - TopY) / 2 - 1 : Math.Max(12, h - TopY - 8);
+        CodonY = h + 12;
+        Columns = Enumerable.Range(0, n).Select(i =>
+        {
+            var left = x0 + i * Pitch + (Spec.Codons ? i / 3 * Gap : 0);
+
+            return new Column(i, sequence[i], Complement(sequence[i]), left, left + Pitch, left + Pitch / 2);
+        }).ToList();
+    }
+
+    // A column's share of a rail, a gentle wave, reaching over the codon gap after a group's last base.
+    private string Rail(Column column, double y)
+    {
+        var right = column.Right + (Spec.Codons && column.Index % 3 == 2 && column.Index < Columns.Count - 1 ? Gap : 0);
+        var bow = column.Index % 2 == 0 ? 1.2 : -1.2;
+
+        return $"M {N(column.Left)} {N(y)} Q {N((column.Left + right) / 2)} {N(y + bow)} {N(right)} {N(y)}";
+    }
+
+    private double CodonCentre(int first)
+    {
+        var last = Math.Min(first + 2, Columns.Count - 1);
+
+        return (Columns[first].Left + Columns[last].Right) / 2;
+    }
+
+    // The slanted rail pieces joining the closed part of the ladder to the open part while it is unzipped from a base
+    // after the first.
+    private (string Top, string Bottom)? Fork
+    {
+        get
+        {
+            if (ActiveEffect<Unzip>() is not { } unzip || unzip.From < 2 || unzip.From > Columns.Count)
+                return null;
+
+            var closed = Columns[unzip.From - 2];
+            var open = Columns[unzip.From - 1];
+            var closedRight = closed.Right + (Spec.Codons && closed.Index % 3 == 2 ? Gap : 0);
+
+            return ($"M {N(closedRight)} {N(TopY)} L {N(open.Left)} {N(TopY - 18)}", $"M {N(closedRight)} {N(BottomY)} L {N(open.Left)} {N(BottomY + 18)}");
+        }
+    }
+}

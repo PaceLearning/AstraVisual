@@ -1,0 +1,131 @@
+@namespace AstraVisual.Sample
+@using System.Globalization
+@using Microsoft.AspNetCore.Components.Web
+@inherits EffectsView<ProfileSpec>
+@implements IReactsToEffect<Pick>
+@implements IReactsToEffect<Catalyse>
+
+@* The axes, the ledges and the hump in the profile's colour, dashed guides from each ledge, the Ea arrow up to the
+   hump and the energy change arrow at the right, with the label under the axes; the board draws no outline. Picked
+   parts go accent. A catalyse draws a lower dashed green hump and slides the Ea arrow down to it. Double-clicking
+   edits the label. *@
+<Fx Effects="Effects" Run="Run" At="Spec.At">
+    <div class="profile @(Emphasized ? "emphasized" : "")" style="--own: var(--av-palette-@(Tint));">
+        <svg class="drawing" viewBox="0 0 @F(Width) @F(Height)" aria-hidden="true">
+            <defs>
+                <clipPath id="@RevealId">
+                    <rect x="@F(Left)" y="@F(Top - 10)" width="0" height="@F(PlotHeight + 20)">
+                        <animate attributeName="width" from="0" to="@F(PlotWidth)" dur="0.7s" fill="freeze" />
+                    </rect>
+                </clipPath>
+            </defs>
+            <path class="axis" d="M @F(Left) @F(Top) L @F(Left) @F(Bottom) L @F(Right) @F(Bottom)" />
+            @SvgText.At(14, (Top + Bottom) / 2, "Energy", "axis-label", transform: string.Create(CultureInfo.InvariantCulture, $"rotate(-90 14 {(Top + Bottom) / 2:0.##})"))
+            @SvgText.At(Left + PlotWidth / 2, Bottom + 16, "Progress of reaction", "axis-label")
+            <line class="guide" x1="@F(X1)" y1="@F(Yr)" x2="@F(Right)" y2="@F(Yr)" />
+            <line class="guide" x1="@F(Left)" y1="@F(Yp)" x2="@F(X3)" y2="@F(Yp)" />
+            @if (ActiveEffect<Catalyse>() is not null)
+            {
+                <g class="catalysed" clip-path="url(#@RevealId)">
+                    <path d="@Hump(Yc)" />
+                    @SvgText.At(Xm, Yc - 6, "with catalyst")
+                </g>
+            }
+            <line class="curve @(Picked(1) ? "picked" : "")" x1="@F(X0)" y1="@F(Yr)" x2="@F(X1)" y2="@F(Yr)" />
+            <path class="curve @(Picked(2) ? "picked" : "")" d="@Hump(Yh)" />
+            <line class="curve @(Picked(3) ? "picked" : "")" x1="@F(X3)" y1="@F(Yp)" x2="@F(X4)" y2="@F(Yp)" />
+            @SvgText.At((X0 + X1) / 2, Yr - 8, Spec.Reactants, "ledge-label")
+            @SvgText.At((X3 + X4) / 2, Yp - 8, Spec.Products, "ledge-label")
+            <g class="arrow @(Picked(4) ? "picked" : "")" transform="translate(@F(Xm) @F(Yr))">
+                <rect class="shaft" x="-0.75" width="1.5" style="y: @F(-Ea)px; height: @F(Ea)px;" />
+                <path d="M-4 -5 L0 0 L4 -5" />
+                <g class="head" style="translate: 0 @F(-Ea)px;">
+                    <path d="M-4 5 L0 0 L4 5" />
+                </g>
+                @SvgText.At(-6, 0, "Ea", "ea", string.Create(CultureInfo.InvariantCulture, $"translate: 0 {-Ea / 2:0.##}px;"))
+            </g>
+            <g class="arrow @(Picked(5) ? "picked" : "")" transform="translate(@F(Right - 8) 0)">
+                <line x1="0" y1="@F(Yr)" x2="0" y2="@F(Yp)" />
+                @if (Math.Abs(Yp - Yr) > 2)
+                {
+                    <path d="M-4 @F(Yr + 5 * Direction) L0 @F(Yr) L4 @F(Yr + 5 * Direction)" />
+                    <path d="M-4 @F(Yp - 5 * Direction) L0 @F(Yp) L4 @F(Yp - 5 * Direction)" />
+                }
+                @SvgText.At(-6, (Yr + Yp) / 2, DeltaText)
+            </g>
+            @if (!Editing && Spec.Label is not null)
+            {
+                @SvgText.At(Left + PlotWidth / 2, Bottom + 36, Spec.Label, "label")
+            }
+        </svg>
+        @if (Editing)
+        {
+            <input class="typing" @ref="Input" @bind="Draft" @bind:event="oninput" @onkeydown="KeyDown" @onblur="Keep" maxlength="40" />
+        }
+    </div>
+</Fx>
+
+@code {
+    private static string F(double value)
+    {
+        return value.ToString("0.##", CultureInfo.InvariantCulture);
+    }
+
+    private string Tint => (Spec.Colour ?? Palette.Ink).ToString().ToLowerInvariant();
+    private string RevealId => "reveal-" + Spec.Id;
+
+    private Size Box => Spec.Size ?? ProfileSpec.DefaultSize;
+    private double Width => Box.Width;
+    private double Height => Box.Height;
+
+    // The plot sits inside the axes, with room on the left for Energy and under the bottom for the axis name and the label.
+    private double Left => 44;
+    private double Right => Width - 14;
+    private double Top => 14;
+    private double Bottom => Height - (Spec.Label is null ? 34 : 50);
+    private double PlotWidth => Right - Left;
+    private double PlotHeight => Bottom - Top;
+
+    // Levels are percents of the plot height from the reactants, squeezed only when the whole picture would not fit.
+    private double Lowest => Math.Min(0, Spec.Delta);
+    private double Scale => Math.Min(1, 78 / (Spec.Barrier - Lowest));
+
+    private double Y(double level)
+    {
+        return Bottom - PlotHeight * (0.1 + (level - Lowest) * Scale / 100);
+    }
+
+    private double Yr => Y(0);
+    private double Yp => Y(Spec.Delta);
+    private double Yh => Y(Spec.Barrier);
+    private double Yc => Y(Spec.Barrier * (ActiveEffect<Catalyse>()?.To ?? 100) / 100.0);
+    private double Ea => Yr - (ActiveEffect<Catalyse>() is null ? Yh : Yc);
+    private int Direction => Yp > Yr ? 1 : -1;
+
+    private double X0 => Left + 6;
+    private double X1 => Left + PlotWidth * 0.26;
+    private double Xm => Left + PlotWidth * 0.5;
+    private double X3 => Left + PlotWidth * 0.74;
+    private double X4 => Right - 6;
+
+    private string DeltaText => Spec.Delta < 0 ? "ΔH < 0" : Spec.Delta > 0 ? "ΔH > 0" : "ΔH = 0";
+
+    // One smooth path from the end of the reactants ledge over a hump at the given height to the start of the products ledge.
+    private string Hump(double top)
+    {
+        return string.Create(CultureInfo.InvariantCulture, $"M {X1:0.##} {Yr:0.##} C {X1 + (Xm - X1) * 0.55:0.##} {Yr:0.##}, {Xm - (Xm - X1) * 0.45:0.##} {top:0.##}, {Xm:0.##} {top:0.##} C {Xm + (X3 - Xm) * 0.45:0.##} {top:0.##}, {X3 - (X3 - Xm) * 0.55:0.##} {Yp:0.##}, {X3:0.##} {Yp:0.##}");
+    }
+
+    private bool Picked(int position)
+    {
+        return ActiveEffect<Pick>()?.Positions.Contains(position) == true;
+    }
+
+    protected override string? Written => Spec.Label;
+    protected override bool Optional => true;
+
+    protected override ProfileSpec Rewritten(string? text)
+    {
+        return Spec with { Label = text };
+    }
+}

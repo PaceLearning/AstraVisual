@@ -1,0 +1,107 @@
+.dna {
+    position: relative;
+    height: 100%;
+    color: var(--av-fg);
+    font-family: var(--av-hand);
+}
+
+.drawing {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+}
+
+.column {
+    transition: opacity 0.3s ease;
+}
+
+.faded {
+    opacity: 0.5;
+}
+
+/* Each strand's share of a column slides apart when the ladder unzips, and back when it closes. */
+.strand {
+    transition: transform 1.2s ease-in-out;
+}
+
+.top.open {
+    transform: translateY(-18px);
+}
+
+.bottom.open {
+    transform: translateY(18px);
+}
+
+.rail {
+    fill: none;
+    stroke: var(--rail);
+    stroke-width: 2;
+    stroke-linecap: round;
+}
+
+.emphasized .rail {
+    stroke: var(--av-accent);
+}
+
+.fork {
+    animation: show 1.2s ease-in-out;
+}
+
+@keyframes show {
+    from {
+        opacity: 0;
+    }
+}
+
+.bar {
+    fill: var(--base-fill);
+    stroke: var(--base);
+    stroke-width: 1.5;
+    transition: height 0.3s ease, y 0.3s ease;
+}
+
+.stub {
+    fill: none;
+    stroke-dasharray: 3 3;
+}
+
+.picked .bar {
+    fill: var(--base);
+    stroke-width: 2;
+}
+
+.letter {
+    font-size: 15px;
+    fill: var(--av-fg);
+    text-anchor: middle;
+    dominant-baseline: middle;
+}
+
+.picked .letter {
+    font-weight: bold;
+    fill: var(--av-paper);
+}
+
+.end {
+    font-size: 10px;
+    fill: var(--av-muted);
+}
+
+.codon {
+    font-size: 11px;
+    fill: var(--av-muted);
+    text-anchor: middle;
+}
+
+.label {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 20px;
+    text-align: center;
+    font-size: 14px;
+    color: var(--av-muted);
+}

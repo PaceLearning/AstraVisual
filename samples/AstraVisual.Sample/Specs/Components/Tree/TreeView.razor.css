@@ -1,0 +1,231 @@
+.tree {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    height: 100%;
+    padding: 2px;
+    box-sizing: border-box;
+    color: var(--av-fg);
+    font-family: var(--av-hand);
+}
+
+.label {
+    flex: none;
+    color: var(--av-muted);
+    font-size: 14px;
+}
+
+.nodes {
+    flex: 1;
+    width: 100%;
+    min-height: 0;
+    overflow: visible;
+}
+
+.edge {
+    fill: none;
+    stroke: var(--node);
+    stroke-width: 1.6;
+    stroke-linecap: round;
+}
+
+.disc {
+    fill: var(--node-fill);
+    stroke: var(--node);
+    stroke-width: 1.6;
+}
+
+.second {
+    fill: none;
+    opacity: 0.45;
+}
+
+.value {
+    fill: var(--av-fg);
+    font-family: var(--av-hand);
+}
+
+.number {
+    fill: var(--av-muted);
+    font-family: var(--av-hand);
+    font-size: 9px;
+}
+
+/* A picked node fills in the tree's colour, its value in the paper colour, with its place in the pick on a badge. */
+.picked .disc:not(.second) {
+    fill: var(--node);
+}
+
+.picked .value {
+    fill: var(--av-paper);
+}
+
+.badge circle {
+    fill: var(--av-accent);
+}
+
+.badge text {
+    fill: var(--av-paper);
+    font-family: var(--av-sans);
+    font-size: 9px;
+    font-weight: 600;
+}
+
+/* The last picked node's ring swells and fades, over and over, so the eye lands on where the visit is. */
+.ring {
+    fill: none;
+    stroke: var(--node);
+    stroke-width: 2;
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: ring 1.4s ease-out infinite;
+}
+
+@keyframes ring {
+    from {
+        transform: scale(1);
+        opacity: 0.8;
+    }
+
+    to {
+        transform: scale(1.6);
+        opacity: 0;
+    }
+}
+
+.emphasized .disc,
+.emphasized .edge {
+    stroke: var(--av-accent);
+}
+
+/* A value that just changed flashes in the accent; the node is made again for each flash. */
+.flash .disc:not(.second) {
+    animation: flash 600ms ease-out;
+}
+
+@keyframes flash {
+    0%, 35% {
+        fill: var(--av-accent-soft);
+    }
+}
+
+/* Tinted parts cross fade between steps. */
+.node {
+    transition: opacity 300ms ease;
+}
+
+.disc,
+.value {
+    transition: fill 300ms ease, stroke 300ms ease, stroke-width 300ms ease;
+}
+
+/* A tint takes the place of the pick's fill; the pick's badge and pulse stay. */
+.tint-fill .disc:not(.second) {
+    fill: var(--tint-fill);
+    stroke: var(--tint);
+}
+
+.tint-fill .value {
+    fill: var(--tint);
+}
+
+.tint-ring .disc:not(.second) {
+    fill: var(--node-fill);
+    stroke: var(--tint);
+    stroke-width: 3.2;
+}
+
+.tint-ring .value {
+    fill: var(--av-fg);
+}
+
+.tint-faint {
+    opacity: 0.35;
+}
+
+.tint-faint .disc:not(.second) {
+    fill: var(--tint-fill);
+    stroke: var(--tint);
+}
+
+.tint-faint .value {
+    fill: var(--tint);
+}
+
+/* A step's badge sits below right of its node, a small rounded tag in its colour. */
+.tag rect {
+    fill: var(--badge-fill);
+    stroke: var(--badge);
+    stroke-width: 1;
+}
+
+.tag text {
+    fill: var(--badge);
+    font-family: var(--av-mono);
+    font-size: 8px;
+    font-weight: 600;
+}
+
+.popping {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: tag-pop 200ms cubic-bezier(0.2, 1.4, 0.4, 1);
+}
+
+@keyframes tag-pop {
+    from {
+        scale: 0.6;
+        opacity: 0;
+    }
+}
+
+.changed rect {
+    animation: tag-flash 600ms ease-out;
+}
+
+@keyframes tag-flash {
+    0%, 35% {
+        fill: var(--av-accent-soft);
+        stroke: var(--av-accent);
+    }
+}
+
+/* A node not revealed yet, drawn as a ghost: faint, with a dashed ring and a dashed edge into it. */
+.ghost {
+    opacity: 0.25;
+}
+
+.ghost .disc {
+    stroke-dasharray: 3 3;
+}
+
+.ghost .second {
+    display: none;
+}
+
+.edge.ghost {
+    stroke-dasharray: 3 3;
+}
+
+/* A node just revealed fades in while the edge into it draws itself from the parent outward. */
+.arriving {
+    animation: arrive 300ms ease;
+}
+
+@keyframes arrive {
+    from {
+        opacity: 0;
+    }
+}
+
+.drawing {
+    stroke-dasharray: 1;
+    stroke-dashoffset: 1;
+    animation: draw 300ms ease-out forwards;
+}
+
+@keyframes draw {
+    to {
+        stroke-dashoffset: 0;
+    }
+}

@@ -1,0 +1,90 @@
+.punnett {
+    position: relative;
+    height: 100%;
+    color: var(--av-fg);
+    font-family: var(--av-hand);
+}
+
+.drawing {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+}
+
+.parent {
+    font-size: 13px;
+    fill: var(--av-muted);
+    text-anchor: middle;
+}
+
+.gamete circle {
+    fill: var(--av-paper);
+    stroke: var(--grid);
+    stroke-width: 2;
+}
+
+.gamete text {
+    font-size: 18px;
+    fill: var(--av-fg);
+    text-anchor: middle;
+    dominant-baseline: middle;
+}
+
+.cell {
+    transition: opacity 0.3s ease;
+}
+
+.box {
+    fill: transparent;
+    stroke: var(--grid);
+    stroke-width: 1.5;
+    transition: fill 0.3s ease;
+}
+
+/* A cell that shows the dominant trait tints in the square's colour, and one that shows the recessive trait in the recessive colour. */
+.dominant .box {
+    fill: var(--grid-fill);
+}
+
+.recessive .box {
+    fill: var(--recessive-fill);
+}
+
+.stub {
+    fill: none;
+    stroke: var(--grid);
+    stroke-width: 1;
+    stroke-dasharray: 3 4;
+    opacity: 0.6;
+}
+
+.genotype {
+    font-size: 22px;
+    fill: var(--av-fg);
+    text-anchor: middle;
+    dominant-baseline: middle;
+    animation: fill 0.4s ease;
+}
+
+@keyframes fill {
+    from {
+        opacity: 0;
+    }
+}
+
+.dimmed {
+    opacity: 0.4;
+}
+
+.frame {
+    fill: none;
+    stroke: var(--grid);
+    stroke-width: 2;
+}
+
+.emphasized .frame,
+.emphasized .box {
+    stroke: var(--av-accent);
+}

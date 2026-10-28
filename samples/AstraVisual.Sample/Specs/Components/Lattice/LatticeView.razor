@@ -1,0 +1,298 @@
+@namespace AstraVisual.Sample
+@using System.Globalization
+@using Microsoft.AspNetCore.Components.Web
+@inherits EffectsView<LatticeSpec>
+@implements IReactsToEffect<Pick>
+@implements IReactsToEffect<Heat>
+
+@* The ions in a chessboard grid, cations in the component's colour and the larger anions in the other, each with its
+   sign; the board draws no outline. A picked ion gets a thick accent ring and short arrows from its neighbours. A heat
+   jiggles the ions in place, or with a state slides them into a drifting liquid or a flying gas, the way the particles
+   box does, with a thermometer at the right edge. Double-clicking edits the label. *@
+<Fx Effects="Effects" Run="Run" At="Spec.At">
+    <div class="lattice @(Emphasized ? "emphasized" : "")" style="--cation: var(--av-palette-@(CationTint)); --cation-fill: var(--av-palette-@(CationTint)-fill); --anion: var(--av-palette-@(AnionTint)); --anion-fill: var(--av-palette-@(AnionTint)-fill);" role="img" aria-label="@($"A lattice of {Spec.Cation} and {Spec.Anion} ions")">
+        <div class="field" style="width: @F(Width)px; height: @F(Height)px;">
+            <div class="surface @(Shown == ParticleState.Liquid ? "shown" : "")" style="top: @F(Height / 3)px;"></div>
+            @foreach (var ion in Ions())
+            {
+                <div class="ion @(ion.Cation ? "cation" : "anion") @Shown.ToString().ToLowerInvariant() @(Factor == 0 ? "still" : "") @(Picked(ion.Index + 1) ? "picked" : "")" style="@Style(ion)">
+                    <span class="sign" style="font-size: @F(ion.Radius * 0.95)px;">@(ion.Cation ? CationSign : AnionSign)</span>
+                </div>
+            }
+            @if (Shown == ParticleState.Solid && Pulls().Any())
+            {
+                <svg class="pulls" width="@F(Width)" height="@F(Height)" aria-hidden="true">
+                    @foreach (var (x1, y1, x2, y2, head) in Pulls())
+                    {
+                        <g>
+                            <line x1="@F(x1)" y1="@F(y1)" x2="@F(x2)" y2="@F(y2)" />
+                            <polygon points="@head" />
+                        </g>
+                    }
+                </svg>
+            }
+        </div>
+        @if (ActiveEffect<Heat>() is { } heat)
+        {
+            <div class="thermometer" style="height: @F(Height)px;">
+                <div class="mercury" style="height: @heat.Level.ToString(CultureInfo.InvariantCulture)%;"></div>
+            </div>
+        }
+        @if (Editing)
+        {
+            <input class="label typing" @ref="Input" @bind="Draft" @bind:event="oninput" @onkeydown="KeyDown" @onblur="Keep" maxlength="40" />
+        }
+        @if (!Editing && Spec.Label is not null)
+        {
+            <span class="label">@Spec.Label</span>
+        }
+    </div>
+</Fx>
+
+@code {
+    private const double Inset = 10;
+    private const double Strip = 14;
+    private const double LabelRoom = 24;
+    private const double Speed = 50;
+
+    private sealed record Ion(int Index, bool Cation, double X, double Y, double Radius, double Scale);
+
+    private static string F(double value)
+    {
+        return value.ToString("0.##", CultureInfo.InvariantCulture);
+    }
+
+    private string CationTint => (Spec.Colour ?? Palette.Violet).ToString().ToLowerInvariant();
+    private string AnionTint => (Spec.Other ?? Palette.Green).ToString().ToLowerInvariant();
+
+    private string CationSign => Sign(Spec.Cation);
+    private string AnionSign => Sign(Spec.Anion);
+
+    // The charge after the caret, with a proper minus sign.
+    private static string Sign(string formula)
+    {
+        var caret = formula.IndexOf('^');
+
+        return caret < 0 ? "" : formula[(caret + 1)..].Replace('-', '−');
+    }
+
+    private Size Box => Spec.Size ?? LatticeSpec.DefaultSize;
+    private int Rows => Math.Clamp(Spec.Rows, 1, 8);
+    private int Columns => Math.Clamp(Spec.Columns, 1, 10);
+    private int Count => Rows * Columns;
+    private double Width => Math.Max(20, Box.Width - 2 * Inset - Strip);
+    private double Height => Math.Max(20, Box.Height - 2 * Inset - (Spec.Label is null ? 0 : LabelRoom));
+
+    // The cation radius that lets the grid, anions at 1.5 times, fill the field with neighbours just touching.
+    private double Small => Math.Min(Width / ((Columns - 1) * 2.5 + 3), Height / ((Rows - 1) * 2.5 + 3));
+    private double Pitch => Small * 2.5;
+
+    private ParticleState Shown => ActiveEffect<Heat>()?.State ?? ParticleState.Solid;
+
+    // How lively the motion is: 0 still, 1 at level 50, 4 at level 100; at rest the lattice is still.
+    private double Factor => ActiveEffect<Heat>() is { } heat ? Math.Pow(heat.Level / 50.0, 2) : 0;
+
+    private bool IsCation(int index)
+    {
+        return (index / Columns + index % Columns) % 2 == 0;
+    }
+
+    private bool Picked(int position)
+    {
+        return ActiveEffect<Pick>()?.Positions.Contains(position) == true;
+    }
+
+    private (double X, double Y) Home(int index)
+    {
+        var left = (Width - (Columns - 1) * Pitch) / 2;
+        var top = (Height - (Rows - 1) * Pitch) / 2;
+
+        return (left + index % Columns * Pitch, top + index / Columns * Pitch);
+    }
+
+    // Every ion where the shown state puts it, with the scale it is drawn at there.
+    private IEnumerable<Ion> Ions()
+    {
+        IReadOnlyList<(double X, double Y)> spots = Shown switch
+        {
+            ParticleState.Liquid => Liquid(),
+            ParticleState.Gas => Gas(),
+            _ => [.. Enumerable.Range(0, Count).Select(Home)],
+        };
+        var scale = Shown switch
+        {
+            ParticleState.Liquid => Math.Min(1, Cell(Height * 2 / 3) / Pitch),
+            ParticleState.Gas => 0.75,
+            _ => 1,
+        };
+
+        return Enumerable.Range(0, Count).Select(i => new Ion(i, IsCation(i), spots[i].X, spots[i].Y, IsCation(i) ? Small : Small * 1.5, scale));
+    }
+
+    // The side of a square cell when the ions share an area of this height and the field's width.
+    private double Cell(double height)
+    {
+        var columns = Math.Max(1, (int)Math.Ceiling(Math.Sqrt(Count * Width / height)));
+        var rows = Math.Max(1, (int)Math.Ceiling((double)Count / columns));
+
+        return Math.Min(Width / columns, height / rows);
+    }
+
+    // A jumble in the lower two thirds, filled from the bottom, cations on the even cells and anions on the odd ones so
+    // they still roughly alternate.
+    private IReadOnlyList<(double X, double Y)> Liquid()
+    {
+        var top = Height / 3;
+        var height = Height - top;
+        var columns = Math.Max(1, (int)Math.Ceiling(Math.Sqrt(Count * Width / height)));
+        var rows = Math.Max(1, (int)Math.Ceiling((double)Count / columns));
+        var cells = Enumerable.Range(0, columns * rows).Select(k => (Row: rows - 1 - k / columns, Column: k % columns)).ToList();
+        var even = new Queue<(int Row, int Column)>(cells.Where(cell => (cell.Row + cell.Column) % 2 == 0));
+        var odd = new Queue<(int Row, int Column)>(cells.Where(cell => (cell.Row + cell.Column) % 2 == 1));
+        var spots = new (double X, double Y)[Count];
+
+        for (var i = 0; i < Count; i++)
+        {
+            var mine = IsCation(i) ? even : odd;
+            var theirs = IsCation(i) ? odd : even;
+            var (row, column) = mine.Count > 0 ? mine.Dequeue() : theirs.Dequeue();
+            var x = (column + 0.5 + (Unit(i, 1) - 0.5) * 0.3) * Width / columns;
+            var y = top + (row + 0.5 + (Unit(i, 2) - 0.5) * 0.3) * height / rows;
+
+            spots[i] = (x, y);
+        }
+
+        return spots;
+    }
+
+    // A scatter over the whole field.
+    private IReadOnlyList<(double X, double Y)> Gas()
+    {
+        var columns = Math.Max(1, (int)Math.Ceiling(Math.Sqrt(Count * Width / Height)));
+        var rows = Math.Max(1, (int)Math.Ceiling((double)Count / columns));
+        var margin = Small * 1.5 * 0.75;
+
+        return [.. Enumerable.Range(0, Count).Select(i =>
+        {
+            var x = (i % columns + 0.5 + (Unit(i, 1) - 0.5) * 0.5) * Width / columns;
+            var y = (i / columns + 0.5 + (Unit(i, 2) - 0.5) * 0.5) * Height / rows;
+
+            return (Math.Clamp(x, margin, Width - margin), Math.Clamp(y, margin, Height - margin));
+        })];
+    }
+
+    // A fixed hash of the lattice's id, an ion and a purpose, so the motion is the same each time it is drawn.
+    private uint Hash(int index, int salt)
+    {
+        var hash = 2166136261u;
+
+        foreach (var character in Spec.Id)
+            hash = (hash ^ character) * 16777619u;
+
+        hash = (hash ^ (uint)index) * 16777619u;
+        hash = (hash ^ (uint)salt) * 16777619u;
+        hash ^= hash >> 13;
+        hash *= 0x5bd1e995;
+        hash ^= hash >> 15;
+
+        return hash;
+    }
+
+    private double Unit(int index, int salt)
+    {
+        return Hash(index, salt) / 4294967296.0;
+    }
+
+    // The inline style of an ion: its place and size, and its own motion for the state shown.
+    private string Style(Ion ion)
+    {
+        var place = string.Create(CultureInfo.InvariantCulture, $"left: {ion.X - ion.Radius:0.##}px; top: {ion.Y - ion.Radius:0.##}px; width: {2 * ion.Radius:0.##}px; height: {2 * ion.Radius:0.##}px; scale: {ion.Scale:0.##};");
+        var pace = Math.Max(Factor, 0.01);
+
+        if (Shown == ParticleState.Gas)
+        {
+            var (path, length) = Flight(ion.Index, ion.X, ion.Y, ion.Radius * ion.Scale);
+            var seconds = length / Speed / pace;
+
+            return place + string.Create(CultureInfo.InvariantCulture, $" offset-path: path('{path}'); animation-duration: {seconds:0.##}s; animation-delay: {-Unit(ion.Index, 4) * seconds:0.##}s;");
+        }
+
+        var amplitude = Shown == ParticleState.Solid ? 1.5 * Factor : (4 + 4 * Unit(ion.Index, 5)) * Math.Sqrt(Factor);
+        var period = (Shown == ParticleState.Solid ? 0.45 : 4 + 2 * Unit(ion.Index, 6)) / pace;
+        var a = Unit(ion.Index, 1) * 2 * Math.PI;
+        var b = Unit(ion.Index, 2) * 2 * Math.PI;
+
+        return place + string.Create(CultureInfo.InvariantCulture, $" --ax: {Math.Cos(a) * amplitude:0.##}px; --ay: {Math.Sin(a) * amplitude:0.##}px; --bx: {Math.Cos(b) * amplitude:0.##}px; --by: {Math.Sin(b) * amplitude:0.##}px; animation-duration: {Math.Min(period, 60):0.##}s; animation-delay: {-Unit(ion.Index, 3) * period:0.##}s;");
+    }
+
+    // A gas ion's path from its spot: straight runs that bounce off the walls, then straight back to the start.
+    private (string Path, double Length) Flight(int index, double x0, double y0, double radius)
+    {
+        var angle = Unit(index, 3) * 2 * Math.PI;
+        var (dx, dy) = (Math.Cos(angle), Math.Sin(angle));
+        var (x, y) = (x0, y0);
+        var points = new List<string>();
+        var length = 0.0;
+
+        for (var run = 0; run < 8; run++)
+        {
+            var tx = dx > 1e-6 ? (Width - radius - x) / dx : dx < -1e-6 ? (radius - x) / dx : double.PositiveInfinity;
+            var ty = dy > 1e-6 ? (Height - radius - y) / dy : dy < -1e-6 ? (radius - y) / dy : double.PositiveInfinity;
+            var t = Math.Max(0, Math.Min(tx, ty));
+
+            x += dx * t;
+            y += dy * t;
+            length += t;
+            points.Add(string.Create(CultureInfo.InvariantCulture, $"L {x - x0:0.#} {y - y0:0.#}"));
+
+            if (tx <= ty)
+                dx = -dx;
+
+            if (ty <= tx)
+                dy = -dy;
+        }
+
+        length += Math.Sqrt((x - x0) * (x - x0) + (y - y0) * (y - y0));
+        points.Add("L 0 0");
+
+        return ("M 0 0 " + string.Join(" ", points), Math.Max(length, 1));
+    }
+
+    // A short arrow from each neighbour of every picked ion, from beside the neighbour's sign across into the picked ion.
+    private IEnumerable<(double X1, double Y1, double X2, double Y2, string Head)> Pulls()
+    {
+        var picked = ActiveEffect<Pick>()?.Positions ?? [];
+
+        foreach (var position in picked.Where(position => position >= 1 && position <= Count).Distinct())
+        {
+            var index = position - 1;
+            var (row, column) = (index / Columns, index % Columns);
+            var target = Home(index);
+            var targetRadius = IsCation(index) ? Small : Small * 1.5;
+            (int Row, int Column)[] around = [(row - 1, column), (row + 1, column), (row, column - 1), (row, column + 1)];
+
+            foreach (var (r, c) in around.Where(cell => cell.Row >= 0 && cell.Row < Rows && cell.Column >= 0 && cell.Column < Columns))
+            {
+                var neighbour = r * Columns + c;
+                var from = Home(neighbour);
+                var radius = IsCation(neighbour) ? Small : Small * 1.5;
+                var (ux, uy) = ((target.X - from.X) / Pitch, (target.Y - from.Y) / Pitch);
+                var (px, py) = (-uy, ux);
+                var (x1, y1) = (from.X + ux * radius * 0.5, from.Y + uy * radius * 0.5);
+                var (x2, y2) = (from.X + ux * (radius + targetRadius * 0.3), from.Y + uy * (radius + targetRadius * 0.3));
+                var size = Math.Max(3, Small * 0.3);
+                var head = string.Create(CultureInfo.InvariantCulture, $"{x2 + ux * size:0.##},{y2 + uy * size:0.##} {x2 + px * size * 0.7:0.##},{y2 + py * size * 0.7:0.##} {x2 - px * size * 0.7:0.##},{y2 - py * size * 0.7:0.##}");
+
+                yield return (x1, y1, x2, y2, head);
+            }
+        }
+    }
+
+    protected override string? Written => Spec.Label;
+    protected override bool Optional => true;
+
+    protected override LatticeSpec Rewritten(string? text)
+    {
+        return Spec with { Label = text };
+    }
+}

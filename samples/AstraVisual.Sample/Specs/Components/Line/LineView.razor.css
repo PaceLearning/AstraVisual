@@ -1,0 +1,22 @@
+/* The label floats on the line, which the board cuts where the label sits. */
+.label {
+    padding: 0 5px;
+    background: transparent;
+    color: var(--av-fg);
+    font-family: var(--av-hand);
+    font-size: 16px;
+    white-space: nowrap;
+}
+
+.emphasized {
+    color: var(--av-accent);
+}
+
+.typing {
+    width: 100%;
+    box-sizing: border-box;
+    border: none;
+    border-bottom: 1.5px dashed var(--av-accent);
+    outline: none;
+    text-align: center;
+}

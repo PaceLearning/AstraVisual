@@ -1,0 +1,172 @@
+@namespace AstraVisual.Sample
+@using Microsoft.AspNetCore.Components.Web
+@inherits EffectsView<EquationSpec>
+@implements IReactsToEffect<Pick>
+@implements IReactsToEffect<Balance>
+
+@* The terms in one row with the arrow between the sides, the tally under them and the label last; the board draws no
+   outline. Picked terms get a pill behind them. A balance sets the coefficients, which pop in with every tally number
+   that changed, and the view keeps them until another balance arrives. Double-clicking edits the label. *@
+<Fx Effects="Effects" Run="Run" At="Spec.At">
+    <div class="equation @(Emphasized ? "emphasized" : "")" style="--term: var(--av-palette-@(Tint)); --term-fill: var(--av-palette-@(Tint)-fill);">
+        <div class="row">
+            @foreach (var (side, s) in new[] { Spec.Reactants, Spec.Products }.Select((side, s) => (side, s)))
+            {
+                if (s == 1)
+                {
+                    <svg class="arrow" viewBox="0 0 70 30" aria-hidden="true">
+                        @if (Spec.Reversible)
+                        {
+                            <path d="M4 11 C 24 9, 46 12, 66 11" />
+                            <path d="M58 5 L66 11" />
+                            <path d="M66 19 C 46 21, 24 18, 4 19" />
+                            <path d="M12 25 L4 19" />
+                        }
+                        @if (!Spec.Reversible)
+                        {
+                            <path d="M4 15 C 22 13, 44 17, 65 15" />
+                            <path d="M55 8 L65 15 L55 22" />
+                        }
+                    </svg>
+                }
+                @foreach (var (term, i) in side.Select((term, i) => (term, i)))
+                {
+                    var index = (s == 0 ? 0 : Spec.Reactants.Count) + i;
+
+                    if (i > 0)
+                    {
+                        <span class="plus">+</span>
+                    }
+                    <span class="term @(Picked(index + 1) ? "picked" : "")">
+                        @if (Coefficient(index) > 1)
+                        {
+                            <strong class="coefficient pop" @key="popped.GetValueOrDefault(index)">@Coefficient(index)</strong>
+                        }
+                        <span class="formula">
+                            @foreach (var part in Formulas.Parts(term.Formula))
+                            {
+                                @if (part.Kind == FormulaPartKind.Text)
+                                {
+                                    <span>@part.Text</span>
+                                }
+                                @if (part.Kind == FormulaPartKind.Subscript)
+                                {
+                                    <sub>@part.Text</sub>
+                                }
+                                @if (part.Kind == FormulaPartKind.Charge)
+                                {
+                                    <sup>@part.Text.Replace('-', '−')</sup>
+                                }
+                                @if (part.Kind == FormulaPartKind.State)
+                                {
+                                    <span class="state">(@part.Text)</span>
+                                }
+                            }
+                        </span>
+                    </span>
+                }
+            }
+        </div>
+        @if (Spec.Tally)
+        {
+            <div class="tally">
+                @foreach (var (symbol, left, right) in Tally(Coefficients))
+                {
+                    <div class="count @(left == right ? "equal" : "unequal")">
+                        <span class="symbol">@symbol</span>
+                        <span class="side"><span class="pop" @key="Recount(symbol, 0)">@left</span></span>
+                        <span class="side"><span class="pop" @key="Recount(symbol, 1)">@right</span></span>
+                    </div>
+                }
+            </div>
+        }
+        @if (Editing)
+        {
+            <input class="label typing" @ref="Input" @bind="Draft" @bind:event="oninput" @onkeydown="KeyDown" @onblur="Keep" maxlength="40" />
+        }
+        @if (!Editing && Spec.Label is not null)
+        {
+            <span class="label">@Spec.Label</span>
+        }
+    </div>
+</Fx>
+
+@code {
+    // The coefficients the last balance set, in place of the spec's, and which pop run last changed each term and
+    // each tally number, so their pop plays again only when they change.
+    private int[]? kept;
+    private readonly Dictionary<int, int> popped = [];
+    private readonly Dictionary<string, int> recounted = [];
+    private int pops;
+
+    private string Tint => Spec.Colour is null or Palette.Ink ? "gray" : Spec.Colour.Value.ToString().ToLowerInvariant();
+
+    private IReadOnlyList<EquationTerm> Terms => [.. Spec.Reactants, .. Spec.Products];
+
+    private int[] Coefficients => [.. Terms.Select((_, i) => Coefficient(i))];
+
+    private int Coefficient(int index)
+    {
+        return kept is not null && index < kept.Length ? kept[index] : Terms[index].Coefficient ?? 1;
+    }
+
+    private bool Picked(int position)
+    {
+        return ActiveEffect<Pick>()?.Positions.Contains(position) == true;
+    }
+
+    // The pop run that last changed a tally number, side 0 on the left and 1 on the right.
+    private int Recount(string symbol, int side)
+    {
+        return recounted.GetValueOrDefault(symbol + (side == 0 ? ":left" : ":right"));
+    }
+
+    // The atoms of each element on each side, in the order the elements first appear, with the given coefficients.
+    private IReadOnlyList<(string Symbol, int Left, int Right)> Tally(IReadOnlyList<int> coefficients)
+    {
+        var terms = Terms;
+        var sides = terms.Select((term, i) => (Side: i < Spec.Reactants.Count ? 0 : 1, Atoms: Formulas.Atoms(term.Formula).Select(atom => (atom.Symbol, atom.Count * (i < coefficients.Count ? coefficients[i] : 1))))).ToList();
+        var left = Formulas.Merged(sides.Where(side => side.Side == 0).SelectMany(side => side.Atoms));
+        var right = Formulas.Merged(sides.Where(side => side.Side == 1).SelectMany(side => side.Atoms));
+        var order = Formulas.Merged(sides.SelectMany(side => side.Atoms)).Select(atom => atom.Symbol);
+
+        return [.. order.Select(symbol => (symbol, left.FirstOrDefault(atom => atom.Symbol == symbol).Count, right.FirstOrDefault(atom => atom.Symbol == symbol).Count))];
+    }
+
+    public void OnEffect(Balance effect)
+    {
+        var before = Coefficients;
+        var after = (int[])before.Clone();
+        var tallyBefore = Tally(before);
+
+        for (var i = 0; i < Math.Min(after.Length, effect.Coefficients.Count); i++)
+            after[i] = effect.Coefficients[i];
+
+        pops++;
+
+        for (var i = 0; i < after.Length; i++)
+            if (after[i] != before[i])
+                popped[i] = pops;
+
+        kept = after;
+
+        foreach (var (symbol, left, right) in Tally(after))
+        {
+            var old = tallyBefore.FirstOrDefault(row => row.Symbol == symbol);
+
+            if (old.Left != left)
+                recounted[symbol + ":left"] = pops;
+
+            if (old.Right != right)
+                recounted[symbol + ":right"] = pops;
+        }
+    }
+
+    protected override string? Written => Spec.Label;
+    protected override bool Optional => true;
+
+    protected override EquationSpec Rewritten(string? text)
+    {
+        return Spec with { Label = text };
+    }
+}

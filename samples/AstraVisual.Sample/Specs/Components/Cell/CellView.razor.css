@@ -1,0 +1,129 @@
+.cell {
+    position: relative;
+    height: 100%;
+    color: var(--av-fg);
+    font-family: var(--av-hand);
+}
+
+/* The drawing fills the box; names near the edge may reach a little past it. */
+.drawing {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+}
+
+.body {
+    fill: var(--cell-fill);
+    fill-opacity: 0.55;
+    stroke: var(--cell);
+    stroke-width: 2;
+    stroke-linejoin: round;
+    transition: opacity 0.3s ease, fill-opacity 0.3s ease;
+}
+
+.body.membrane-picked {
+    stroke-width: 2.5;
+}
+
+.body.cytoplasm-picked {
+    fill-opacity: 1;
+}
+
+.emphasized .body {
+    stroke: var(--av-accent);
+}
+
+.part {
+    transition: opacity 0.3s ease;
+}
+
+.part path {
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.pale {
+    fill: var(--tint-fill);
+    stroke: var(--tint);
+    stroke-width: 2;
+}
+
+.solid {
+    fill: var(--tint);
+    stroke: none;
+}
+
+.line {
+    fill: none;
+    stroke: var(--tint);
+    stroke-width: 2;
+}
+
+.thin {
+    fill: none;
+    stroke: var(--tint);
+    stroke-width: 1.2;
+}
+
+.wall {
+    fill: none;
+    stroke: var(--tint);
+    stroke-width: 3;
+}
+
+/* A picked part fills in its own colour, with anything drawn inside it turning paper coloured to stay visible. */
+.picked .pale {
+    fill: var(--tint);
+    stroke-width: 2.5;
+}
+
+.picked .thin {
+    stroke: var(--av-paper);
+}
+
+.picked .line {
+    stroke-width: 3;
+}
+
+.picked .wall {
+    stroke-width: 4;
+}
+
+.dim {
+    opacity: 0.45;
+}
+
+.chromosomes path {
+    fill: none;
+    stroke: var(--av-palette-violet);
+    stroke-width: 3;
+    stroke-linecap: round;
+}
+
+.name text {
+    font-size: 13px;
+    fill: var(--av-muted);
+}
+
+.name.picked text {
+    fill: var(--av-fg);
+}
+
+.leader {
+    fill: none;
+    stroke: var(--av-muted);
+    stroke-width: 1;
+}
+
+.label {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 22px;
+    text-align: center;
+    font-size: 14px;
+    color: var(--av-muted);
+}

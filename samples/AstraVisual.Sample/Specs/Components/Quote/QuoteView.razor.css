@@ -1,0 +1,61 @@
+.quote {
+    --mark: var(--av-ink-soft);
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 6px;
+    height: 100%;
+    margin: 0;
+    padding: 8px 12px 8px 44px;
+    box-sizing: border-box;
+    color: var(--av-fg);
+    font-family: var(--av-hand);
+    font-size: 17px;
+    font-style: italic;
+    line-height: 1.3;
+    overflow: hidden;
+}
+
+/* The quotation mark hangs big in the left margin. */
+.mark {
+    position: absolute;
+    top: -6px;
+    left: 6px;
+    color: var(--mark);
+    font-size: 64px;
+    font-style: normal;
+    line-height: 1;
+}
+
+.words {
+    margin: 0;
+    white-space: pre-wrap;
+    overflow-wrap: break-word;
+}
+
+.author {
+    color: var(--av-muted);
+    font-size: 14px;
+    font-style: normal;
+}
+
+.author::before {
+    content: "\2014  ";
+}
+
+.emphasized .words {
+    color: var(--av-accent);
+}
+
+.typing {
+    width: 100%;
+    flex: 1;
+    padding: 0;
+    border: none;
+    outline: none;
+    resize: none;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+}

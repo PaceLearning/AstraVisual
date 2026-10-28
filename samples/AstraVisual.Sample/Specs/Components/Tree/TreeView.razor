@@ -1,0 +1,124 @@
+@namespace AstraVisual.Sample
+@using System.Globalization
+@inherits EffectsView<TreeSpec>
+@implements IReactsToEffect<Pick>
+@implements IReactsToEffect<SetValues>
+@implements IReactsToEffect<PointAt>
+@implements IReactsToEffect<Revealed>
+@implements IReactsToEffect<Tinted>
+@implements IReactsToEffect<Badged>
+
+@* The nodes as sketched circles in one SVG, parents over children with sketched edges between them, scaled to the
+   box; the board draws no outline. The layout comes from the whole spec, so a reveal never moves a node: a node not
+   revealed is left out with the edge into it, or drawn as a ghost, and one just revealed fades in while its edge
+   draws itself from the parent. Picked nodes fill in the tree's colour and wear a badge with their place in the pick,
+   the last picked one with a soft pulse; a tint takes the place of the pick's fill; a step's badge sits below right;
+   a value a step sets flashes; pointers sit above their nodes. *@
+<Fx Effects="Effects" Run="Run" At="Spec.At">
+    <div class="tree @(Emphasized ? "emphasized" : "")" style="--node: var(--av-palette-@(Tint)); --node-fill: var(--av-palette-@(Tint)-fill);">
+        @if (Spec.Label is not null)
+        {
+            <span class="label">@Spec.Label</span>
+        }
+        <svg class="nodes" viewBox="0 0 @N(layout.Width) @N(layout.Height)" preserveAspectRatio="xMidYMid meet">
+            @foreach (var node in layout.Nodes.Where(node => node.Parent >= 0 && revealed.Draws(node.Position) && revealed.Draws(node.Parent + 1)))
+            {
+                var parent = layout.Nodes[node.Parent];
+                var ghost = revealed.Ghosted(node.Position) || revealed.Ghosted(parent.Position);
+                var drawing = revealed.Arriving(node.Position);
+                <path @key="node.Position" class="edge @(ghost ? "ghost" : "") @(drawing ? "drawing" : "")" pathLength="@(drawing ? "1" : null)" d="@Sketch.Line(parent.X, parent.Y + TreeLayout.Radius, node.X, node.Y - TreeLayout.Radius, node.Position)" />
+            }
+            @foreach (var node in layout.Nodes.Where(node => revealed.Draws(node.Position)))
+            {
+                var key = node.Position.ToString(CultureInfo.InvariantCulture);
+                var value = shown[key];
+                var ghost = revealed.Ghosted(node.Position);
+                var order = ghost ? 0 : OrderOf(node.Position);
+                var last = !ghost && Last(node.Position);
+                var tint = ghost ? null : tints.GetValueOrDefault(node.Position);
+                var badge = ghost ? null : badges[node.Position];
+                <g @key="shown.Key(key)" class="node @(order > 0 ? "picked" : "") @(shown.Flashing(key) ? "flash" : "") @(ghost ? "ghost" : "") @(revealed.Arriving(node.Position) ? "arriving" : "") @tint?.Class" style="@tint?.Style" transform="translate(@N(node.X) @N(node.Y))">
+                    @if (last)
+                    {
+                        <circle class="ring" r="@N(TreeLayout.Radius)" />
+                    }
+                    <path class="disc" d="@Sketch.Circle(0, 0, TreeLayout.Radius, node.Position)" />
+                    <path class="disc second" d="@Sketch.Circle(0, 0, TreeLayout.Radius, node.Position + 5)" />
+                    <text class="value" y="4.5" text-anchor="middle" style="font-size: @(SizeOf(value))px">@value</text>
+                    @if (Spec.Numbered)
+                    {
+                        <g><text class="number" x="@N(badge is null ? TreeLayout.Radius + 3 : -TreeLayout.Radius - 3)" y="@N(TreeLayout.Radius + 4)" text-anchor="@(badge is null ? "start" : "end")">@node.Position</text></g>
+                    }
+                    @if (order > 0)
+                    {
+                        <g class="badge" transform="translate(@N(TreeLayout.Radius - 2) @N(-TreeLayout.Radius + 2))">
+                            <circle r="8" />
+                            <text y="3.5" text-anchor="middle">@order</text>
+                        </g>
+                    }
+                    @if (badge is not null)
+                    {
+                        <g @key="badge.Key" class="tag @badge.Class" style="@badge.Style" transform="translate(@N(TreeLayout.Radius * 0.45) @N(TreeLayout.Radius * 0.55))">
+                            <rect width="@N(TagWidth(badge.Text))" height="12" rx="4" />
+                            <text x="@N(TagWidth(badge.Text) / 2)" y="8.8" text-anchor="middle">@badge.Text</text>
+                        </g>
+                    }
+                </g>
+            }
+            <PointerMarks Effects="Effects" Place="Place" />
+        </svg>
+    </div>
+</Fx>
+
+@code {
+    private readonly ShownValues shown = new();
+    private readonly RevealedParts revealed = new();
+    private readonly ShownBadges badges = new();
+    private IReadOnlyDictionary<int, PartTint> tints = new Dictionary<int, PartTint>();
+    private TreeLayout layout = TreeLayout.Of(new TreeNode { Value = "" });
+
+    private string Tint => Spec.Colour is null or Palette.Ink ? "gray" : Spec.Colour.Value.ToString().ToLowerInvariant();
+
+    private static double SizeOf(string value)
+    {
+        return value.Length <= 3 ? 13 : value.Length <= 5 ? 10.5 : 8;
+    }
+
+    // The mono font at 8 units is about 4.8 units a character, with room on each side.
+    private static double TagWidth(string text)
+    {
+        return 6 + text.Length * 4.8;
+    }
+
+    private static string N(double value)
+    {
+        return value.ToString("0.#", CultureInfo.InvariantCulture);
+    }
+
+    // Where a position comes in the pick, counting from 1, or 0 when it isn't picked.
+    private int OrderOf(int position)
+    {
+        return ActiveEffect<Pick>()?.Positions.ToList().IndexOf(position) + 1 ?? 0;
+    }
+
+    private bool Last(int position)
+    {
+        return ActiveEffect<Pick>()?.Positions is { Count: > 0 } positions && positions[^1] == position;
+    }
+
+    // A pointer points at the top of its node; a position no node has, or a node not drawn, has no spot.
+    private PointerSpot? Place(int index)
+    {
+        return index >= 1 && index <= layout.Nodes.Count && revealed.Draws(index) ? new PointerSpot(layout.Nodes[index - 1].X, layout.Nodes[index - 1].Y - TreeLayout.Radius) : null;
+    }
+
+    protected override void OnParametersSet()
+    {
+        base.OnParametersSet();
+        layout = TreeLayout.Of(Spec.Root);
+        shown.Show(layout.Nodes.Select(node => KeyValuePair.Create(node.Position.ToString(CultureInfo.InvariantCulture), node.Node.Value)), Effects);
+        revealed.Show(Effects, layout.Nodes.Count, Step);
+        badges.Show(Effects, Step);
+        tints = PartTint.Of(Effects);
+    }
+}

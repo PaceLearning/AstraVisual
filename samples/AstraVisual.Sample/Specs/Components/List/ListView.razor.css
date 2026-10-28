@@ -1,0 +1,50 @@
+.list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    height: 100%;
+    padding: 12px 16px;
+    box-sizing: border-box;
+    color: var(--av-fg);
+    font-family: var(--av-hand);
+    font-size: 16px;
+    overflow: hidden;
+}
+
+.title {
+    font-size: 18px;
+    font-weight: normal;
+}
+
+.emphasized .title {
+    color: var(--av-accent);
+}
+
+.items {
+    margin: 0;
+    padding-left: 22px;
+}
+
+.item {
+    margin: 0 -8px;
+    padding: 2px 8px;
+    border-radius: 6px;
+    line-height: 1.35;
+}
+
+.picked {
+    background: var(--av-accent-soft);
+    color: var(--av-accent);
+}
+
+.typing {
+    flex: 1;
+    width: 100%;
+    padding: 0;
+    border: none;
+    outline: none;
+    resize: none;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+}

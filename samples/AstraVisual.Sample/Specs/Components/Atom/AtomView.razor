@@ -1,0 +1,371 @@
+@namespace AstraVisual.Sample
+@using System.Globalization
+@using Microsoft.AspNetCore.Components.Web
+@inherits EffectsView<AtomSpec>
+@implements IReactsToEffect<Pick>
+@implements IReactsToEffect<CountTo>
+@implements IReactsToEffect<Give>
+@implements IReactsToEffect<Take>
+@implements IDisposable
+
+@* The nucleus in the atom's colour with its counts, the shells as thin rings and the electrons as dots or crosses on
+   them, the symbol at the top left and a charge badge at the top right; the board draws no outline. Picked shells go
+   accent. A count moves the electrons to another number, the leaving or arriving ones sliding along their radius. A
+   transfer lets electrons go toward the other atom, then lands them here with the other mark, and only then changes
+   the badge. The view keeps the result until another count or transfer arrives. Double-clicking edits the label. *@
+<Fx Effects="Effects" Run="Run" At="Spec.At" Radius="50%">
+    <div class="atom @(Emphasized ? "emphasized" : "")" style="--own: var(--av-palette-@(Tint)); --own-fill: var(--av-palette-@(Tint)-fill);">
+        <svg class="drawing" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+            @foreach (var shell in Shells())
+            {
+                <circle class="shell @(Picked(shell + 1) ? "picked" : "")" cx="50" cy="50" r="@F(Radii[shell])" />
+            }
+            <circle class="nucleus" cx="50" cy="50" r="14" />
+            @SvgText.At(50, Spec.Neutrons is null ? 50 : 46.5, Spec.Protons.ToString(CultureInfo.InvariantCulture) + " p", "nucleon")
+            @if (Spec.Neutrons is { } neutrons)
+            {
+                @SvgText.At(50, 54, neutrons.ToString(CultureInfo.InvariantCulture) + " n", "nucleon")
+            }
+            @foreach (var electron in Electrons())
+            {
+                var (motion, dx, dy) = Motion(electron.Index, electron.Ux, electron.Uy);
+
+                <g class="spot" style="translate: @F(electron.X)px @F(electron.Y)px;">
+                    <g class="electron @motion @(Picked(electron.Shell + 1) ? "picked" : "") @(CrossAt(electron.Index) ? "cross" : "dot") @(Marked(electron.Index) ? "other" : "")" style="--dx: @F(dx)px; --dy: @F(dy)px;">
+                        @if (CrossAt(electron.Index))
+                        {
+                            <path d="M-2.1 -2.1 L2.1 2.1 M2.1 -2.1 L-2.1 2.1" />
+                        }
+                        @if (!CrossAt(electron.Index))
+                        {
+                            <circle r="2.5" />
+                        }
+                    </g>
+                </g>
+            }
+            @SvgText.At(4, 12, Spec.Element, "symbol")
+            @if (Charge != 0)
+            {
+                <g @key="ChargeText" class="badge @(Charge > 0 ? "positive" : "negative")">
+                    <circle cx="91" cy="9" r="7" />
+                    @SvgText.At(91, 9, ChargeText)
+                </g>
+            }
+        </svg>
+        @if (Editing)
+        {
+            <input class="label typing" @ref="Input" @bind="Draft" @bind:event="oninput" @onkeydown="KeyDown" @onblur="Keep" maxlength="40" />
+        }
+        @if (!Editing && Spec.Label is not null)
+        {
+            <span class="label">@Spec.Label</span>
+        }
+    </div>
+</Fx>
+
+@code {
+    private static readonly int[] Capacities = [2, 8, 8, 2];
+    private static readonly double[] Radii = [28, 40, 48, 55];
+    private static readonly TimeSpan Slide = TimeSpan.FromMilliseconds(600);
+    private static readonly TimeSpan LeaveTime = TimeSpan.FromMilliseconds(700);
+    private static readonly TimeSpan LandTime = TimeSpan.FromMilliseconds(600);
+    private const double Reach = 33;
+
+    private enum Phase
+    {
+        None,
+        Leaving,
+        Arriving,
+    }
+
+    // What the atom rests at: the number the last count or transfer left, how many of the outermost electrons wear
+    // the other mark, and the direction those sit toward.
+    private int? counted;
+    private int foreign;
+    private double foreignAngle;
+
+    // A count in progress: the electrons slide for a moment before the count settles.
+    private bool moving;
+    private int moveFrom;
+    private int moveTo;
+
+    // A transfer in progress: electrons leave, then others land, then the badge changes.
+    private Phase phase;
+    private int transferFrom;
+    private int giving;
+    private int taking;
+    private TransferSide giveSide;
+    private TransferSide takeSide;
+    private bool transferStarted;
+
+    // What the atom had before each step that transferred, so playing that step again starts from the same place.
+    private readonly Dictionary<int, (int? Counted, int Foreign, double Angle)> beforeStep = [];
+
+    private CancellationTokenSource? settling;
+
+    private static string F(double value)
+    {
+        return value.ToString("0.##", CultureInfo.InvariantCulture);
+    }
+
+    private static (double X, double Y) Toward(TransferSide side)
+    {
+        return side switch
+        {
+            TransferSide.Left => (-1, 0),
+            TransferSide.Above => (0, -1),
+            TransferSide.Below => (0, 1),
+            _ => (1, 0),
+        };
+    }
+
+    private static double AngleOf(TransferSide side)
+    {
+        var (x, y) = Toward(side);
+
+        return Math.Atan2(y, x);
+    }
+
+    private string Tint => Spec.Colour is null ? "gray" : Spec.Colour.Value.ToString().ToLowerInvariant();
+
+    private int Resting => Math.Clamp(counted ?? Spec.Electrons ?? Spec.Protons, 0, 20);
+
+    private int Drawn => phase switch
+    {
+        Phase.Leaving => transferFrom,
+        Phase.Arriving => transferFrom - giving + taking,
+        _ => moving ? Math.Max(moveFrom, moveTo) : Resting,
+    };
+
+    private int Charge => Spec.Protons - (phase != Phase.None ? transferFrom : moving ? moveFrom : Resting);
+
+    private string ChargeText => (Math.Abs(Charge) > 1 ? Math.Abs(Charge).ToString(CultureInfo.InvariantCulture) : "") + (Charge > 0 ? "+" : "−");
+
+    // How many of the outermost drawn electrons wear the other mark.
+    private int MarkedCount => Math.Min(Drawn, phase == Phase.Arriving ? Math.Max(0, foreign - giving) + taking : foreign);
+
+    private bool Marked(int index)
+    {
+        return index >= Drawn - MarkedCount;
+    }
+
+    private bool CrossAt(int index)
+    {
+        return Spec.Cross != Marked(index);
+    }
+
+    // The outermost electrons the ring turns to face, and the way they face: the leaving ones toward the other atom,
+    // or the ones with the other mark toward where they came from.
+    private (int First, double Angle)? Focus()
+    {
+        if (phase == Phase.Leaving && giving > 0)
+            return (transferFrom - giving, AngleOf(giveSide));
+
+        if (phase == Phase.Arriving && taking > 0)
+            return (Drawn - MarkedCount, AngleOf(takeSide) + Math.PI);
+
+        if (MarkedCount > 0)
+            return (Drawn - MarkedCount, foreignAngle);
+
+        return null;
+    }
+
+    private bool Picked(int position)
+    {
+        return ActiveEffect<Pick>()?.Positions.Contains(position) == true;
+    }
+
+    // The shells that hold at least one of the drawn electrons.
+    private IEnumerable<int> Shells()
+    {
+        var before = 0;
+
+        for (var shell = 0; shell < Capacities.Length; shell++)
+        {
+            if (before < Drawn)
+                yield return shell;
+
+            before += Capacities[shell];
+        }
+    }
+
+    // Each drawn electron on its ring, spread evenly among the electrons of that ring, with its outward direction.
+    // A ring holding focused electrons turns so they sit, centred, toward the focus.
+    private IEnumerable<(int Index, int Shell, double X, double Y, double Ux, double Uy)> Electrons()
+    {
+        var start = 0;
+        var focus = Focus();
+
+        for (var shell = 0; shell < Capacities.Length && start < Drawn; shell++)
+        {
+            var count = Math.Min(Capacities[shell], Drawn - start);
+            var step = 2 * Math.PI / count;
+            var first = focus is { } f ? Math.Max(f.First, start) : start + count;
+            var focused = start + count - first;
+            var offset = focus is { } g && focused > 0 ? g.Angle - step * (first - start + (focused - 1) / 2.0) : -Math.PI / 2;
+
+            for (var k = 0; k < count; k++)
+            {
+                var angle = offset + step * k;
+                var (ux, uy) = (Math.Cos(angle), Math.Sin(angle));
+
+                yield return (start + k, shell, 50 + Radii[shell] * ux, 50 + Radii[shell] * uy, ux, uy);
+            }
+
+            start += count;
+        }
+    }
+
+    // How an electron moves now and the offset it moves to or from.
+    private (string Motion, double Dx, double Dy) Motion(int index, double ux, double uy)
+    {
+        if (phase == Phase.Leaving && index >= transferFrom - giving)
+            return ("giving", Toward(giveSide).X * Reach, Toward(giveSide).Y * Reach);
+
+        if (phase == Phase.Arriving && index >= Drawn - taking)
+            return ("taking", -Toward(takeSide).X * Reach, -Toward(takeSide).Y * Reach);
+
+        if (moving && moveTo < moveFrom && index >= moveTo)
+            return ("leaving", ux * 20, uy * 20);
+
+        if (moving && moveTo > moveFrom && index >= moveFrom)
+            return ("arriving", ux * 20, uy * 20);
+
+        return ("", 0, 0);
+    }
+
+    public void OnEffect(CountTo effect)
+    {
+        var target = Math.Clamp((int)Math.Round(effect.Value), 0, 20);
+
+        Settle();
+        foreign = 0;
+
+        if (target == Resting)
+            return;
+
+        moveFrom = Resting;
+        moveTo = target;
+        moving = true;
+        _ = After(Slide, null, Settle);
+    }
+
+    public void OnEffect(Give effect)
+    {
+        StartTransfer();
+    }
+
+    public void OnEffect(Take effect)
+    {
+        StartTransfer();
+    }
+
+    // Starts one transfer for every give and take on the atom in this step, so two gives from one atom add up.
+    private void StartTransfer()
+    {
+        if (transferStarted)
+            return;
+
+        transferStarted = true;
+        Settle();
+
+        if (Step is { } playing && beforeStep.TryGetValue(playing, out var before))
+            (counted, foreign, foreignAngle) = before;
+
+        if (Step is { } current && !beforeStep.ContainsKey(current))
+            beforeStep[current] = (counted, foreign, foreignAngle);
+
+        var gives = Effects.OfType<Give>().ToList();
+        var takes = Effects.OfType<Take>().ToList();
+
+        transferFrom = Resting;
+        giving = Math.Min(gives.Sum(give => Math.Clamp(give.Electrons, 0, 3)), transferFrom);
+        taking = Math.Min(takes.Sum(take => Math.Clamp(take.Electrons, 0, 3)), 20 - (transferFrom - giving));
+        giveSide = gives.FirstOrDefault()?.Side ?? TransferSide.Right;
+        takeSide = takes.FirstOrDefault()?.Side ?? TransferSide.Right;
+        phase = Phase.Leaving;
+        _ = After(LeaveTime, LandTime, Settle);
+    }
+
+    // Waits out the first part, moves a transfer on to its landing, waits out the second part if there is one, then settles.
+    private Task After(TimeSpan first, TimeSpan? second, Action settle)
+    {
+        var running = new CancellationTokenSource();
+
+        settling = running;
+
+        return Play(first, second, settle, running.Token);
+    }
+
+    private async Task Play(TimeSpan first, TimeSpan? second, Action settle, CancellationToken token)
+    {
+        try
+        {
+            await Task.Delay(first, token);
+
+            if (second is { } landing)
+            {
+                phase = Phase.Arriving;
+                await InvokeAsync(StateHasChanged);
+                await Task.Delay(landing, token);
+            }
+
+            await InvokeAsync(() =>
+            {
+                settle();
+                StateHasChanged();
+            });
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    // Ends a count or transfer in progress at once, leaving the atom where it would have come to rest.
+    private void Settle()
+    {
+        StopSettling();
+
+        if (moving)
+            counted = moveTo;
+
+        moving = false;
+
+        if (phase == Phase.None)
+            return;
+
+        counted = transferFrom - giving + taking;
+        foreign = Math.Max(0, foreign - giving) + taking;
+        foreignAngle = taking > 0 ? AngleOf(takeSide) + Math.PI : foreignAngle;
+        phase = Phase.None;
+    }
+
+    private void StopSettling()
+    {
+        settling?.Cancel();
+        settling?.Dispose();
+        settling = null;
+    }
+
+    protected override void OnParametersSet()
+    {
+        base.OnParametersSet();
+        transferStarted = false;
+
+        if (phase != Phase.None && !IsEffectActive<Give>() && !IsEffectActive<Take>())
+            Settle();
+    }
+
+    protected override string? Written => Spec.Label;
+    protected override bool Optional => true;
+
+    protected override AtomSpec Rewritten(string? text)
+    {
+        return Spec with { Label = text };
+    }
+
+    public void Dispose()
+    {
+        StopSettling();
+    }
+}
