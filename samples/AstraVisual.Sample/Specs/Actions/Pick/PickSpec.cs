@@ -1,7 +1,7 @@
 namespace AstraVisual.Sample;
 
 /// <summary>
-/// Picks out some parts of a component while the step plays: lines of a code box, items of a list, layers of a stack,
+/// Picks out some parts of a component while the state plays: lines of a code box, items of a list, layers of a stack,
 /// cells of an array, rows of a table or bars of a chart, counting from 1.
 /// </summary>
 public sealed record PickSpec : StepActionSpec

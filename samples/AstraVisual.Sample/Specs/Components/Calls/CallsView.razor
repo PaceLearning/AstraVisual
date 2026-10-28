@@ -10,10 +10,10 @@
 
 @* The frames as a pile growing up from the bottom, each a sketched box with the function's name, the line it is on
    and its locals, the top one in the stack's colour; the board draws no outline. Frames are matched with the stack
-   shown before by key where both have one, else by name: frames a step pushes slide down into place, frames it pops
+   shown before by key where both have one, else by name: frames a state pushes slide down into place, frames it pops
    slide up and fade where they were, and a popped frame's returns tag drops onto the frame that called it. A kept
-   frame's changed line or local flashes. Picked frames are tinted in the accent, a step's tint colours a frame by
-   state, and a step's badge sits before the name. Double-clicking edits the frames, one per line as
+   frame's changed line or local flashes. Picked frames are tinted in the accent, a state's tint colours a frame by
+   its condition, and a state's badge sits before the name. Double-clicking edits the frames, one per line as
    "name @4: a = 1, b = 2". *@
 <Fx Effects="Effects" Run="Run" At="Spec.At">
     <div class="calls @(Emphasized ? "emphasized" : "")" style="--top: var(--av-palette-@(Tint)); --top-fill: var(--av-palette-@(Tint)-fill);">
@@ -110,7 +110,7 @@
     private IReadOnlyList<Drop> drops = [];
     private int leaveRun;
     private bool shownOnce;
-    private int? shownStep;
+    private string? shownState;
     private CancellationTokenSource? clearing;
 
     // A popped frame, drawn where it was while it slides up and fades.
@@ -237,19 +237,19 @@
         return new NamedValue { Name = (at < 0 ? text : text[..at]).Trim(), Value = at < 0 ? "" : text[(at + 1)..].Trim() };
     }
 
-    // The stack to show is the step's, or the spec's. Frames are kept from the bottom while they are the same call;
+    // The stack to show is the state's, or the spec's. Frames are kept from the bottom while they are the same call;
     // frames beyond those were pushed and get a new run so they slide in, the ones that are gone slide out where they
-    // were, and the returns tag of each gone frame drops onto its caller. A redraw of the same stack in the same step
+    // were, and the returns tag of each gone frame drops onto its caller. A redraw of the same stack in the same state
     // changes nothing, so animations already running are not cut short.
     protected override void OnParametersSet()
     {
         base.OnParametersSet();
-        badges.Show(Effects, Step);
+        badges.Show(Effects, State);
         tints = PartTint.Of(Effects);
 
         var now = Effects.OfType<Frames>().LastOrDefault()?.Stack ?? Spec.Frames ?? [];
 
-        if (shownOnce && Step == shownStep && now.Select(Signature).SequenceEqual(stack.Select(Signature)))
+        if (shownOnce && State == shownState && now.Select(Signature).SequenceEqual(stack.Select(Signature)))
             return;
 
         var kept = stack.Zip(now).TakeWhile(pair => SameCall(pair.First, pair.Second)).Count();
@@ -266,7 +266,7 @@
 
         stack = now;
         shownOnce = true;
-        shownStep = Step;
+        shownState = State;
 
         if (popped.Count == 0)
             return;

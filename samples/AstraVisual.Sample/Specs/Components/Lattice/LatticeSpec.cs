@@ -2,7 +2,7 @@ namespace AstraVisual.Sample;
 
 /// <summary>
 /// A giant ionic structure: a grid of positive and negative ions alternating like a chessboard, so the learner sees
-/// that there is no pair inside salt and that every ion is held by all its neighbours. A step can pick one ion to show
+/// that there is no pair inside salt and that every ion is held by all its neighbours. A state can pick one ion to show
 /// the pulls on it, and heat the lattice to shake or melt it.
 /// </summary>
 public sealed record LatticeSpec : ComponentSpec

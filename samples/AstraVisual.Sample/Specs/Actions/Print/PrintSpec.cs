@@ -1,7 +1,7 @@
 namespace AstraVisual.Sample;
 
 /// <summary>
-/// Shows what a program has printed so far in a window while the step plays, typing out the lines the step before
+/// Shows what a program has printed so far in a window while the state plays, typing out the lines the state before
 /// didn't show.
 /// </summary>
 public sealed record PrintSpec : StepActionSpec

@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 namespace AstraVisual.Sample;
 
 /// <summary>
-/// A population of individuals as a grid of dots coloured by trait, whose mix a step can shift: the picture of natural
+/// A population of individuals as a grid of dots coloured by trait, whose mix a state can shift: the picture of natural
 /// selection that says "the mix changes over generations" without a number.
 /// </summary>
 public sealed record PopulationSpec : ComponentSpec

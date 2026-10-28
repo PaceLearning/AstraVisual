@@ -1,7 +1,7 @@
 namespace AstraVisual.Sample;
 
 /// <summary>
-/// A short note that shows beside a component, or at a place, while its step plays.
+/// A short note that shows beside a component, or at a place, while its state plays.
 /// </summary>
 public sealed record PopupSpec : StepActionSpec
 {

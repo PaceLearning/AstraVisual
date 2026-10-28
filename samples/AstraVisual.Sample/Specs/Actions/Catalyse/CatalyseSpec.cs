@@ -1,7 +1,7 @@
 namespace AstraVisual.Sample;
 
 /// <summary>
-/// Lowers the activation energy of a profile while the step plays, to show that a catalyst gives a lower path and
+/// Lowers the activation energy of a profile while the state plays, to show that a catalyst gives a lower path and
 /// leaves the energy change alone.
 /// </summary>
 public sealed record CatalyseSpec : StepActionSpec

@@ -1,7 +1,7 @@
 namespace AstraVisual.Sample;
 
 /// <summary>
-/// The Bohr picture of one atom: a nucleus with its proton and neutron counts and electrons on shells, which a step can
+/// The Bohr picture of one atom: a nucleus with its proton and neutron counts and electrons on shells, which a state can
 /// count to another number, or give and take in a transfer, to make an ion.
 /// </summary>
 public sealed record AtomSpec : ComponentSpec

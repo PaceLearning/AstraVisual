@@ -77,7 +77,7 @@
     opacity: 0.45;
 }
 
-/* The name line: a step's badge, the name, and the line the frame is on. */
+/* The name line: a state's badge, the name, and the line the frame is on. */
 .head {
     position: relative;
     display: flex;
@@ -260,7 +260,7 @@
     }
 }
 
-/* A step's tint colours a frame by state, in place of the top frame's colour and a pick's, and cross fades. */
+/* A state's tint colours a frame by its condition, in place of the top frame's colour and a pick's, and cross fades. */
 .frame {
     transition: opacity 300ms ease;
 }

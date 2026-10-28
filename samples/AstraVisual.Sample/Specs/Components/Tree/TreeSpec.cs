@@ -2,7 +2,7 @@ namespace AstraVisual.Sample;
 
 /// <summary>
 /// A tree of nodes, parents over children: a binary search tree, a tree of recursive calls, a file system, a DOM. A
-/// step visits nodes in an order with a pick.
+/// state visits nodes in an order with a pick.
 /// </summary>
 public sealed record TreeSpec : ComponentSpec
 {

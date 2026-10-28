@@ -160,7 +160,7 @@
     }
 }
 
-/* A newborn fills a ring left by the cull of the step before. */
+/* A newborn fills a ring left by the cull of the state before. */
 .born {
     transform-box: fill-box;
     transform-origin: center;

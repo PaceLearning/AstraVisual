@@ -1,7 +1,7 @@
 namespace AstraVisual.Sample;
 
 /// <summary>
-/// Makes components breathe, growing and shrinking a little over and over, while the step plays.
+/// Makes components breathe, growing and shrinking a little over and over, while the state plays.
 /// </summary>
 public sealed record PulseSpec : StepActionSpec
 {

@@ -4,7 +4,7 @@ namespace AstraVisual.Sample;
 
 /// <summary>
 /// The values a view shows for its parts, by key: the ones its spec gives with every <see cref="SetValues"/> of the
-/// step merged over them in order. It remembers what the view last showed, so a part whose value just changed can
+/// state merged over them in order. It remembers what the view last showed, so a part whose value just changed can
 /// flash: the view keys that part's element with <see cref="Key"/>, which changes with each flash so the element is
 /// made again and its animation runs again. Nothing flashes the first time the view shows.
 /// </summary>

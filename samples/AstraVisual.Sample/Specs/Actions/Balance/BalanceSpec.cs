@@ -1,7 +1,7 @@
 namespace AstraVisual.Sample;
 
 /// <summary>
-/// Sets the coefficients of an equation when the step starts, one per term counting reactants then products, so the
+/// Sets the coefficients of an equation when the state starts, one per term counting reactants then products, so the
 /// learner watches a number change and the tally recount.
 /// </summary>
 public sealed record BalanceSpec : StepActionSpec

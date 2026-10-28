@@ -4,7 +4,7 @@ namespace AstraVisual.Sample;
 
 /// <summary>
 /// A crowd of small things of one kind, such as oxygen molecules, sodium ions or blood cells, drifting gently in a
-/// box: a count a step can change makes a gradient visible, and a crowd a step can move makes transport visible. A
+/// box: a count a state can change makes a gradient visible, and a crowd a state can move makes transport visible. A
 /// count of 1 is a single molecule.
 /// </summary>
 public sealed record CrowdSpec : ComponentSpec

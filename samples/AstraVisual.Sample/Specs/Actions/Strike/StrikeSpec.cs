@@ -1,7 +1,7 @@
 namespace AstraVisual.Sample;
 
 /// <summary>
-/// Crosses components out with two red strokes while the step plays, for something wrong or gone.
+/// Crosses components out with two red strokes while the state plays, for something wrong or gone.
 /// </summary>
 public sealed record StrikeSpec : StepActionSpec
 {

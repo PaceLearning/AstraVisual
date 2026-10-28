@@ -1,7 +1,7 @@
 namespace AstraVisual.Sample;
 
 /// <summary>
-/// A hand pointing at a component from its left while its step plays, with a word or two beside it, for "look here".
+/// A hand pointing at a component from its left while its state plays, with a word or two beside it, for "look here".
 /// </summary>
 public sealed record PointSpec : StepActionSpec
 {

@@ -5,7 +5,7 @@
 @implements IReactsToEffect<CountTo>
 @implements IDisposable
 
-@* The number, big and in the counter's colour, with its unit and label; the board sketches the box. While a step
+@* The number, big and in the counter's colour, with its unit and label; the board sketches the box. While a state
    counts it, the number on its way shows instead. Double-clicking edits the number. *@
 <Fx Effects="Effects" Run="Run" At="Spec.At">
     <div class="counter @(Emphasized ? "emphasized" : "")" style="@(Spec.Colour is { } colour ? $"--number: var(--av-palette-{colour.ToString().ToLowerInvariant()});" : "")">

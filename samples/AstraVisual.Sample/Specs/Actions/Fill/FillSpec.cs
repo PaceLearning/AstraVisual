@@ -1,7 +1,7 @@
 namespace AstraVisual.Sample;
 
 /// <summary>
-/// Fills a progress bar to a value, from 0 to 100, while the step plays.
+/// Fills a progress bar to a value, from 0 to 100, while the state plays.
 /// </summary>
 public sealed record FillSpec : StepActionSpec
 {

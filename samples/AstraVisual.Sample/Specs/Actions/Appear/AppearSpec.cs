@@ -1,7 +1,7 @@
 namespace AstraVisual.Sample;
 
 /// <summary>
-/// Pops components' words in from nothing when the step starts, as if they just arrived.
+/// Pops components' words in from nothing when the state starts, as if they just arrived.
 /// </summary>
 public sealed record AppearSpec : StepActionSpec
 {

@@ -1,7 +1,7 @@
 namespace AstraVisual.Sample;
 
 /// <summary>
-/// Holds named pointers over the parts of an array, a chain or a tree while the step plays: i and j over an array, lo,
+/// Holds named pointers over the parts of an array, a chain or a tree while the state plays: i and j over an array, lo,
 /// mid and hi in a binary search, cur walking a linked list, a name over a node of a tree.
 /// </summary>
 public sealed record PointerSpec : StepActionSpec

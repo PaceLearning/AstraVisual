@@ -1,8 +1,8 @@
 namespace AstraVisual.Sample;
 
 /// <summary>
-/// Says which parts of a tree, a chain or an array are there while the step plays, for a structure that grows: the
-/// calls made so far, a list before an insert, a filling queue. A step without one shows every part.
+/// Says which parts of a tree, a chain or an array are there while the state plays, for a structure that grows: the
+/// calls made so far, a list before an insert, a filling queue. A state without one shows every part.
 /// </summary>
 public sealed record RevealSpec : StepActionSpec
 {

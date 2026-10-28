@@ -6,7 +6,7 @@
 @implements IReactsToEffect<Tinted>
 
 @* The variables as rows of name, value and type under a thin header; the board sketches the box. Picked rows are
-   tinted in the accent, a step's tint colours a row by state, and a value a step sets swaps at once and flashes. Double-clicking edits the rows as "name = value" lines. *@
+   tinted in the accent, a state's tint colours a row by its condition, and a value a state sets swaps at once and flashes. Double-clicking edits the rows as "name = value" lines. *@
 <Fx Effects="Effects" Run="Run" At="Spec.At">
     <div class="vars @(Emphasized ? "emphasized" : "")" style="--value: @Tint;">
         @if (Spec.Label is not null)

@@ -1,7 +1,7 @@
 namespace AstraVisual.Sample;
 
 /// <summary>
-/// Changes the mix of a population to new counts per trait while the step plays, the dots recolouring in place: a
+/// Changes the mix of a population to new counts per trait while the state plays, the dots recolouring in place: a
 /// generation of natural selection. Only a population component reacts.
 /// </summary>
 public sealed record ShiftSpec : StepActionSpec

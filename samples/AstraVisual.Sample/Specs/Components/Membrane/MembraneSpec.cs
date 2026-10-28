@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 namespace AstraVisual.Sample;
 
 /// <summary>
-/// The phospholipid bilayer as a wall between two sides, with channels, pumps and carriers set into it that a step
+/// The phospholipid bilayer as a wall between two sides, with channels, pumps and carriers set into it that a state
 /// can open: the backdrop of every "in or out of the cell" picture.
 /// </summary>
 public sealed record MembraneSpec : ComponentSpec

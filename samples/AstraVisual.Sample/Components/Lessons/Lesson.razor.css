@@ -69,7 +69,7 @@
     font-size: 18px;
 }
 
-/* The teacher's panel: the step's title and notes between the two arrows, wide enough to read as a paragraph. */
+/* The teacher's panel: the state's title and notes between the two arrows, wide enough to read as a paragraph. */
 .teacher {
     left: 50%;
     bottom: 16px;

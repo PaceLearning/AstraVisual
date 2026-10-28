@@ -4,7 +4,7 @@ namespace AstraVisual.Sample;
 
 /// <summary>
 /// A Punnett square with the gametes of one parent along the top and the other down the side, whose cells start empty
-/// and fill in with the offspring's genotype as a step picks them.
+/// and fill in with the offspring's genotype as a state picks them.
 /// </summary>
 public sealed record PunnettSpec : ComponentSpec
 {

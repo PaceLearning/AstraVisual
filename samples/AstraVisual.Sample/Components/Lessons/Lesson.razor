@@ -11,15 +11,15 @@
 <PageTitle>@(board?.Title ?? Subject)</PageTitle>
 
 @* One lesson as a page: the board fills the window and can only be looked at, and everything else floats over it. The
-   step's notes are what the teacher says, so they sit in a wide panel under the board in a readable size, between the
+   state's notes are what the teacher says, so they sit in a wide panel under the board in a readable size, between the
    Previous and Next buttons; the left and right arrow keys press those buttons too. *@
 <div class="lesson">
     @if (board is not null)
     {
-        var steps = board.Steps ?? [];
+        var at = state is null ? -1 : order.Select(ordered => ordered.Name).ToList().IndexOf(state);
 
         <div class="stage">
-            <Board Spec="board" Step="step" Fill />
+            <Board Spec="board" State="@state" Fill />
         </div>
 
         <header class="brand panel">
@@ -28,25 +28,25 @@
             <span class="title">@board.Title</span>
         </header>
 
-        <nav class="teacher panel" aria-label="Steps">
-            <button class="arrow" title="Previous step (left arrow)" aria-label="Previous step" disabled="@(step is null)" @onclick="Previous">
+        <nav class="teacher panel" aria-label="States">
+            <button class="arrow" title="Previous state (left arrow)" aria-label="Previous state" disabled="@(state is null)" @onclick="Previous">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg>
             </button>
             <div class="where">
-                @if (step is { } index)
+                @if (at >= 0)
                 {
-                    <small>@(index + 1) of @steps.Count</small>
-                    <strong>@steps[index].Title</strong>
-                    <p class="notes">@steps[index].Notes</p>
+                    <small>@(at + 1) of @order.Count</small>
+                    <strong>@order[at].Spec.Title</strong>
+                    <p class="notes">@order[at].Spec.Notes</p>
                 }
-                @if (step is null)
+                @if (state is null)
                 {
-                    <small>@steps.Count steps</small>
+                    <small>@order.Count states</small>
                     <strong>@board.Title</strong>
                     <p class="notes">This is the whole board. Press Next, or the right arrow key, to start the lesson.</p>
                 }
             </div>
-            <button class="arrow" title="Next step (right arrow)" aria-label="Next step" disabled="@(step == steps.Count - 1 || steps.Count == 0)" @onclick="Next">
+            <button class="arrow" title="Next state (right arrow)" aria-label="Next state" disabled="@(at == order.Count - 1 || order.Count == 0)" @onclick="Next">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
             </button>
         </nav>
@@ -84,7 +84,9 @@
     private IReadOnlyList<Problem> problems = [];
     private IReadOnlyList<string> warnings = [];
     private bool linting;
-    private int? step;
+    // The states in the order Next plays them, and the name of the one shown, or null for the whole board.
+    private IReadOnlyList<OrderedState> order = [];
+    private string? state;
     private IJSObjectReference? module;
     private IJSObjectReference? keys;
     private DotNetObjectReference<Lesson>? self;
@@ -109,8 +111,9 @@
         // lesson with ?lint on the address; a learner never sees it, since a frame around things is a warning too.
         warnings = board is null ? [] : Linter.Lint(board);
         linting = new Uri(Navigation.Uri).Query.Contains("lint", StringComparison.OrdinalIgnoreCase);
-        // The lesson opens on its first step rather than the whole board.
-        step = board?.Steps is { Count: > 0 } ? 0 : null;
+        order = board is null ? [] : StateOrder.Find(board);
+        // The lesson opens on its first state rather than the whole board.
+        state = order.Count > 0 ? order[0].Name : null;
     }
 
     // The arrow keys are watched on the document, so they work wherever the focus is.
@@ -124,27 +127,32 @@
         keys = await module.InvokeAsync<IJSObjectReference>("watch", self);
     }
 
-    /// <summary>Goes to the next step; called by the Next button and the right arrow key.</summary>
+    /// <summary>Goes to the next state in the default order; called by the Next button and the right arrow key.</summary>
     [JSInvokable]
     public void Next()
     {
-        var count = board?.Steps?.Count ?? 0;
+        var at = state is null ? -1 : order.Select(ordered => ordered.Name).ToList().IndexOf(state);
 
-        if (count == 0 || step == count - 1)
+        if (order.Count == 0 || at == order.Count - 1)
             return;
 
-        step = (step ?? -1) + 1;
+        state = order[at + 1].Name;
         StateHasChanged();
     }
 
-    /// <summary>Goes to the previous step, or back to the whole board; called by the Previous button and the left arrow key.</summary>
+    /// <summary>
+    /// Goes to the state before in the default order, or back to the whole board; called by the Previous button and the
+    /// left arrow key.
+    /// </summary>
     [JSInvokable]
     public void Previous()
     {
-        if (step is null)
+        if (state is null)
             return;
 
-        step = step > 0 ? step - 1 : null;
+        var at = order.Select(ordered => ordered.Name).ToList().IndexOf(state);
+
+        state = at > 0 ? order[at - 1].Name : null;
         StateHasChanged();
     }
 

@@ -4,7 +4,7 @@ namespace AstraVisual.Sample;
 /// Where each node of a tree goes in the view's SVG: leaves spaced evenly left to right, each parent centred over its
 /// children, levels evenly spaced top to bottom, with the nodes in level order so positions count from 1 as a pick,
 /// a set or a pointer counts them. The layout is always worked out from the whole tree, never from the nodes a reveal
-/// shows, so a tree that grows step by step keeps every node in its place.
+/// shows, so a tree that grows from state to state keeps every node in its place.
 /// </summary>
 /// <param name="Nodes">The nodes in level order, each with where it goes.</param>
 /// <param name="Width">How wide the drawing is, in viewBox units.</param>

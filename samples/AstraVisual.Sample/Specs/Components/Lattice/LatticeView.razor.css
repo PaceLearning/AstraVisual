@@ -149,7 +149,7 @@
     opacity: 1;
 }
 
-/* The thermometer stands at the right edge while a step heats the lattice, red at the top, filled to the level. */
+/* The thermometer stands at the right edge while a state heats the lattice, red at the top, filled to the level. */
 .thermometer {
     position: absolute;
     right: 2px;

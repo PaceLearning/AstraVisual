@@ -1,7 +1,7 @@
 namespace AstraVisual.Sample;
 
 /// <summary>
-/// Big words that show above a component, or at a place, while its step plays, for the step's one point.
+/// Big words that show above a component, or at a place, while its state plays, for the state's one point.
 /// </summary>
 public sealed record BannerSpec : StepActionSpec
 {

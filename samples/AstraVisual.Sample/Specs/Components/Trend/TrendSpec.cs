@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 namespace AstraVisual.Sample;
 
 /// <summary>
-/// A quantity over time as a line that a step reveals point by point, with marks for the events that turned it: the
+/// A quantity over time as a line that a state reveals point by point, with marks for the events that turned it: the
 /// shape of a story such as an S curve or a rise and fall, told without showing the ending first.
 /// </summary>
 public sealed record TrendSpec : ComponentSpec

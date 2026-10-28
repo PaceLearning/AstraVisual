@@ -1,7 +1,7 @@
 namespace AstraVisual.Sample;
 
 /// <summary>
-/// Darkens or lightens a component's ground while the step plays, such as bark blackened by soot: the environment
+/// Darkens or lightens a component's ground while the state plays, such as bark blackened by soot: the environment
 /// that selection is relative to. Only a population with a ground reacts.
 /// </summary>
 public sealed record ToneSpec : StepActionSpec

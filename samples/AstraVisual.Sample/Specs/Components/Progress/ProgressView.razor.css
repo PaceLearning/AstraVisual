@@ -30,7 +30,7 @@
     overflow: hidden;
 }
 
-/* The fill slides to its new width when a step fills the bar. */
+/* The fill slides to its new width when a state fills the bar. */
 .fill {
     height: 100%;
     border-radius: 999px;

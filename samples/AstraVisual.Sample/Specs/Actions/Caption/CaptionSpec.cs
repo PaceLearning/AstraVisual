@@ -1,7 +1,7 @@
 namespace AstraVisual.Sample;
 
 /// <summary>
-/// A line of words that shows under a component, or at a place, while its step plays, like a subtitle.
+/// A line of words that shows under a component, or at a place, while its state plays, like a subtitle.
 /// </summary>
 public sealed record CaptionSpec : StepActionSpec
 {

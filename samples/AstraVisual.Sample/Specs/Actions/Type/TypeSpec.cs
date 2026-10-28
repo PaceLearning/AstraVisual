@@ -1,7 +1,7 @@
 namespace AstraVisual.Sample;
 
 /// <summary>
-/// Types components' words out one by one when the step starts, as if someone were writing them.
+/// Types components' words out one by one when the state starts, as if someone were writing them.
 /// </summary>
 public sealed record TypeSpec : StepActionSpec
 {

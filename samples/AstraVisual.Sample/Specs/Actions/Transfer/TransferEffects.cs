@@ -9,7 +9,7 @@ public sealed class TransferEffects : StepEffects<TransferSpec>
     /// <summary>Applies the give and the take.</summary>
     public TransferEffects()
     {
-        Applies(transfer => transfer.From, transfer => new Give(transfer.Electrons ?? 1, transfer.Side ?? TransferSide.Right));
-        Applies(transfer => transfer.To, transfer => new Take(transfer.Electrons ?? 1, transfer.Side ?? TransferSide.Right));
+        Applies(transfer => transfer.From, transfer => new Give(transfer.Electrons ?? 1, transfer.Toward ?? TransferSide.Right));
+        Applies(transfer => transfer.To, transfer => new Take(transfer.Electrons ?? 1, transfer.Toward ?? TransferSide.Right));
     }
 }

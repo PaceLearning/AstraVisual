@@ -10,7 +10,7 @@ public sealed record ListSpec : ComponentSpec
     /// <summary>The size a list takes when it gives none, in board units.</summary>
     public static readonly Size DefaultSize = new(240, 180);
 
-    /// <summary>The title above the points, such as Steps. At most 40 characters.</summary>
+    /// <summary>The title above the points, such as Ingredients. At most 40 characters.</summary>
     public string? Title { get; init; }
 
     /// <summary>The points, each a short line. At most 12, each at most 80 characters.</summary>

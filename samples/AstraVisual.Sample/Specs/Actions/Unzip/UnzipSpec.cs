@@ -1,7 +1,7 @@
 namespace AstraVisual.Sample;
 
 /// <summary>
-/// Pulls a DNA ladder apart from a base onwards while the step plays: the replication fork, or a gene opening before
+/// Pulls a DNA ladder apart from a base onwards while the state plays: the replication fork, or a gene opening before
 /// transcription. Only a dna component reacts.
 /// </summary>
 public sealed record UnzipSpec : StepActionSpec

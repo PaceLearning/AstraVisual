@@ -10,7 +10,7 @@
             <path class="body @BodyState" d="@BodyPath" />
             @foreach (var drawn in Drawings.OrderBy(drawn => drawn.Layer))
             {
-                <g class="part @State(drawn)" style="--tint: var(--av-palette-@(drawn.Tint)); --tint-fill: var(--av-palette-@(drawn.Tint)-fill);">
+                <g class="part @PartState(drawn)" style="--tint: var(--av-palette-@(drawn.Tint)); --tint-fill: var(--av-palette-@(drawn.Tint)-fill);">
                     @foreach (var shape in drawn.Shapes)
                     {
                         <path class="@shape.Class" d="@shape.Path" transform="@shape.Transform" />
@@ -77,7 +77,7 @@
         return Spec.Named || Picked(drawn);
     }
 
-    private string State(Drawn drawn)
+    private string PartState(Drawn drawn)
     {
         return !Picking ? "" : Picked(drawn) ? "picked" : "dim";
     }

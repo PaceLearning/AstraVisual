@@ -14,11 +14,11 @@ public abstract class EffectsView<TSpec> : EditableView<TSpec>,
 {
     /// <summary>
     /// Counts the effects that happen once, like a shake, as they start, so the <see cref="Fx"/> can run its animation
-    /// again when the same effect starts again on a later step.
+    /// again when the same effect starts again on a later state.
     /// </summary>
     protected int Run { get; private set; }
 
-    /// <summary>Whether the component stands out in the step that is playing.</summary>
+    /// <summary>Whether the component stands out in the state that is playing.</summary>
     protected bool Emphasized => IsEffectActive<Emphasize>();
 
     void IReactsToEffect<Shake>.OnEffect(Shake effect)

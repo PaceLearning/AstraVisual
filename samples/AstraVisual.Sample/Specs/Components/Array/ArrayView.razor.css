@@ -141,7 +141,7 @@
     opacity: 0.35;
 }
 
-/* A step's badge sits under the value, inside the cell, above the index. */
+/* A state's badge sits under the value, inside the cell, above the index. */
 .tag {
     padding: 0 4px;
     border: 1px solid var(--badge);

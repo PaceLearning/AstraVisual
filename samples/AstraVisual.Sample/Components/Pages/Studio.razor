@@ -16,10 +16,11 @@
 <div class="studio">
     @if (board is not null)
     {
-        var steps = board.Steps ?? [];
+        var order = StateOrder.Find(board);
+        var at = state is null ? -1 : order.Select(ordered => ordered.Name).ToList().IndexOf(state);
 
         <div class="stage">
-            <Board @ref="view" @bind-Spec="board" @bind-Spec:after="Save" @bind-Step="step" @bind-Step:after="() => Live.Play(step, this)" @bind-Selection="selected" @bind-Tool="tool" @bind-Zoom="zoom" Shortcuts="shortcuts" Fill />
+            <Board @ref="view" @bind-Spec="board" @bind-Spec:after="Save" @bind-State="state" @bind-State:after="() => Live.Play(state, this)" @bind-Selection="selected" @bind-Tool="tool" @bind-Zoom="zoom" Shortcuts="shortcuts" Fill />
         </div>
 
         <header class="brand panel">
@@ -77,23 +78,23 @@
             </button>
         </nav>
 
-        <nav class="steps panel" aria-label="Steps">
-            <button class="tool" title="Previous step" aria-label="Previous step" disabled="@(step is null)" @onclick="() => step = step > 0 ? step - 1 : null">
+        <nav class="states panel" aria-label="States">
+            <button class="tool" title="Previous state" aria-label="Previous state" disabled="@(state is null)" @onclick="() => state = at > 0 ? order[at - 1].Name : null">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg>
             </button>
             <span class="where">
-                @if (step is { } index)
+                @if (at >= 0)
                 {
-                    <small>@(index + 1) of @steps.Count</small>
-                    @steps[index].Title
+                    <small>@(at + 1) of @order.Count</small>
+                    @order[at].Spec.Title
                 }
-                @if (step is null)
+                @if (state is null)
                 {
-                    <small>@steps.Count steps</small>
+                    <small>@order.Count states</small>
                     @("The whole board")
                 }
             </span>
-            <button class="tool" title="Next step" aria-label="Next step" disabled="@(step == steps.Count - 1 || steps.Count == 0)" @onclick="() => step = (step ?? -1) + 1">
+            <button class="tool" title="Next state" aria-label="Next state" disabled="@(at == order.Count - 1 || order.Count == 0)" @onclick="() => state = order[at + 1].Name">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
             </button>
         </nav>
@@ -117,7 +118,7 @@
     private IReadOnlyList<Problem> problems = [];
     private BoardTool? tool = BoardTool.Select;
     private IReadOnlyList<string> selected = [];
-    private int? step;
+    private string? state;
     private double zoom = 1;
     private Board? view;
 
@@ -158,7 +159,7 @@
             Live.Show(read.Spec, this);
 
         board = Live.Board;
-        step = Live.Step;
+        state = Live.State;
         problems = board is null && Live.Check(DemoBoard.Json) is ReadResult<BoardSpec>.Failed failed ? failed.Problems : [];
         Live.Changed += Follow;
         StateHasChanged();
@@ -187,7 +188,7 @@
             }
 
             following = false;
-            step = Live.Step;
+            state = Live.State;
             StateHasChanged();
         });
     }
@@ -208,7 +209,7 @@
         await JS.InvokeVoidAsync("localStorage.removeItem", Key);
         board = (Live.Check(DemoBoard.Json) as ReadResult<BoardSpec>.Read)?.Spec;
         selected = [];
-        step = null;
+        state = null;
 
         if (board is not null)
             Live.Show(board, this);

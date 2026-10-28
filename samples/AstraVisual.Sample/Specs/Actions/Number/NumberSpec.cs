@@ -1,7 +1,7 @@
 namespace AstraVisual.Sample;
 
 /// <summary>
-/// A number in a circle beside a component while its step plays, to say which comes first, second and third.
+/// A number in a circle beside a component while its state plays, to say which comes first, second and third.
 /// </summary>
 public sealed record NumberSpec : StepActionSpec
 {

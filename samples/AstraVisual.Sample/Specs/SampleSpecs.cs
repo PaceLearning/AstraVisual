@@ -49,7 +49,7 @@ public static class SampleSpecs
             services.AddComponent<StickerSpec, StickerView>("sticker", SampleJson.Default.StickerSpec, StickerSpec.DefaultSize, new StickerSpecValidator(), outline: Outline.None, descriptor: new StickerSpecDescriptor());
             services.AddComponent<WindowSpec, WindowView>("window", SampleJson.Default.WindowSpec, WindowSpec.DefaultSize, new WindowSpecValidator(), outline: Outline.None, descriptor: new WindowSpecDescriptor());
 
-            // Data with parts a step can pick out.
+            // Data with parts a state can pick out.
             services.AddComponent<CodeSpec, CodeView>("code", SampleJson.Default.CodeSpec, CodeSpec.DefaultSize, new CodeSpecValidator(), descriptor: new CodeSpecDescriptor());
             services.AddComponent<ListSpec, ListView>("list", SampleJson.Default.ListSpec, ListSpec.DefaultSize, new ListSpecValidator(), descriptor: new ListSpecDescriptor());
             services.AddComponent<TableSpec, TableView>("table", SampleJson.Default.TableSpec, TableSpec.DefaultSize, new TableSpecValidator(), descriptor: new TableSpecDescriptor());

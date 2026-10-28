@@ -1,7 +1,7 @@
 namespace AstraVisual.Sample;
 
 /// <summary>
-/// Takes some individuals of each trait out of a population while the step plays, leaving empty rings where they were:
+/// Takes some individuals of each trait out of a population while the state plays, leaving empty rings where they were:
 /// the picture of uneven survival. Only a population component reacts.
 /// </summary>
 public sealed record CullSpec : StepActionSpec

@@ -33,14 +33,17 @@ public sealed class LiveBoard(BoardChecker checker, ComponentCatalog components,
     /// <summary>The board on show, the demo board until someone changes it, or null if the demo board doesn't check.</summary>
     public BoardSpec? Board { get; private set; } = (Check(checker, DemoBoard.Json) as ReadResult<BoardSpec>.Read)?.Spec;
 
-    /// <summary>The step playing, or null while the whole board shows.</summary>
-    public int? Step { get; private set; }
+    /// <summary>
+    /// The name of the state playing, its id or, without one, its path such as <c>states[2]</c>, or null while the whole
+    /// board shows.
+    /// </summary>
+    public string? State { get; private set; }
 
     /// <summary>Whether anyone changed the board since the server started, so a page knows it may bring back its own saved board.</summary>
     public bool Touched { get; private set; }
 
     /// <summary>
-    /// Raised after the board or the step changes, with whoever changed it, so a page can leave out its own changes, and
+    /// Raised after the board or the state changes, with whoever changed it, so a page can leave out its own changes, and
     /// whether it carries on the change before it, as each piece of a drawing in progress does after the first.
     /// </summary>
     public event Action<object?, bool>? Changed;
@@ -56,7 +59,8 @@ public sealed class LiveBoard(BoardChecker checker, ComponentCatalog components,
 
         _version++;
         Board = board;
-        Step = Step < (board.Steps?.Count ?? 0) ? Step : null;
+        // A state the new board no longer has falls back to the whole board.
+        State = State is not null && StateOrder.Find(board, State) is not null ? State : null;
         Changed?.Invoke(by, false);
     }
 
@@ -110,13 +114,16 @@ public sealed class LiveBoard(BoardChecker checker, ComponentCatalog components,
         }
     }
 
-    /// <summary>Plays <paramref name="step"/> on every page, or the whole board when it is null, as changed by <paramref name="by"/>.</summary>
-    public void Play(int? step, object? by)
+    /// <summary>
+    /// Plays the state named <paramref name="state"/> on every page, or the whole board when it is null, as changed by
+    /// <paramref name="by"/>.
+    /// </summary>
+    public void Play(string? state, object? by)
     {
-        if (step == Step)
+        if (state == State)
             return;
 
-        Step = step;
+        State = state;
         Changed?.Invoke(by, false);
     }
 

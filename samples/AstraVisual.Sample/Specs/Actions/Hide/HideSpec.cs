@@ -1,7 +1,7 @@
 namespace AstraVisual.Sample;
 
 /// <summary>
-/// Hides components' words while the step plays, for something that isn't there yet or is already gone.
+/// Hides components' words while the state plays, for something that isn't there yet or is already gone.
 /// </summary>
 public sealed record HideSpec : StepActionSpec
 {

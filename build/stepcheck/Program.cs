@@ -24,7 +24,7 @@ if (args.Length == 3 && args[0] == "--dump")
 }
 
 // The lesson pages to play, by class name, or every lesson page when none is given.
-var pages = args.Length > 0 ? args : ["Chemistry", "Biology", "Programming", "Chemistry2", "Biology2", "Programming2"];
+var pages = args.Length > 0 ? args : ["Chemistry", "Biology", "Programming", "Chemistry2", "Biology2", "Programming2", "Api", "WeatherApi"];
 var services = new ServiceCollection();
 
 services.AddLogging();
@@ -68,7 +68,7 @@ foreach (var page in pages)
         Console.WriteLine($"{page}: lint: {warning}");
 
     await using var renderer = new StepRenderer(provider, provider.GetRequiredService<ILoggerFactory>());
-    var steps = board.Steps?.Count ?? 0;
+    var order = StateOrder.Find(board);
     var broken = new List<string>();
 
     await renderer.Dispatcher.InvokeAsync(async () =>
@@ -77,31 +77,31 @@ foreach (var page in pages)
 
         await root.QuiescenceTask;
 
-        // Each step is shown after the one before it, the way a learner presses Next, and then given time for the
-        // views' own timers (counting, typing) to render a few frames.
-        for (var step = 0; step < steps; step++)
+        // Each state in the default order is shown after the one before it, the way a learner presses Next, and then
+        // given time for the views' own timers (counting, typing) to render a few frames.
+        foreach (var state in order)
         {
-            Harness.Current!.Go(step);
+            Harness.Current!.Go(state.Name);
             await root.QuiescenceTask;
             await Task.Delay(int.TryParse(Environment.GetEnvironmentVariable("STEP_WAIT"), out var wait) ? wait : 400);
 
             foreach (var error in renderer.TakeErrors())
-                broken.Add($"step {step} ({board.Steps![step].Title}): {error}");
+                broken.Add($"state {state.Name} ({state.Spec.Title}): {error}");
         }
 
-        // And back again, the way Previous does.
-        for (var step = steps - 2; step >= -1; step--)
+        // And back again, the way Previous does, ending on the whole board.
+        foreach (var state in order.Reverse().Skip(1).Select(each => (string?)each.Name).Append(null))
         {
-            Harness.Current!.Go(step < 0 ? null : step);
+            Harness.Current!.Go(state);
             await root.QuiescenceTask;
             await Task.Delay(100);
 
             foreach (var error in renderer.TakeErrors())
-                broken.Add($"back to step {step}: {error}");
+                broken.Add($"back to {state ?? "the whole board"}: {error}");
         }
     });
 
-    Console.WriteLine(broken.Count == 0 ? $"{page}: {steps} steps forward and back, no render errors." : $"{page}: {broken.Count} render error(s)");
+    Console.WriteLine(broken.Count == 0 ? $"{page}: {order.Count} states forward and back, no render errors." : $"{page}: {broken.Count} render error(s)");
 
     foreach (var line in broken)
         Console.WriteLine($"  {line}");
@@ -111,13 +111,13 @@ foreach (var page in pages)
 
 return failures == 0 ? 0 : 1;
 
-/// <summary>Shows a board at a step, and moves to another step when told, the way the lesson page does.</summary>
+/// <summary>Shows a board at a state, and moves to another state when told, the way the lesson page does.</summary>
 public sealed class Harness : ComponentBase
 {
     /// <summary>The harness on show, so the program can move it.</summary>
     public static Harness? Current { get; private set; }
 
-    private int? step;
+    private string? state;
 
     /// <summary>The board to show.</summary>
     [Parameter]
@@ -129,10 +129,10 @@ public sealed class Harness : ComponentBase
         Current = this;
     }
 
-    /// <summary>Shows <paramref name="to"/>, or the whole board when it is null.</summary>
-    public void Go(int? to)
+    /// <summary>Shows the state named <paramref name="to"/>, or the whole board when it is null.</summary>
+    public void Go(string? to)
     {
-        step = to;
+        state = to;
         StateHasChanged();
     }
 
@@ -141,12 +141,12 @@ public sealed class Harness : ComponentBase
     {
         builder.OpenComponent<Board>(0);
         builder.AddComponentParameter(1, nameof(Board.Spec), Spec);
-        builder.AddComponentParameter(2, nameof(Board.Step), step);
+        builder.AddComponentParameter(2, nameof(Board.State), state);
         builder.CloseComponent();
     }
 }
 
-/// <summary>Blazor's static renderer, keeping each render exception instead of throwing it, so every step is tried.</summary>
+/// <summary>Blazor's static renderer, keeping each render exception instead of throwing it, so every state is tried.</summary>
 public sealed class StepRenderer(IServiceProvider services, ILoggerFactory loggers) : StaticHtmlRenderer(services, loggers)
 {
     private readonly List<string> _errors = [];

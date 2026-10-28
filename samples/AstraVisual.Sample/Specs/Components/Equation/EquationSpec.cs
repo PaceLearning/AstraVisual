@@ -1,7 +1,7 @@
 namespace AstraVisual.Sample;
 
 /// <summary>
-/// The symbol picture of a reaction: reactants, an arrow and products in a row, with coefficients a step can set and an
+/// The symbol picture of a reaction: reactants, an arrow and products in a row, with coefficients a state can set and an
 /// optional tally of atoms per element under each side that goes green when the two sides agree.
 /// </summary>
 public sealed record EquationSpec : ComponentSpec

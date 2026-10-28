@@ -65,7 +65,7 @@
     user-select: none;
 }
 
-/* A tinted line takes a band at its left, a background or dimmed text in its colour, and cross fades between steps. */
+/* A tinted line takes a band at its left, a background or dimmed text in its colour, and cross fades between states. */
 .line {
     transition: background-color 300ms ease, box-shadow 300ms ease, color 300ms ease, opacity 300ms ease;
 }

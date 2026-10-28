@@ -2,7 +2,7 @@ namespace AstraVisual.Sample;
 
 /// <summary>
 /// The variables of a running program as a table of name, value and type: the watch window of a debugger, the locals
-/// beside a call stack, the seen set and queue of a graph walk. A step rewrites the values with a set.
+/// beside a call stack, the seen set and queue of a graph walk. A state rewrites the values with a set.
 /// </summary>
 public sealed record VarsSpec : ComponentSpec
 {

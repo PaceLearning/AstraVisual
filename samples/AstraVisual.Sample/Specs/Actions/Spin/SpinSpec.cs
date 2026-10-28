@@ -1,7 +1,7 @@
 namespace AstraVisual.Sample;
 
 /// <summary>
-/// Turns icons and stickers round and round while the step plays, like something loading.
+/// Turns icons and stickers round and round while the state plays, like something loading.
 /// </summary>
 public sealed record SpinSpec : StepActionSpec
 {

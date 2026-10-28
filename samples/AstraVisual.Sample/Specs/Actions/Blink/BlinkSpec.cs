@@ -1,7 +1,7 @@
 namespace AstraVisual.Sample;
 
 /// <summary>
-/// Blinks components on and off while the step plays, like a warning light.
+/// Blinks components on and off while the state plays, like a warning light.
 /// </summary>
 public sealed record BlinkSpec : StepActionSpec
 {

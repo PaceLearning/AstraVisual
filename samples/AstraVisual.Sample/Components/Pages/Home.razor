@@ -10,7 +10,8 @@
 
     @if (board is not null)
     {
-        var steps = board.Steps ?? [];
+        var order = StateOrder.Find(board);
+        var at = state is null ? -1 : order.Select(ordered => ordered.Name).ToList().IndexOf(state);
 
         <nav class="tools">
             <button class="@(tool is null ? "on" : "")" data-key="h" @onclick="() => tool = null">Look</button>
@@ -28,11 +29,11 @@
                 }
             </span>
         </nav>
-        <Board @bind-Spec="board" @bind-Step="step" @bind-Selection="selected" @bind-Tool="tool" Shortcuts="shortcuts" />
-        <nav class="steps">
-            <button @onclick="() => step = step > 0 ? step - 1 : null" disabled="@(step is null)">Previous</button>
-            <span>@(step is { } index ? $"Step {index + 1} of {steps.Count}: {steps[index].Title}" : "The whole board")</span>
-            <button @onclick="() => step = (step ?? -1) + 1" disabled="@(step == steps.Count - 1)">Next</button>
+        <Board @bind-Spec="board" @bind-State="state" @bind-Selection="selected" @bind-Tool="tool" Shortcuts="shortcuts" />
+        <nav class="states">
+            <button @onclick="() => state = at > 0 ? order[at - 1].Name : null" disabled="@(state is null)">Previous</button>
+            <span>@(at >= 0 ? $"State {at + 1} of {order.Count}: {order[at].Spec.Title}" : "The whole board")</span>
+            <button @onclick="() => state = order[at + 1].Name" disabled="@(at == order.Count - 1)">Next</button>
         </nav>
     }
     @if (result2 is ReadResult<BoardSpec>.Read { Spec: var board1 })
@@ -78,7 +79,7 @@
             { "type": "arrow", "id": "miss", "from": "cache", "to": "database", "label": "on a miss" },
             { "type": "arrow", "id": "fast", "from": { "x": 700, "y": 80 }, "to": "cache", "label": "fast" }
           ],
-          "steps": [
+          "states": [
             { "title": "Ask the cache", "camera": ["app", "cache"], "notes": "Memory answers in under a millisecond.", "actions": [ { "do": "highlight", "components": ["cache"] }, { "do": "popup", "at": "cache", "text": "Memory answers in under a millisecond." } ] },
             { "title": "Miss, load from disk", "camera": ["cache", "database"], "actions": [ { "do": "highlight", "components": ["miss"] } ] },
             { "title": "Keep the copy", "camera": ["cache"] },
@@ -97,7 +98,7 @@
             { "type": "card", "id": "cache", "at": { "x": 500, "y": 220 }, "label": "Cache", "detail": "In memory" },
             { "type": "card", "id": "database", "at": { "x": 940, "y": 220 }, "size": { "width": 220, "height": 120 }, "label": "Database", "detail": "On disk" }
           ],
-          "steps": [
+          "states": [
             { 
                 "title": "Ask the cache", 
                 "camera": ["app", "cache"], 
@@ -129,7 +130,7 @@
     private readonly BoardTool note;
     // The key that picks each tool, shown on its button; h takes the tool away, to only look.
     private readonly IReadOnlyDictionary<string, BoardTool?> shortcuts;
-    private int? step;
+    private string? state;
     private ReadResult<BoardSpec>? result2;
 
     public Home()

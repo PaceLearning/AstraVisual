@@ -7,8 +7,8 @@
 @implements IDisposable
 
 @* The individuals as a grid of dots ten wide, each in its trait's colour, on an optional patch of ground, with a legend
-   and the label under; the board draws no outline. While a step shifts the mix, dots turn over to their new colour in
-   place; while a step culls, chosen dots are pecked and leave empty rings; while a step tones, the ground darkens. *@
+   and the label under; the board draws no outline. While a state shifts the mix, dots turn over to their new colour in
+   place; while a state culls, chosen dots are pecked and leave empty rings; while a state tones, the ground darkens. *@
 <Fx Effects="Effects" Run="Run" At="Spec.At">
     <div class="population @(Emphasized ? "emphasized" : "") @(Grounded ? $"grounded {Spec.Ground.ToString().ToLowerInvariant()}" : "")" style="--tone: @(ShownTone)%;">
         <svg class="grid" viewBox="0 0 @N(W) @N(GridHeight)" style="height: @(N(GridHeight))px;" aria-hidden="true">
@@ -82,7 +82,7 @@
     private int cullRun;
     private HashSet<int> born = [];
     private HashSet<int> lastCulled = [];
-    private int? lastStep = -1;
+    private string? lastState;
 
     private string? textureKey;
     private IReadOnlyList<string> textureLines = [];
@@ -116,7 +116,7 @@
         return $"var(--av-palette-{colour.ToString().ToLowerInvariant()})";
     }
 
-    // The count of each trait right now: the spec's own, or on the way from the last shown mix to the one a step
+    // The count of each trait right now: the spec's own, or on the way from the last shown mix to the one a state
     // shifts to.
     private IReadOnlyList<int> Counts
     {
@@ -131,7 +131,7 @@
         }
     }
 
-    // The mix the step ends on, which a cull in the same step applies to.
+    // The mix the state ends on, which a cull in the same state applies to.
     private IReadOnlyList<int> Final => to ?? Spec.Counts;
 
     private IReadOnlyList<int> Individuals => Assign(Counts);
@@ -184,8 +184,8 @@
     {
         base.OnParametersSet();
 
-        // A shift tweens from the counts on show, which are kept until here, where the new step's effects are known;
-        // only a step without a shift goes back to the spec's own counts.
+        // A shift tweens from the counts on show, which are kept until here, where the new state's effects are known;
+        // only a state without a shift goes back to the spec's own counts.
         if (!IsEffectActive<ShiftTo>())
         {
             tween.Stop();
@@ -211,16 +211,16 @@
         Texture();
     }
 
-    // Chooses who dies: for each trait, its places in the mix the step ends on, ranked by a hash so the same board
+    // Chooses who dies: for each trait, its places in the mix the state ends on, ranked by a hash so the same board
     // always culls the same scattered dots, then staggered so it reads as a hunt.
     private void Cull()
     {
         var cull = ActiveEffect<Cull>();
 
-        if (Step != lastStep)
+        if (State != lastState)
         {
             born = cull is null && IsEffectActive<ShiftTo>() ? lastCulled : [];
-            lastStep = Step;
+            lastState = State;
         }
 
         if (cull is null)

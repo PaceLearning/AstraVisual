@@ -1,7 +1,7 @@
 namespace AstraVisual.Sample;
 
 /// <summary>
-/// Bounces components up and down once when the step starts.
+/// Bounces components up and down once when the state starts.
 /// </summary>
 public sealed record BounceSpec : StepActionSpec
 {

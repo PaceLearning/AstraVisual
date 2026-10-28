@@ -12,8 +12,8 @@
    box; the board draws no outline. The layout comes from the whole spec, so a reveal never moves a node: a node not
    revealed is left out with the edge into it, or drawn as a ghost, and one just revealed fades in while its edge
    draws itself from the parent. Picked nodes fill in the tree's colour and wear a badge with their place in the pick,
-   the last picked one with a soft pulse; a tint takes the place of the pick's fill; a step's badge sits below right;
-   a value a step sets flashes; pointers sit above their nodes. *@
+   the last picked one with a soft pulse; a tint takes the place of the pick's fill; a state's badge sits below right;
+   a value a state sets flashes; pointers sit above their nodes. *@
 <Fx Effects="Effects" Run="Run" At="Spec.At">
     <div class="tree @(Emphasized ? "emphasized" : "")" style="--node: var(--av-palette-@(Tint)); --node-fill: var(--av-palette-@(Tint)-fill);">
         @if (Spec.Label is not null)
@@ -117,8 +117,8 @@
         base.OnParametersSet();
         layout = TreeLayout.Of(Spec.Root);
         shown.Show(layout.Nodes.Select(node => KeyValuePair.Create(node.Position.ToString(CultureInfo.InvariantCulture), node.Node.Value)), Effects);
-        revealed.Show(Effects, layout.Nodes.Count, Step);
-        badges.Show(Effects, Step);
+        revealed.Show(Effects, layout.Nodes.Count, State);
+        badges.Show(Effects, State);
         tints = PartTint.Of(Effects);
     }
 }

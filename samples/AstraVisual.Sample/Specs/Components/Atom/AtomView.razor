@@ -98,8 +98,8 @@
     private TransferSide takeSide;
     private bool transferStarted;
 
-    // What the atom had before each step that transferred, so playing that step again starts from the same place.
-    private readonly Dictionary<int, (int? Counted, int Foreign, double Angle)> beforeStep = [];
+    // What the atom had before each state that transferred, so playing that state again starts from the same place.
+    private readonly Dictionary<string, (int? Counted, int Foreign, double Angle)> beforeState = [];
 
     private CancellationTokenSource? settling;
 
@@ -260,7 +260,7 @@
         StartTransfer();
     }
 
-    // Starts one transfer for every give and take on the atom in this step, so two gives from one atom add up.
+    // Starts one transfer for every give and take on the atom in this state, so two gives from one atom add up.
     private void StartTransfer()
     {
         if (transferStarted)
@@ -269,11 +269,11 @@
         transferStarted = true;
         Settle();
 
-        if (Step is { } playing && beforeStep.TryGetValue(playing, out var before))
+        if (State is { } playing && beforeState.TryGetValue(playing, out var before))
             (counted, foreign, foreignAngle) = before;
 
-        if (Step is { } current && !beforeStep.ContainsKey(current))
-            beforeStep[current] = (counted, foreign, foreignAngle);
+        if (State is { } current && !beforeState.ContainsKey(current))
+            beforeState[current] = (counted, foreign, foreignAngle);
 
         var gives = Effects.OfType<Give>().ToList();
         var takes = Effects.OfType<Take>().ToList();

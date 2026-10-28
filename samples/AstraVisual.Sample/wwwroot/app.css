@@ -7,7 +7,7 @@ body {
     font-family: var(--av-sans);
 }
 
-.steps {
+.states {
     display: flex;
     align-items: center;
     gap: 12px;

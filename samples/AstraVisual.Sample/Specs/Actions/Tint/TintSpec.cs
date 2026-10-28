@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 namespace AstraVisual.Sample;
 
 /// <summary>
-/// Colours some parts of a component by what they are while the step plays: calls waiting, running or returned,
+/// Colours some parts of a component by what they are while the state plays: calls waiting, running or returned,
 /// cells compared or sorted, nodes seen or done, lines where a waiting call is paused.
 /// </summary>
 public sealed record TintSpec : StepActionSpec

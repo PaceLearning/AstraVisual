@@ -11,7 +11,7 @@
 
 @* The cells with their indexes, a band for pointers before them, and the label; the board draws no outline. Picked
    cells fill in the array's colour and a tint takes the place of that fill; a badge sits under a cell's value; a
-   value a step sets swaps at once and flashes. A cell a reveal leaves out is an empty dashed slot, or a faint one with
+   value a state sets swaps at once and flashes. A cell a reveal leaves out is an empty dashed slot, or a faint one with
    its value as a ghost. Double-clicking edits the values, with a comma between them. *@
 <Fx Effects="Effects" Run="Run" At="Spec.At">
     <div class="array @Spec.Direction.ToString().ToLowerInvariant() @(Emphasized ? "emphasized" : "")" style="--cell: var(--av-palette-@(Tint)); --cell-fill: var(--av-palette-@(Tint)-fill);">
@@ -71,8 +71,8 @@
     {
         base.OnParametersSet();
         shown.Show(ShownValues.Indexed(Spec.Items), Effects);
-        revealed.Show(Effects, Spec.Items.Count, Step);
-        badges.Show(Effects, Step);
+        revealed.Show(Effects, Spec.Items.Count, State);
+        badges.Show(Effects, State);
         tints = PartTint.Of(Effects);
     }
 

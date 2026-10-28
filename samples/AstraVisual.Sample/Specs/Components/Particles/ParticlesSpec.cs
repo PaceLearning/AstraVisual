@@ -1,7 +1,7 @@
 namespace AstraVisual.Sample;
 
 /// <summary>
-/// The kinetic picture: a box of particles whose arrangement and motion show the state of matter, and that a step can
+/// The kinetic picture: a box of particles whose arrangement and motion show the state of matter, and that a state can
 /// heat, cool or melt.
 /// </summary>
 public sealed record ParticlesSpec : ComponentSpec

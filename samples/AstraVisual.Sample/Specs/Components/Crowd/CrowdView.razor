@@ -5,7 +5,7 @@
 @implements IDisposable
 
 @* The small things scattered at places fixed by the crowd's id, each drifting a little on its own, with the name under
-   them; the board draws no outline. While a step counts the crowd, the ones above the number shrink away and new ones
+   them; the board draws no outline. While a state counts the crowd, the ones above the number shrink away and new ones
    pop in. *@
 <Fx Effects="Effects" Run="Run" At="Spec.At">
     <div class="crowd @(Emphasized ? "emphasized" : "") @(Spec.Still ? "still" : "")" style="--c: var(--av-palette-@(Tint));">
@@ -56,7 +56,7 @@
 
     private string Tint => (Spec.Colour ?? Palette.Ink).ToString().ToLowerInvariant();
 
-    // How many show right now, on the way to the number a step counts to.
+    // How many show right now, on the way to the number a state counts to.
     private int Shown => (int)Math.Round(tween.Value ?? Spec.Count);
 
     // How many are in the page, so the ones on their way in or out can fade rather than appear and vanish.

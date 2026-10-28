@@ -1,7 +1,7 @@
 namespace AstraVisual.Sample;
 
 /// <summary>
-/// Slides a component from where it sits to another place while the step plays, through bends if it has any, once or
+/// Slides a component from where it sits to another place while the state plays, through bends if it has any, once or
 /// over and over: a molecule crossing a membrane, blood going round, an atom changing partners.
 /// </summary>
 public sealed record MoveSpec : StepActionSpec
@@ -18,6 +18,6 @@ public sealed record MoveSpec : StepActionSpec
     /// <summary>How long one trip takes, in seconds, from 0.3 to 10; without one, 1.6.</summary>
     public double? Seconds { get; init; }
 
-    /// <summary>Whether the trip plays again and again while the step plays, snapping back to the start each time.</summary>
+    /// <summary>Whether the trip plays again and again while the state plays, snapping back to the start each time.</summary>
     public bool Repeat { get; init; }
 }

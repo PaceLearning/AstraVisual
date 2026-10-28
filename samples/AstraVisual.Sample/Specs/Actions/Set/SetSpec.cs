@@ -1,8 +1,8 @@
 namespace AstraVisual.Sample;
 
 /// <summary>
-/// Gives variables, cells or nodes new values while the step plays: an assignment, a swap, a shift, an overwrite. It
-/// carries every value the step wants shown, and a name it leaves out keeps the spec's value.
+/// Gives variables, cells or nodes new values while the state plays: an assignment, a swap, a shift, an overwrite. It
+/// carries every value the state wants shown, and a name it leaves out keeps the spec's value.
 /// </summary>
 public sealed record SetSpec : StepActionSpec
 {

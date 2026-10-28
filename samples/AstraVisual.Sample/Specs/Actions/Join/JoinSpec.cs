@@ -1,7 +1,7 @@
 namespace AstraVisual.Sample;
 
 /// <summary>
-/// Brings the atoms of a dot and cross diagram together while the step plays, so the shared pairs form where the
+/// Brings the atoms of a dot and cross diagram together while the state plays, so the shared pairs form where the
 /// circles overlap, showing sharing as something that happens.
 /// </summary>
 public sealed record JoinSpec : StepActionSpec

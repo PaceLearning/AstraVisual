@@ -1,8 +1,8 @@
 namespace AstraVisual.Sample;
 
 /// <summary>
-/// The pointers a view shows, merged from every <see cref="PointAt"/> of the step, and the ones that just left, kept
-/// for a moment so they can fade out. A pointer that stays between steps keeps its element, so its place can slide.
+/// The pointers a view shows, merged from every <see cref="PointAt"/> of the state, and the ones that just left, kept
+/// for a moment so they can fade out. A pointer that stays between states keeps its element, so its place can slide.
 /// </summary>
 /// <remarks>Builds the tracker, which asks the view to draw again with <paramref name="changed"/> once the leaving pointers are gone.</remarks>
 public sealed class PointerTracker(Func<Task> changed)

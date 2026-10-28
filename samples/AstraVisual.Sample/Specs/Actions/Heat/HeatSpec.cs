@@ -1,7 +1,7 @@
 namespace AstraVisual.Sample;
 
 /// <summary>
-/// Heats or cools a box of particles or a lattice while the step plays, with an optional change of state, so the
+/// Heats or cools a box of particles or a lattice while the state plays, with an optional change of state, so the
 /// learner sees motion rise and the arrangement break.
 /// </summary>
 public sealed record HeatSpec : StepActionSpec

@@ -103,7 +103,7 @@
     }
 }
 
-/* The glow is soft and in the colour the step asked for. */
+/* The glow is soft and in the colour the state asked for. */
 .glow {
     box-shadow: 0 0 0 4px color-mix(in srgb, var(--fx-glow) 30%, transparent), 0 0 28px var(--fx-glow);
 }

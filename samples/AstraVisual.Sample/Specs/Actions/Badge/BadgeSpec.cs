@@ -1,7 +1,7 @@
 namespace AstraVisual.Sample;
 
 /// <summary>
-/// Writes a few characters on some parts of a tree, a chain, an array or a call stack while the step plays, beside
+/// Writes a few characters on some parts of a tree, a chain, an array or a call stack while the state plays, beside
 /// each part's own text: a returned value on a call's node, a count on a cell, seen on a graph node.
 /// </summary>
 public sealed record BadgeSpec : StepActionSpec

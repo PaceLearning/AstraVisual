@@ -35,7 +35,7 @@
               "columns": [ "", "salt", "methane" ],
               "rows": [ [ "held by", "ions, all round", "weak pulls" ], [ "unit", "none, giant", "molecule" ], [ "melts", "801 C", "-182 C" ] ] }
           ],
-          "steps": [
+          "states": [
             {
               "title": "A rock and a gas",
               "notes": "Here is the puzzle for today: salt stays solid until 801 C, and methane is already a gas at -162 C. Both are made of atoms that follow the same outer shell rule we met in the first lesson. So the difference must be in how their particles hold together, and that is what I want to find.",
@@ -66,7 +66,7 @@
               "notes": "Watch the one cross leave sodium and land on chlorine. Now sodium's outer shell is the full one underneath, and chlorine's third shell has eight. The badges change last: sodium has one more proton than electrons, so it is Na+, and chlorine has one extra electron, so it is Cl-.",
               "camera": [ "sodium", "chlorine" ],
               "actions": [
-                { "do": "transfer", "from": "sodium", "to": "chlorine", "electrons": 1, "side": "right" },
+                { "do": "transfer", "from": "sodium", "to": "chlorine", "electrons": 1, "toward": "right" },
                 { "do": "caption", "at": "chlorine", "text": "The cross is sodium's electron. Now both outer shells are full." }
               ]
             },

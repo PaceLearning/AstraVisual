@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 namespace AstraVisual.Sample;
 
 /// <summary>
-/// The badges a step can pin on a component's corner.
+/// The badges a state can pin on a component's corner.
 /// </summary>
 [JsonConverter(typeof(LowercaseEnumConverter<MarkKind>))]
 public enum MarkKind

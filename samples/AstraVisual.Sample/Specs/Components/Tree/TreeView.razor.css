@@ -109,7 +109,7 @@
     }
 }
 
-/* Tinted parts cross fade between steps. */
+/* Tinted parts cross fade between states. */
 .node {
     transition: opacity 300ms ease;
 }
@@ -152,7 +152,7 @@
     fill: var(--tint);
 }
 
-/* A step's badge sits below right of its node, a small rounded tag in its colour. */
+/* A state's badge sits below right of its node, a small rounded tag in its colour. */
 .tag rect {
     fill: var(--badge-fill);
     stroke: var(--badge);

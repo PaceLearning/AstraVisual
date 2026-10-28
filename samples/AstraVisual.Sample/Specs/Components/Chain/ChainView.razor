@@ -13,7 +13,7 @@
    shown node, the last shown with a slash and a null tag, the index under each, and a band above for pointers; the
    board draws no outline. Nodes keep their slots: one not revealed is left out and the arrow before it runs across the
    gap (over a ghost, it arcs above). Picked nodes fill in the chain's colour, a tint takes the place of that fill, a
-   badge sits under the value, and a value a step sets flashes. Double-clicking edits the values, with a comma between
+   badge sits under the value, and a value a state sets flashes. Double-clicking edits the values, with a comma between
    them. *@
 <Fx Effects="Effects" Run="Run" At="Spec.At">
     <div class="chain @(Emphasized ? "emphasized" : "")" style="--node: var(--av-palette-@(Tint)); --node-fill: var(--av-palette-@(Tint)-fill);">
@@ -192,8 +192,8 @@
     {
         base.OnParametersSet();
         shown.Show(ShownValues.Indexed(Spec.Items), Effects);
-        revealed.Show(Effects, Spec.Items.Count, Step);
-        badges.Show(Effects, Step);
+        revealed.Show(Effects, Spec.Items.Count, State);
+        badges.Show(Effects, State);
         tints = PartTint.Of(Effects);
     }
 }

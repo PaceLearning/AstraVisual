@@ -79,7 +79,7 @@ td {
     color: var(--av-accent);
 }
 
-/* A step's tint colours a row by state, in place of the pick's tint, and cross fades between steps. */
+/* A state's tint colours a row by its condition, in place of the pick's tint, and cross fades between states. */
 tr,
 td {
     transition: background-color 300ms ease, box-shadow 300ms ease, color 300ms ease, opacity 300ms ease;

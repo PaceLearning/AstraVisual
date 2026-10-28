@@ -1,7 +1,7 @@
 namespace AstraVisual.Sample;
 
 /// <summary>
-/// Shakes components from side to side once when the step starts, as if saying no.
+/// Shakes components from side to side once when the state starts, as if saying no.
 /// </summary>
 public sealed record ShakeSpec : StepActionSpec
 {

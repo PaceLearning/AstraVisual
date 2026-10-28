@@ -1,7 +1,7 @@
 namespace AstraVisual.Sample;
 
 /// <summary>
-/// Counts a counter up or down to a number when the step starts.
+/// Counts a counter up or down to a number when the state starts.
 /// </summary>
 public sealed record CountSpec : StepActionSpec
 {

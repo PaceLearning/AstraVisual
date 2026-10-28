@@ -1,7 +1,7 @@
 namespace AstraVisual.Sample;
 
 /// <summary>
-/// The highlight's effects: every component it points at is emphasized while its step plays.
+/// The highlight's effects: every component it points at is emphasized while its state plays.
 /// </summary>
 public sealed class HighlightSpecEffects : StepEffects<HighlightSpec>
 {

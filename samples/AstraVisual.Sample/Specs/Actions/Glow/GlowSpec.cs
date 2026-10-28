@@ -1,7 +1,7 @@
 namespace AstraVisual.Sample;
 
 /// <summary>
-/// Surrounds components with a soft glow in a colour while the step plays.
+/// Surrounds components with a soft glow in a colour while the state plays.
 /// </summary>
 public sealed record GlowSpec : StepActionSpec
 {

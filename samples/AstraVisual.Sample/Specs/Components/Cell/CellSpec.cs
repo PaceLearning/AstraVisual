@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 namespace AstraVisual.Sample;
 
 /// <summary>
-/// A cell with its organelles drawn in fixed places, each with a name, that a step can pick out one at a time: the
+/// A cell with its organelles drawn in fixed places, each with a name, that a state can pick out one at a time: the
 /// first picture in a biology course, and the one it comes back to in energy, genetics and division.
 /// </summary>
 public sealed record CellSpec : ComponentSpec

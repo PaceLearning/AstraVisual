@@ -1,7 +1,7 @@
 namespace AstraVisual.Sample;
 
 /// <summary>
-/// Pins a badge on components' top right corner while the step plays: a tick, a cross, a question mark, a star or a
+/// Pins a badge on components' top right corner while the state plays: a tick, a cross, a question mark, a star or a
 /// warning sign.
 /// </summary>
 public sealed record MarkSpec : StepActionSpec
