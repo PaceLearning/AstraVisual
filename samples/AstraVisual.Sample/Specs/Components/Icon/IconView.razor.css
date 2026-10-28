@@ -23,17 +23,6 @@
     stroke-linejoin: round;
 }
 
-/* The picture alone turns while the icon spins, so its label stays put. */
-.spin {
-    animation: turn 1.5s linear infinite;
-}
-
-@keyframes turn {
-    to {
-        rotate: 360deg;
-    }
-}
-
 .label {
     font-size: 15px;
     color: var(--av-fg);

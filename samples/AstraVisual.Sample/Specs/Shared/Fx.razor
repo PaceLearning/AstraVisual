@@ -1,23 +1,15 @@
 @namespace AstraVisual.Sample
 @using System.Globalization
 
-@* Wraps a view's words with the looks the shared effects give them: a pulse, a shake, a bounce, popping in, blinking,
-   a glow in a colour, two red strokes across, a badge on the corner, hiding, and sliding along a path to another
-   place. The slide is on the outer box and the rest on an inner one, so a component can pulse while it moves. The key changes each time an effect that happens once starts, so the box is made again and its animation
+@* Wraps a view's words with the looks the shared effects give them: a pulse, a shake, popping in, a glow in a colour,
+   a badge on the corner, hiding, and sliding along a path to another place. The slide is on the outer box and the rest on an inner one, so a component can pulse while it moves. The key changes each time an effect that happens once starts, so the box is made again and its animation
    runs again. When an animation that plays once ends, the effect it played is handed to Finished, so the view can tell
    the board the effect is done. *@
 <div @key="Run" class="fx @(glow is not null ? "glow" : "") @(Emphasized ? "emphasized" : "") @(IsHidden ? "hidden" : "") @(path is not null ? "moving" : "")" style="@(glow is null ? "" : $"--fx-glow: var(--av-palette-{glow});") --fx-radius: @Radius; @path" @onanimationend="Ended">
     @* The looks that animate the box itself sit on an inner box, so they can play while the outer one slides along a path. *@
-    <div class="look @(Pulsing ? "pulse" : "") @(Shaking ? "shake" : "") @(Bouncing ? "bounce" : "") @(Appearing ? "appear" : "") @(Blinking ? "blink" : "") @(Spinning ? "spin" : "")">
+    <div class="look @(Pulsing ? "pulse" : "") @(Shaking ? "shake" : "") @(Appearing ? "appear" : "")">
         @ChildContent
     </div>
-    @if (Struck)
-    {
-        <svg class="strike" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-            <path d="M8 10 L92 90" pathLength="1" />
-            <path d="M92 10 L8 90" pathLength="1" />
-        </svg>
-    }
     @if (mark is { } kind)
     {
         <span class="mark @kind.ToString().ToLowerInvariant()" aria-hidden="true">
@@ -75,11 +67,7 @@
     private bool Emphasized => Effects.OfType<Emphasize>().Any();
     private bool Pulsing => Effects.OfType<Pulse>().Any();
     private bool Shaking => Effects.OfType<Shake>().Any();
-    private bool Bouncing => Effects.OfType<Bounce>().Any();
     private bool Appearing => Effects.OfType<Appear>().Any();
-    private bool Blinking => Effects.OfType<Blink>().Any();
-    private bool Spinning => Effects.OfType<Spin>().Any();
-    private bool Struck => Effects.OfType<Strike>().Any();
     private bool IsHidden => Effects.OfType<Hidden>().Any();
 
     protected override void OnParametersSet()
@@ -96,10 +84,8 @@
         Effect? finished = ended.AnimationName switch
         {
             "shake" => Effects.OfType<Shake>().FirstOrDefault(),
-            "bounce" => Effects.OfType<Bounce>().FirstOrDefault(),
             "appear" => Effects.OfType<Appear>().FirstOrDefault(),
             "pop" => Effects.OfType<Mark>().FirstOrDefault(),
-            "draw" => Effects.OfType<Strike>().FirstOrDefault(),
             "travel" => Effects.OfType<MoveTo>().FirstOrDefault(move => !move.Repeat),
             _ => null,
         };

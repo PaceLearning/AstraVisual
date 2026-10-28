@@ -5,8 +5,8 @@
 @code {
     // A board that reacts to the reader instead of only playing in order: they click the block the app asks first, then
     // answer one question about a cache miss. The first and third states wait, so only a click or an answer moves on; a
-    // wrong click shakes the database and says why, and the wrong answer shakes the cache and, once the shake is done,
-    // asks the question again.
+    // wrong click shakes the database red and says why, and the wrong answer shakes the cache red and, once the shake is
+    // done, asks the question again.
     private const string Json = """
         {
           "title": "Where does the app look first?",
@@ -32,6 +32,7 @@
                 { "event": "clicked", "from": "database",
                   "do": [
                     { "do": "shake", "components": ["database"] },
+                    { "do": "colour", "components": ["database"], "colour": "red" },
                     { "do": "popup", "at": "database", "text": "That works, but a disk is slow. Try again." }
                   ] }
               ]
@@ -60,6 +61,7 @@
                 { "event": "answered", "from": "q", "match": { "is": "Ask again later" },
                   "do": [
                     { "do": "shake", "id": "no", "components": ["cache"] },
+                    { "do": "colour", "components": ["cache"], "colour": "red" },
                     { "do": "popup", "at": "cache", "text": "Asking again never fills a cache.", "after": 400 }
                   ] },
                 { "event": "done", "from": "no", "after": 1500, "go": "miss" },

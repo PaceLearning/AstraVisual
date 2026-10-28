@@ -52,6 +52,17 @@ var scripts = new Dictionary<string, IReadOnlyList<Move>>
         new("Back to ask", (view, _) => view.Back(), "ask", 100, 1),
         new("Back to the whole board", (view, _) => view.Back(), null, 100, 0),
     ],
+    ["Chemistry"] =
+    [
+        .. new[] { "burns", "wants", "share", "formula", "count", "try" }.Select((state, at) => new Move($"Next to {state}", (view, _) => view.Next(), state, 400, at + 1)),
+        new("Next while try waits", (view, _) => view.Next(), "try", 100, 6),
+        new("answering Change H2O to H4O", (_, renderer) => renderer.Fire("onclick", new MouseEventArgs(), "Change H2O to H4O"), "try", 600, 6),
+        new("the water's shake ends, and the board asks again", (_, renderer) => renderer.Fire("onanimationend", new AnimationEventArgs { AnimationName = "shake" }), "try", 2800, 7),
+        new("answering Write a 2 in front of H2O", (_, renderer) => renderer.Fire("onclick", new MouseEventArgs(), "Write a 2 in front of H2O"), "hydrogen", 1200, 8),
+        .. new[] { "recount", "balanced", "meaning", "heat", "spark", "flame" }.Select((state, at) => new Move($"Next to {state}", (view, _) => view.Next(), state, 400, at + 9)),
+        .. new[] { "spark", "heat", "meaning", "balanced", "recount", "hydrogen", "try", "try", "count", "formula", "share", "wants", "burns" }.Select((state, at) => new Move($"Back to {state}", (view, _) => view.Back(), state, 100, 13 - at)),
+        new("Back to the whole board", (view, _) => view.Back(), null, 100, 0),
+    ],
 };
 var services = new ServiceCollection();
 

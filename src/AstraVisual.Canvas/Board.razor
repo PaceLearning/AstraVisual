@@ -253,11 +253,18 @@
         var carried = actions.Where(each => each.Carried).Select(each => $"{each.Path}.").ToList();
         var kept = active.Where(applied => applied.Kept || carried.Any(prefix => applied.Path.StartsWith(prefix, StringComparison.Ordinal))).ToLookup(applied => applied.Id, applied => applied.Effect, StringComparer.Ordinal);
         var hidden = active.Where(applied => applied.Effect is Hidden { Hides: true }).Select(applied => applied.Id).ToHashSet(StringComparer.Ordinal);
+        // A component a handler in the state playing could hear a click on shows a pointer, so the reader can tell what to
+        // click.
+        var clickedName = Events.Find(typeof(Clicked))?.Name;
+        var heardHere = path.Count == 0 || ended ? [] : StatePath.Heard(Spec, path[^1].State);
+        var clickable = heardHere.Where(heard => heard.Handler.Event == clickedName && heard.Handler.From is not null).Select(heard => Anchor.OnComponent.Parse(heard.Handler.From!).Id).ToHashSet(StringComparer.Ordinal);
         var moves = active.Where(applied => applied.Effect is MoveTo).GroupBy(applied => applied.Id, StringComparer.Ordinal).ToDictionary(group => group.Key, group => ((MoveTo)group.Last().Effect).To, StringComparer.Ordinal);
         var flows = active.Where(applied => applied.Effect is Flowing).GroupBy(applied => applied.Id, StringComparer.Ordinal).ToDictionary(group => group.Key, group => (Flowing)group.Last().Effect, StringComparer.Ordinal);
         var dashes = active.Where(applied => applied.Effect is Dashed).GroupBy(applied => applied.Id, StringComparer.Ordinal).ToDictionary(group => group.Key, group => ((Dashed)group.Last().Effect).Dashes, StringComparer.Ordinal);
         var retargets = active.Where(applied => applied.Effect is Retarget).GroupBy(applied => applied.Id, StringComparer.Ordinal).ToDictionary(group => group.Key, group => ((Retarget)group.Last().Effect).To, StringComparer.Ordinal);
-        Func<ComponentSpec?, string?> colourOf = component => component?.Colour?.ToString().ToLowerInvariant();
+        var recolours = active.Where(applied => applied.Effect is Recolour).GroupBy(applied => applied.Id, StringComparer.Ordinal).ToDictionary(group => group.Key, group => ((Recolour)group.Last().Effect).Colour, StringComparer.Ordinal);
+        // A component a state recolours is drawn in that colour instead of its own while the effect is on.
+        Func<ComponentSpec?, string?> colourOf = component => (component is not null && recolours.TryGetValue(component.Id, out var recoloured) ? recoloured : component?.Colour)?.ToString().ToLowerInvariant();
         var next = Margin;
         var right = 0.0;
         var bottom = 0.0;
@@ -349,7 +356,7 @@
             outlineOf[component.Id] = (outline, outlinePath);
             // A person's drag moves the component's own place, not the place a state moves it to.
             placed[component.Id] = spot;
-            found.Add(new Placement(component.Id, view, style, faded ? "av-component av-faded" : "av-component"));
+            found.Add(new Placement(component.Id, view, style, faded ? "av-component av-faded" : clickable.Contains(component.Id) ? "av-component av-clickable" : "av-component"));
 
             if (outline != Outline.None)
                 outlines.Add(new Shape(component.Id, at.X, at.Y, box.Width, box.Height, outline, colourOf(component), outlinePath));

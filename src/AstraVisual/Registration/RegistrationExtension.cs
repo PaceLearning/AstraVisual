@@ -44,6 +44,7 @@ public static class RegistrationExtension
             services.AddEffect<Flowing>();
             services.AddEffect<Dashed>();
             services.AddEffect<Retarget>();
+            services.AddEffect<Recolour>();
             // The built in events are added once, however many times the app calls this.
             services.TryAddEnumerable(ServiceDescriptor.Singleton<EventRegistration>(new EventRegistration<Next> { Name = "next", Descriptor = new BuiltInEventDescriptor<Next>("Raised when the reader presses Next, or when the state's hold runs out. It has no source, so a handler for it gives no from. When no handler for it has a go, the board goes on to the following state.") }));
             services.TryAddEnumerable(ServiceDescriptor.Singleton<EventRegistration>(new EventRegistration<Entered> { Name = "entered", Descriptor = new BuiltInEventDescriptor<Entered>("Raised when a state is entered, for the state itself and for each parent entered with it. Its source is the state's id.") }));

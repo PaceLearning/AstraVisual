@@ -16,7 +16,7 @@
 
             { "type": "person", "id": "maya", "at": { "x": 60, "y": 170 }, "name": "Maya", "role": "wants the weather", "colour": "pink" },
             { "type": "window", "id": "phone", "at": { "x": 220, "y": 140 }, "size": { "width": 220, "height": 330 }, "kind": "phone", "title": "Weather", "body": "Madrid\n\nToday: ?" },
-            { "type": "sticker", "id": "packet", "at": { "x": 470, "y": 110 }, "size": { "width": 60, "height": 60 }, "emoji": "📨" },
+            { "type": "icon", "id": "packet", "at": { "x": 470, "y": 110 }, "size": { "width": 60, "height": 60 }, "icon": "mail", "colour": "blue" },
             { "type": "icon", "id": "net", "at": { "x": 560, "y": 220 }, "icon": "globe", "label": "the internet", "colour": "teal" },
 
             { "type": "frame", "id": "server", "at": { "x": 760, "y": 140 }, "size": { "width": 500, "height": 330 }, "label": "The weather server: the inside", "colour": "gray" },
@@ -94,7 +94,7 @@
               "actions": [
                 { "do": "appear", "components": ["packet"] },
                 { "do": "move", "component": "packet", "to": { "x": 700, "y": 190 }, "via": [ { "x": 580, "y": 120 } ], "seconds": 2.5 },
-                { "do": "spin", "components": ["net"] },
+                { "do": "pulse", "components": ["net"] },
                 { "do": "highlight", "components": ["net", "request"] },
                 { "do": "popup", "at": { "x": 470, "y": 480 }, "text": "The request travels as bytes to the server's address. The app does not care which road it takes." }
               ]

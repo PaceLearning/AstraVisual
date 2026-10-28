@@ -81,6 +81,12 @@
     cursor: grab;
 }
 
+/* A component the state playing listens for a click on shows a pointer with any tool, so the reader can tell it does
+   something; dragging the board still shows grabbing. */
+.av-frame .av-component.av-clickable {
+    cursor: pointer;
+}
+
 .av-frame[data-pan="grabbing"],
 .av-frame[data-pan="grabbing"] .av-component {
     cursor: grabbing;

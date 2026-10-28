@@ -4,7 +4,9 @@
 
 @code {
     // Burning methane: an oxygen atom, the four molecules, the equation balanced one element at a time, then the energy
-    // profile and the particles that explain why a flame needs a match and then keeps itself going.
+    // profile and the particles that explain why a flame needs a match and then keeps itself going. Before hydrogen is
+    // fixed the reader picks the fix: changing the subscript shakes the water red, points at the rule and asks again once
+    // the shake is done; the coefficient gets a tick and carries on.
     private const string Json = """
         {
           "title": "Burning methane",
@@ -39,6 +41,7 @@
           ],
           "states": [
             {
+              "id": "burns",
               "title": "Methane burns",
               "notes": "I'll start with the sentence chemists write for a flame: methane and oxygen become carbon dioxide and water. The drawings under it are what each word means. Look at the tally under the arrow: two rows are red, and that is the problem this lesson solves.",
               "camera": [ "heading", "burn", "methane", "oxygen", "dioxide", "water" ],
@@ -49,6 +52,7 @@
               ]
             },
             {
+              "id": "wants",
               "title": "What an oxygen atom wants",
               "notes": "Before the equation, one atom. Oxygen has eight electrons: two fill the inner shell and six sit in the outer one, which has room for eight. Those two empty places are why oxygen is so keen to react.",
               "camera": [ "oxy", "oxygen" ],
@@ -59,6 +63,7 @@
               ]
             },
             {
+              "id": "share",
               "title": "Take two, or share two",
               "notes": "Watch two electrons slide in: the shell fills and the badge reads 2-. That is what oxygen does to a metal. Carbon and hydrogen will not give electrons away, so oxygen shares a pair with them instead, and each shared pair is one stick in the molecules below. Two electrons short means two bonds, which is why O2 has a double bond and water has two single ones.",
               "camera": [ "oxy", "oxygen", "water" ],
@@ -70,6 +75,7 @@
               ]
             },
             {
+              "id": "formula",
               "title": "Read a formula",
               "notes": "I read a formula from its subscripts. CH4 is one carbon with four hydrogens around it, which is exactly the drawing on the left. The subscript is part of the molecule's identity, so I am not allowed to touch it: CH3 would describe a different substance.",
               "camera": [ "burn", "methane" ],
@@ -82,6 +88,7 @@
               ]
             },
             {
+              "id": "count",
               "title": "Count both sides",
               "notes": "Counting is the whole method. I count each element on the left, then on the right, and the tally does it with me. Carbon is one on each side already, so I leave it alone and start with what is wrong: hydrogen is 4 against 2 and oxygen is 2 against 3.",
               "camera": [ "burn", "methane", "dioxide" ],
@@ -95,6 +102,32 @@
               ]
             },
             {
+              "id": "try",
+              "title": "Your turn: fix hydrogen",
+              "notes": "Before I fix it, you try. Hydrogen is 4 on the left and 2 on the right, and there are two ways someone might make the right side say 4. Only one of them keeps the water as water. Pick the one you would write.",
+              "camera": [ "burn", "water", "rule" ],
+              "wait": true,
+              "actions": [
+                { "do": "balance", "component": "burn", "coefficients": [ 1, 1, 1, 1 ] },
+                { "do": "pick", "component": "burn", "positions": [ 1, 4 ] },
+                { "do": "choose", "id": "fix", "at": "water", "text": "Hydrogen is 4 against 2. What do I change?",
+                  "options": [ "Write a 2 in front of H2O", "Change H2O to H4O" ] }
+              ],
+              "on": [
+                { "event": "answered", "from": "fix", "match": { "is": "Change H2O to H4O" },
+                  "do": [
+                    { "do": "shake", "id": "wrong", "components": [ "water" ] },
+                    { "do": "glow", "components": [ "water" ], "colour": "red" },
+                    { "do": "popup", "at": "rule", "text": "H4O is not water any more. Change the big number in front, never the subscript.", "after": 400 }
+                  ] },
+                { "event": "done", "from": "wrong", "after": 2500, "go": "try" },
+                { "event": "answered", "from": "fix", "match": { "is": "Write a 2 in front of H2O" },
+                  "do": [ { "do": "mark", "components": [ "water" ], "kind": "check" } ],
+                  "after": 800, "go": "hydrogen" }
+              ]
+            },
+            {
+              "id": "hydrogen",
               "title": "Fix hydrogen with a coefficient",
               "notes": "Four hydrogens go in, so four must come out. Each water carries two, so I need two waters, and I write that as a big 2 in front of H2O. A coefficient multiplies everything in the formula behind it: the hydrogen row turns green, but look at the oxygen row, which now reads 2 against 4.",
               "camera": [ "burn", "water" ],
@@ -105,6 +138,7 @@
               ]
             },
             {
+              "id": "recount",
               "title": "Oxygen moved, count again",
               "notes": "Fixing one element moved another, so I count again. The right side now has four oxygens, two in the carbon dioxide and two in the waters, and the left has only two. A 2 in front of O2 gives me four, and every row goes green.",
               "camera": [ "burn", "oxygen" ],
@@ -115,6 +149,7 @@
               ]
             },
             {
+              "id": "balanced",
               "title": "Balanced",
               "notes": "This is the finished equation and the proof that it is finished: every element counts the same on both sides. Read it as a recipe. One methane needs two oxygen molecules and gives one carbon dioxide and two waters, and if I scale the recipe up by a mole it is still true.",
               "camera": [ "burn", "methane", "oxygen", "dioxide", "water", "ratio" ],
@@ -127,6 +162,7 @@
               ]
             },
             {
+              "id": "meaning",
               "title": "What the 2 means",
               "notes": "2 O2 means two separate oxygen molecules, four atoms in all, and 2 H2O means two separate waters. If I had written O4 instead I would have invented a new substance and the equation would describe something that never happens. The sticky note is the one rule to remember.",
               "camera": [ "burn", "oxygen", "water", "rule" ],
@@ -138,6 +174,7 @@
               ]
             },
             {
+              "id": "heat",
               "title": "Where the heat comes from",
               "notes": "A flame gives off heat, and this picture says why. The reactants start high on the left, the products end low on the right, and the drop between them is energy that has to go somewhere, so it leaves as heat and light. A reaction that ends lower than it started is exothermic.",
               "camera": [ "energy", "burn" ],
@@ -148,6 +185,7 @@
               ]
             },
             {
+              "id": "spark",
               "title": "Why it needs a match",
               "notes": "If burning gives energy out, why does methane sit quietly in a pipe? Because the path goes uphill before it goes down: bonds must be stretched and broken before new ones form, and that hump is the activation energy a match supplies. The dashed green path shows what a catalyst does, such as the platinum in a catalytic heater: it lowers the hump but never changes the drop.",
               "camera": [ "energy" ],
@@ -159,6 +197,7 @@
               ]
             },
             {
+              "id": "flame",
               "title": "Why a flame keeps itself going",
               "notes": "Once a corner of the mixture burns, the heat it gives off warms the molecules next to it. Watch the box: hotter means faster, faster means harder and more frequent collisions, and more of those collisions have the energy to get over the hump. The reaction feeds its own activation energy, and that runaway is what a flame is.",
               "camera": [ "gas", "energy" ],
