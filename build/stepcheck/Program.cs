@@ -46,6 +46,8 @@ var scripts = new Dictionary<string, IReadOnlyList<Move>>
         new("answering Ask the database", (_, renderer) => renderer.Fire("onclick", new MouseEventArgs(), "Ask the database"), "load", 1200, 5),
         new("Back to the second miss", (view, _) => view.Back(), "miss", 100, 4),
         new("Back to the first miss", (view, _) => view.Back(), "miss", 100, 3),
+        // Back shows the first miss as it was left, so the shake ending again raises no second done and nothing moves.
+        new("the cache's shake ends again after Back", (_, renderer) => renderer.Fire("onanimationend", new AnimationEventArgs { AnimationName = "shake" }), "miss", 1800, 3),
         new("Back to right", (view, _) => view.Back(), "right", 100, 2),
         new("Back to ask", (view, _) => view.Back(), "ask", 100, 1),
         new("Back to the whole board", (view, _) => view.Back(), null, 100, 0),

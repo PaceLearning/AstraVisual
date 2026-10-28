@@ -18,8 +18,9 @@ public abstract class ComponentView<TSpec> : ComponentBase where TSpec : Compone
     public IReadOnlyList<Effect> Effects { get; set; } = [];
 
     /// <summary>
-    /// The effects in <see cref="Effects"/> that were kept from an earlier state by an action with <c>"keep"</c>. When
-    /// the state changes, a kept effect that was already on stays as it is instead of starting again.
+    /// The effects in <see cref="Effects"/> that were kept from an earlier state by an action with <c>"keep"</c>, or that
+    /// a parent state applied when it was entered with an earlier child, since a parent's effects last across its
+    /// children. When the state changes, a kept effect that was already on stays as it is instead of starting again.
     /// </summary>
     [Parameter]
     public IReadOnlyList<Effect> KeptEffects { get; set; } = [];
@@ -38,6 +39,14 @@ public abstract class ComponentView<TSpec> : ComponentBase where TSpec : Compone
     /// </summary>
     [Parameter]
     public int Visit { get; set; }
+
+    /// <summary>
+    /// Whether the board shows the state playing as it was left, as Back does, so the effects on this component are
+    /// already over or under way and none of them starts again. It turns false once anything happens in the state, so
+    /// an effect a handler starts then starts as usual.
+    /// </summary>
+    [Parameter]
+    public bool Settled { get; set; }
 
     /// <summary>Set by the board: takes an event the view raises. Views call <see cref="Raise"/> instead.</summary>
     [Parameter]
@@ -113,7 +122,8 @@ public abstract class ComponentView<TSpec> : ComponentBase where TSpec : Compone
     /// Sets the parameters, then calls <see cref="IReactsToEffect{TEffect}.OnEffect"/> for each effect that just
     /// started: those that weren't on before, and when a state was entered, every effect the state applies itself,
     /// since each state plays its own effects afresh, even one entered again. A kept effect carried over from an earlier
-    /// state, equal by value to one that was on, doesn't start again.
+    /// state, equal by value to one that was on, doesn't start again, and while the state is <see cref="Settled"/> none
+    /// does.
     /// </summary>
     public override Task SetParametersAsync(ParameterView parameters)
     {
@@ -122,7 +132,7 @@ public abstract class ComponentView<TSpec> : ComponentBase where TSpec : Compone
 
         parameters.SetParameterProperties(this);
 
-        foreach (var effect in Effects.Where(effect => !before.Contains(effect) || (Visit != visitBefore && !KeptEffects.Contains(effect))))
+        foreach (var effect in Effects.Where(effect => !Settled && (!before.Contains(effect) || (Visit != visitBefore && !KeptEffects.Contains(effect)))))
             EffectCatalog.Find(effect)?.Start(effect, this);
 
         return base.SetParametersAsync(ParameterView.Empty);

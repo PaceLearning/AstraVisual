@@ -204,9 +204,12 @@ public sealed class BoardLinter(BoardGeometry geometry, ComponentCatalog compone
                 ? $"State '{states[loop[0]].Name}' moves on by itself and comes back to itself, by a hold or a handler for entered, with nothing for the reader to click or answer, so the board goes round forever. Give it wait and a handler the reader can fire, or take a hold or a go away so the loop ends."
                 : $"States {names(loop.Select(at => states[at].Name))} move on by themselves in a loop, by a hold or a handler for entered, and none of them has anything for the reader to click or answer, so the board goes round them forever. Give one of them wait and a handler the reader can fire, or take a hold or a go away so the loop ends.");
 
-        // Two handlers with a go can fit one event when they listen for the same event, from the same place or from
-        // anywhere, with the same match or none; only the nearer one moves the board.
-        Func<HandlerSpec, HandlerSpec, bool> clash = (first, second) => first.Event == second.Event && (first.From is null || second.From is null || first.From == second.From) && (first.Match is null || second.Match is null || Equals(first.Match, second.Match));
+        // Two handlers with a go can fit one event when they listen for the same event, from the same place, from a
+        // component and a part of it, which an event from the part fits both, or from anywhere, with the same match or
+        // none; only the nearer one moves the board.
+        Func<HandlerSpec, HandlerSpec, bool> clash = (first, second) => first.Event == second.Event
+            && (first.From is null || second.From is null || first.From == second.From || Anchor.OnComponent.Parse(first.From).Id == second.From || Anchor.OnComponent.Parse(second.From).Id == first.From)
+            && (first.Match is null || second.Match is null || Equals(first.Match, second.Match));
         var rivals = heard
             .SelectMany(each =>
             {
@@ -221,7 +224,7 @@ public sealed class BoardLinter(BoardGeometry geometry, ComponentCatalog compone
         // only gets away with when it waits on its own.
         var actions = StateTree.Actions(board).Where(each => each.Action.Id is not null).DistinctBy(each => each.Action.Id).ToDictionary(each => each.Action.Id!, each => each.Action, StringComparer.Ordinal);
         var hurried = StateTree.Handlers(board)
-            .Where(each => kind(each.Handler) == typeof(Done) && each.Handler.After is null && (each.Handler.Do ?? []).All(action => action.After is null))
+            .Where(each => kind(each.Handler) == typeof(Done) && ((each.Handler.Go is not null && each.Handler.After is null) || (each.Handler.Do ?? []).Any(action => action.After is null)))
             .Select(each => (each.Handler, each.Path, Registration: each.Handler.From is { } from && actions.TryGetValue(from, out var action) ? _stepActions.Find(action) : null))
             .Where(each => each.Registration is { ReportsDone: false })
             .Select(each => $"The handler at {each.Path} waits for done from '{each.Handler.From}', but a {each.Registration!.Name} doesn't say when it finishes, so done comes as soon as it starts and the chain won't wait for it. Give what follows an after as long as the {each.Registration.Name} takes: the handler's own after for its go, and an after on each action in its do.");

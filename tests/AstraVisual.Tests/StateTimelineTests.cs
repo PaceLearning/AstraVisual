@@ -24,6 +24,16 @@ public sealed class HideEffects : StepEffects<HideSpec>
     }
 }
 
+/// <summary>Marks the hide action's component as the one it points at, so deleting the component deletes the action.</summary>
+public sealed class HideReferences : SpecReferences<HideSpec>
+{
+    /// <summary>Points at the component the action hides.</summary>
+    public HideReferences()
+    {
+        IdIn(hide => hide.Component);
+    }
+}
+
 [JsonSerializable(typeof(HideSpec))]
 internal sealed partial class TimelineJson : JsonSerializerContext;
 
@@ -91,7 +101,8 @@ public sealed class StateTimelineTests
     [Fact]
     public void ParentActionsLastAcrossItsChildren()
     {
-        // The parent's hide plays in both of its children without keep, and ends once the board leaves the parent.
+        // The parent's hide plays in both of its children without keep, and ends once the board leaves the parent. The
+        // parent's own name plays its first child, as entering it does.
         var board = Board(
             new StateSpec { Actions = [new HideSpec { Component = "a" }], States = [new StateSpec(), new StateSpec()] },
             new StateSpec());
@@ -100,6 +111,6 @@ public sealed class StateTimelineTests
         Assert.True(catalog.FindEffects(board, "states[0].states[0]", 0).Single() is { Kept: false, Effect: Hidden { Hides: true } });
         Assert.True(catalog.FindEffects(board, "states[0].states[1]", 0).Single() is { Kept: false, Effect: Hidden { Hides: true } });
         Assert.Empty(catalog.FindEffects(board, "states[1]", 0));
-        Assert.Empty(catalog.FindEffects(board, "states[0]", 0));
+        Assert.Equal(catalog.FindEffects(board, "states[0].states[0]", 0), catalog.FindEffects(board, "states[0]", 0));
     }
 }

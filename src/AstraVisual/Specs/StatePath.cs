@@ -10,12 +10,14 @@ public static class StatePath
     /// <summary>
     /// The path a jump to the state named <paramref name="state"/> builds: every state before it in the default order
     /// and the state itself, with no events, so a jump shows the lesson as written. Empty when the name is null or isn't
-    /// one of the states the board stops at.
+    /// on the board. A state is named the way <see cref="StateOrder"/> names it, by its id, or by its path such as
+    /// <c>states[2]</c> when it has none, and a parent's name jumps to its first state, as entering it does.
     /// </summary>
     public static IReadOnlyList<Visit> Jump(BoardSpec board, string? state)
     {
         var order = StateOrder.Find(board);
-        var at = state is null ? -1 : order.Select(each => each.Name).ToList().IndexOf(state);
+        var target = state is null ? null : StateTree.States(board).Where(each => (each.State.Id ?? each.Path) == state).Select(each => each.Path).FirstOrDefault();
+        var at = target is null ? -1 : order.ToList().FindIndex(each => each.Path == target || each.Path.StartsWith($"{target}.", StringComparison.Ordinal));
 
         return at < 0 ? [] : [.. order.Take(at + 1).Select(each => new Visit(each.Name, []))];
     }

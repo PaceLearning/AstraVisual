@@ -117,8 +117,11 @@ public sealed class StatePlayerTests
         Assert.Equal(["ask", "cache-first", "miss"], StatePath.Jump(board, "miss").Select(visit => visit.State));
         Assert.All(StatePath.Jump(board, "disk-2"), visit => Assert.Empty(visit.Events));
         Assert.Equal(["ask", "cache-first", "miss", "load", "disk-1", "disk-2"], StatePath.Jump(board, "disk-2").Select(visit => visit.State));
-        // A parent is never current, and neither is a name that isn't on the board.
-        Assert.Empty(StatePath.Jump(board, "about-disks"));
+        // A parent is never current, so a jump to it lands on its first child, as a go does; a name that isn't on the
+        // board, or a state's path when it has an id, goes nowhere.
+        Assert.Equal(["ask", "cache-first", "miss", "load", "disk-1"], StatePath.Jump(board, "about-disks").Select(visit => visit.State));
+        Assert.Empty(StatePath.Jump(board, "states[2]"));
+        Assert.Empty(StatePath.Jump(board, "nowhere"));
         Assert.Empty(StatePath.Jump(board, null));
     }
 

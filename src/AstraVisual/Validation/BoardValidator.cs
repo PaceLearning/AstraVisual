@@ -12,7 +12,9 @@ namespace AstraVisual;
 /// the component's type says which parts it has, an effect passes its own check against the component it lands on, a
 /// camera rectangle has a size, a canvas has a size, and a state's hold and every action's after and keep are ones the
 /// board can play, and an action's side is on one whose view is anchored on a component. For the graph of states, state
-/// ids and action ids are each unique on the board, states nest at most <see cref="StateSpec.MostDepth"/> deep, and every
+/// ids and action ids are each unique on the board, states nest at most <see cref="StateSpec.MostDepth"/> deep, every
+/// state has an id once the board uses handlers or states inside states, wait and hold sit only on states without states
+/// inside them, and every
 /// handler listens for a registered event, from something that exists and raises it, with a match only when its event has
 /// one, a do or a go, and a go to a state that exists. It looks at the states at every depth and at the actions of every
 /// handler as well as each state's own. Failures are at the same paths as reading problems, such as
@@ -58,15 +60,29 @@ public sealed class BoardValidator : AbstractValidator<BoardSpec>
     /// <summary>
     /// Adds a failure for each state id already used by another state at any depth, each state called <c>next</c>,
     /// <c>back</c> or <c>end</c>, which a go means itself, each state nested deeper than <see cref="StateSpec.MostDepth"/>,
-    /// and each action id already used by another action, a state's or a handler's.
+    /// each state without an id on a board that uses handlers or states inside states, each wait or hold on a state with
+    /// states inside it, which is never current on its own, and each action id already used by another action, a state's
+    /// or a handler's.
     /// </summary>
     private void CheckStates(BoardSpec board, ValidationContext<BoardSpec> context)
     {
         var states = new HashSet<string>(StringComparer.Ordinal);
         var actions = new HashSet<string>(StringComparer.Ordinal);
+        var graph = board.On is { Count: > 0 } || StateTree.States(board).Any(each => each.State.On is { Count: > 0 } || each.State.States is { Count: > 0 });
 
         foreach (var (state, path, depth) in StateTree.States(board))
         {
+            var parent = state.States is { Count: > 0 };
+
+            if (graph && state.Id is null)
+                context.AddFailure(new ValidationFailure($"{path}.id", "This board uses handlers or states inside states, so every state needs an id, which a handler's go and from name it by. Give this one an id of its own, such as \"ask\"."));
+
+            if (parent && state.Wait == true)
+                context.AddFailure(new ValidationFailure($"{path}.wait", "A state with states inside it is never current on its own, so its wait would hold nothing. Put wait on the states inside it that should hold Next."));
+
+            if (parent && state.Hold is not null)
+                context.AddFailure(new ValidationFailure($"{path}.hold", "A state with states inside it is never current on its own, so its hold would never run out. Put a hold on the states inside it that should move on by themselves."));
+
             if (state.Id is { } id && !states.Add(id))
                 context.AddFailure(new ValidationFailure($"{path}.id", $"There is already a state '{id}'. Each state needs its own id across every list of states on the board, since a handler's go names one."));
 

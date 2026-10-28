@@ -69,8 +69,8 @@ public sealed class StepActionCatalog
     /// <summary>
     /// Every effect on <paramref name="board"/> while the state named <paramref name="state"/> plays, once it has played
     /// for <paramref name="elapsed"/> milliseconds, reached by a jump: the path the default order of
-    /// <see cref="StateOrder"/> gives to it, with no events, as <see cref="StatePath.Jump"/> builds. A state that isn't
-    /// on the board, or a parent, which is never current on its own, has none.
+    /// <see cref="StateOrder"/> gives to it, with no events, as <see cref="StatePath.Jump"/> builds. A parent's name gives
+    /// the effects of its first state, which entering it enters, and a name that isn't on the board has none.
     /// </summary>
     public IReadOnlyList<AppliedEffect> FindEffects(BoardSpec board, string state, int elapsed)
     {

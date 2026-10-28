@@ -133,6 +133,23 @@ public sealed class StateGraphTests
     }
 
     [Fact]
+    public void EveryStateNeedsAnIdOnceTheBoardUsesHandlersOrNesting()
+    {
+        // A plain list may leave ids out; a handler anywhere, or a state inside a state, needs them all.
+        Assert.Empty(Problems("""[{ "title": "One" }, { "title": "Two" }]"""));
+        Assert.Equal(["states[1].id"], Problems("""[{ "id": "a", "on": [{ "event": "next", "go": "end" }] }, { "title": "Two" }]""").Select(problem => problem.Path));
+        Assert.Equal(["states[0].states[0].id"], Problems("""[{ "id": "a", "states": [{ "title": "Inner" }] }]""").Select(problem => problem.Path));
+    }
+
+    [Fact]
+    public void WaitAndHoldSitOnlyOnStatesWithoutStatesInside()
+    {
+        var problems = Problems("""[{ "id": "a", "wait": true, "hold": 1000, "states": [{ "id": "b", "wait": true, "on": [{ "event": "clicked", "from": "cache", "go": "end" }] }] }]""");
+
+        Assert.Equal(["states[0].wait", "states[0].hold"], problems.Select(problem => problem.Path));
+    }
+
+    [Fact]
     public void GoNamesAStateOrAWord()
     {
         var problems = Problems("""[{ "id": "a", "on": [{ "event": "next", "go": "nowhere" }, { "event": "next", "go": "end" }, { "event": "next", "go": "a" }] }]""");
@@ -227,6 +244,58 @@ public sealed class StateGraphTests
         var warnings = Warnings("""[{ "id": "a", "title": "A", "on": [{ "event": "clicked", "from": "cache", "go": "b" }, { "event": "clicked", "go": "c" }] }, { "id": "b", "title": "B" }, { "id": "c", "title": "C" }]""");
 
         Assert.StartsWith("The handlers at states[0].on[0] and states[0].on[1] both go somewhere when clicked from 'cache' comes", Assert.Single(warnings));
+    }
+
+    [Fact]
+    public void TwoGosFromAComponentAndItsPartAreWarned()
+    {
+        // A click on a part fits a handler from the whole component as well, so the two clash; two parts don't.
+        var services = Services();
+        var board = new BoardSpec
+        {
+            Components = [new BlockSpec { Id = "cell" }],
+            States =
+            [
+                new StateSpec { Id = "a", Title = "A", On = [new HandlerSpec { Event = "clicked", From = "cell#nucleus", Go = "b" }, new HandlerSpec { Event = "clicked", From = "cell", Go = "c" }, new HandlerSpec { Event = "clicked", From = "cell#wall", Go = "c" }] },
+                new StateSpec { Id = "b", Title = "B" },
+                new StateSpec { Id = "c", Title = "C" },
+            ],
+        };
+        var rivals = services.GetRequiredService<BoardLinter>().Lint(board).Where(warning => warning.StartsWith("The handlers at", StringComparison.Ordinal)).ToList();
+
+        Assert.Equal(2, rivals.Count);
+        Assert.Contains(rivals, warning => warning.StartsWith("The handlers at states[0].on[0] and states[0].on[1]", StringComparison.Ordinal));
+        Assert.Contains(rivals, warning => warning.StartsWith("The handlers at states[0].on[1] and states[0].on[2]", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void DoneChainWhoseGoWontWaitIsWarnedThoughItsActionsDo()
+    {
+        var warnings = Warnings("""[{ "id": "a", "title": "A", "actions": [{ "do": "ping", "id": "p" }], "on": [{ "event": "done", "from": "p", "do": [{ "do": "ping", "after": 500 }], "go": "b" }] }, { "id": "b", "title": "B" }]""");
+
+        Assert.StartsWith("The handler at states[0].on[0] waits for done from 'p'", Assert.Single(warnings));
+    }
+
+    [Fact]
+    public void DeletingAComponentDropsAHandlerLeftWithNothingToDo()
+    {
+        // The first handler only hid the cache, so it goes with it; the second still has its go, so it stays without a do.
+        var services = new ServiceCollection();
+
+        services.AddAstraVisual();
+        services.AddComponent("block", GraphJson.Default.BlockSpec);
+        services.AddStepAction("hide", TimelineJson.Default.HideSpec, references: new HideReferences(), effects: new HideEffects());
+
+        var board = new BoardSpec
+        {
+            Components = [new BlockSpec { Id = "app" }, new BlockSpec { Id = "cache" }],
+            States = [new StateSpec { Id = "a", On = [new HandlerSpec { Event = "next", Do = [new HideSpec { Component = "cache" }] }, new HandlerSpec { Event = "next", Do = [new HideSpec { Component = "cache" }], Go = "end" }] }],
+        };
+        var deleted = services.BuildServiceProvider().GetRequiredService<BoardDeleter>().Delete(board, ["cache"]);
+        var handler = Assert.Single(deleted.States![0].On!);
+
+        Assert.Equal("end", handler.Go);
+        Assert.Null(handler.Do);
     }
 
     [Fact]

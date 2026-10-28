@@ -24,11 +24,13 @@
    and works the picture out from the path alone: effects kept by earlier states are on from the start of a state, each
    action starts once the state has played for its after, and the actions a handler started play from the event's
    time. A new State from the app is a jump: the path becomes the default order up to that state, with no events, so a
-   jump shows the lesson as written. Next raises next, a hold raises it by itself unless the board is paused or touched
-   first, and with no handler that goes elsewhere the board goes on to the following state in the default order. Back
-   drops the last state and its events. Entering a state raises entered for it and each parent entered with it. A click
+   jump shows the lesson as written, and the state itself is entered as Next would enter it. Next raises next, a hold
+   raises it by itself unless the board is paused or touched first, and with no handler that goes elsewhere the board
+   goes on to the following state in the default order. Back drops the last state and its events and shows the one
+   before as it was left, raising nothing. Entering a state raises entered for it and each parent entered with it. A click
    on a component raises clicked where a handler could hear it; elsewhere a click selects, as it always does. Each action
-   raises done when it finishes: the moment it starts, unless its registration says its view reports done. Every event,
+   raises done once when it finishes: the moment it starts, unless its registration says its view reports done; a
+   parent's actions raise it once for all of the parent's children. Every event,
    the built in ones included, reaches the app through Raised. The effects the board carries out itself, Hidden, MoveTo
    and the line effects, are applied here and in the canvas script. *@
 <figure class="@(Fill ? "av-figure av-filling" : "av-figure")">
@@ -105,10 +107,12 @@
     private int elapsed;
     private CancellationTokenSource? timeline;
     private CancellationToken clock;
-    // Whether a handler's go of end stopped the board, so Next does nothing, the paths of the actions in the last state
-    // that already raised done, so none raises it twice, a handler's go waiting for its after, and the effects on show,
-    // which a view's finished effect is found in.
+    // Whether a handler's go of end stopped the board, so Next does nothing, whether Back showed the last state as it was
+    // left and nothing has happened in it since, so views start none of its effects again, the paths of the actions in
+    // the last state that already raised done, so none raises it twice, a handler's go waiting for its after, and the
+    // effects on show, which a view's finished effect is found in.
     private bool ended;
+    private bool asLeft;
     private readonly HashSet<string> done = new(StringComparer.Ordinal);
     private CancellationTokenSource? goTimer;
     private IReadOnlyList<AppliedEffect> active = [];
@@ -182,19 +186,23 @@
 
     /// <summary>
     /// Sets the parameters, then jumps when the app changed State to something other than where the board is: the path
-    /// becomes the default order up to it, with no events and nothing raised. The board's own move coming back through
-    /// a binding, or an app that never binds State, leaves the path alone.
+    /// becomes the default order up to it, with no events, and the state is entered as Next would enter it, so its
+    /// entered handlers run and its actions raise done, while the events of the states before it are left out. A parent's
+    /// name lands on its first state, which the app is told of. The board's own move coming back through a binding, or an
+    /// app that never binds State, leaves the path alone.
     /// </summary>
     public override async Task SetParametersAsync(ParameterView parameters)
     {
         parameters.SetParameterProperties(this);
 
         var jumped = State != given && State != (path.Count == 0 ? null : path[^1].State);
+        var jump = jumped ? StatePath.Jump(Spec, State) : [];
+        var landed = jump.Count == 0 ? null : jump[^1].State;
 
         given = State;
 
         if (jumped)
-            await Enter(StatePath.Jump(Spec, State), raiseEntered: false, announce: false);
+            await Enter(jump, announce: landed != State, jumped: true);
 
         await base.SetParametersAsync(ParameterView.Empty);
     }
@@ -241,7 +249,9 @@
         active = StepActions.FindEffects(Spec, path, elapsed);
 
         var effects = active.ToLookup(applied => applied.Id, applied => applied.Effect, StringComparer.Ordinal);
-        var kept = active.Where(applied => applied.Kept).ToLookup(applied => applied.Id, applied => applied.Effect, StringComparer.Ordinal);
+        // A parent's effects carried in from a child entered earlier have been on all along, so views treat them as kept.
+        var carried = actions.Where(each => each.Carried).Select(each => $"{each.Path}.").ToList();
+        var kept = active.Where(applied => applied.Kept || carried.Any(prefix => applied.Path.StartsWith(prefix, StringComparison.Ordinal))).ToLookup(applied => applied.Id, applied => applied.Effect, StringComparer.Ordinal);
         var hidden = active.Where(applied => applied.Effect is Hidden { Hides: true }).Select(applied => applied.Id).ToHashSet(StringComparer.Ordinal);
         var moves = active.Where(applied => applied.Effect is MoveTo).GroupBy(applied => applied.Id, StringComparer.Ordinal).ToDictionary(group => group.Key, group => ((MoveTo)group.Last().Effect).To, StringComparer.Ordinal);
         var flows = active.Where(applied => applied.Effect is Flowing).GroupBy(applied => applied.Id, StringComparer.Ordinal).ToDictionary(group => group.Key, group => (Flowing)group.Last().Effect, StringComparer.Ordinal);
@@ -267,6 +277,7 @@
             builder.AddComponentParameter(8, nameof(ComponentView<>.EditingDone), EventCallback.Factory.Create(this, () => editingId = null));
             builder.AddComponentParameter(9, nameof(ComponentView<>.Raised), EventCallback.Factory.Create<BoardEvent>(this, raised => RaisedBy(raised, component.Id)));
             builder.AddComponentParameter(10, nameof(ComponentView<>.Finished), EventCallback.Factory.Create<Effect>(this, effect => FinishedOn(component.Id, effect)));
+            builder.AddComponentParameter(11, nameof(ComponentView<>.Settled), asLeft);
             builder.CloseComponent();
         };
 
@@ -877,7 +888,7 @@ CanvasJson.Default.StepView);
         var first = current is null ? StateOrder.Find(Spec).FirstOrDefault() : null;
 
         if (first is not null)
-            await Enter([new Visit(first.Name, [])], raiseEntered: true, announce: true);
+            await Enter([new Visit(first.Name, [])], announce: true);
 
         if (current is not null)
             await Raise(new Next(), null);
@@ -957,10 +968,12 @@ CanvasJson.Default.StepView);
     // its time, starts the actions of every handler that fits, the nearest first, tells the app, and then moves the
     // board where the nearest fitting go says, after the handler's after, or on to the following state for a next no
     // handler took anywhere. A go whose after is still running when another comes is dropped for the new one. With no
-    // state playing, the event only reaches the app.
+    // state playing, the event only reaches the app. A state shown as it was left plays on from here.
     private async Task Raise(BoardEvent raised, string? source)
     {
         var withSource = raised with { Source = source };
+
+        asLeft = false;
 
         if (path.Count == 0)
         {
@@ -1010,23 +1023,26 @@ CanvasJson.Default.StepView);
         }
 
         if (go == "back" && path.Count > 0)
-            await Enter([.. path.Take(path.Count - 1)], raiseEntered: false, announce: true, settled: true);
+            await Enter([.. path.Take(path.Count - 1)], announce: true, settled: true);
 
         if (go != "back" && StatePath.Go(Spec, path, go) is { } entered)
-            await Enter(entered, raiseEntered: true, announce: true);
+            await Enter(entered, announce: true);
     }
 
     // Makes entered the path, so its last state plays, or the whole board shows when it is empty. The clock restarts,
     // or stands at the end when the state is shown as it was left, each action's after is waited out, a hold is started,
-    // entered is raised for the state and each parent entered with it when asked, done is raised for the actions starting
-    // at once that don't report it, and the app is told when the board moved by itself. A go raised on the way, by an
-    // entered or a done, moves the board again, and the rest is left to that move.
-    private async Task Enter(IReadOnlyList<Visit> entered, bool raiseEntered, bool announce, bool settled = false)
+    // entered is raised for the state and each parent entered with it unless the state is shown as it was left, done is
+    // raised for the actions starting at once that don't report it, and the app is told when the board moved by itself.
+    // A parent's actions carried in from an earlier child keep the done they raised there, and on a jump they count as
+    // done already, as they would be after pressing Next up to the state; shown as it was left, every action is done.
+    // A go raised on the way, by an entered or a done, moves the board again, and the rest is left to that move.
+    private async Task Enter(IReadOnlyList<Visit> entered, bool announce, bool settled = false, bool jumped = false)
     {
         var token = Restart(ref timeline);
         var entry = entered.Count == 0 ? null : StateOrder.Find(Spec, entered[^1].State);
         var playing = entered.Count == 0 ? [] : StatePath.Playing(Spec, entered, entered.Count - 1);
         var moves = ++moved;
+        var finished = playing.Where(each => settled || (each.Carried && (jumped || done.Contains(each.Path)))).Select(each => each.Path).ToList();
 
         holdTimer?.Cancel();
         goTimer?.Cancel();
@@ -1036,7 +1052,9 @@ CanvasJson.Default.StepView);
         elapsed = settled ? playing.Select(each => each.Starts).DefaultIfEmpty(0).Max() : 0;
         enteredAt = Environment.TickCount64 - elapsed;
         ended = false;
+        asLeft = settled;
         done.Clear();
+        done.UnionWith(finished);
         holding = entry?.Spec.Hold is not null && entry.Spec.Wait != true;
 
         foreach (var starts in playing.Select(each => each.Starts).Where(starts => starts > elapsed).Distinct())
@@ -1045,7 +1063,7 @@ CanvasJson.Default.StepView);
         if (holding && !Paused)
             _ = Advance(entry!.Spec.Hold!.Value, Restart(ref holdTimer));
 
-        foreach (var name in raiseEntered ? StatePath.Entered(Spec, entered) : [])
+        foreach (var name in settled ? [] : StatePath.Entered(Spec, entered))
         {
             if (moves != moved)
                 return;

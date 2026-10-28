@@ -92,15 +92,15 @@ public sealed class BoardGuide(ComponentCatalog components, StepActionCatalog st
             ## States
 
             A state is a JSON object:
-            - "id" (text, optional): its id, unique on the board across every list of states, such as "ask", which a handler's go names; without one, it is named by its place, such as states[2]. Give every state an id once the board uses "on", "go" or states inside states.
+            - "id" (text, optional): its id, unique on the board across every list of states, such as "ask", which a handler's go names; without one, it is named by its place, such as states[2]. Once the board uses "on" or states inside states, every state needs an id, and checking fails without one.
             - "title" (text, optional): its title, shown in the presentation's outline.
             - "notes" (text, optional): notes for whoever presents it, never shown on the board.
             - "camera" (a list, optional): what the state is about, which the camera frames; without one, the whole board. Each entry is a component id, such as "heart", a part of a component, such as "heart#2" or "heart#valve", or a rectangle of the board in board units, such as { "x": 100, "y": 80, "width": 300, "height": 200 }, with a width and height above 0. The camera fits them all together, with a small margin, and fades back the components outside them: a component stays in focus when it is named, when one of its parts is, or when it overlaps a rectangle.
             - "actions" (a list, optional): what happens when the state is entered, each a JSON object named by "do".
-            - "hold" (a number, optional): how long the state plays before the board moves on to the next state by itself, in milliseconds from 500 to 600000; without one, the board waits for the person. It never moves on while the person has paused the board or once they press, scroll or type on it.
+            - "hold" (a number, optional): how long the state plays before the board moves on to the next state by itself, in milliseconds from 500 to 600000; without one, the board waits for the person. It never moves on while the person has paused the board or once they press, scroll or type on it. A state with states inside it takes no hold; give one to the states inside it.
             - "on" (a list, optional): handlers saying what the state does when an event is raised while it, or a state inside it, is current; see States and events.
             - "states" (a list, optional): the states inside it. Entering it enters the first of them, and it is never current on its own.
-            - "wait" (true or false, optional): with true, Next does nothing while the state is current, so the reader moves on only by doing what a handler listens for; give such a state a handler with a go.
+            - "wait" (true or false, optional): with true, Next does nothing while the state is current, so the reader moves on only by doing what a handler listens for; give such a state a handler with a go. A state with states inside it takes no wait; give it to the states inside it.
               Example: { "id": "fill", "title": "Fill", "camera": ["heart"], "hold": 3000 }
               Example: { "id": "valve", "title": "The valve", "camera": ["heart#valve", { "x": 600, "y": 120, "width": 200, "height": 160 }] }
 
@@ -160,8 +160,9 @@ public sealed class BoardGuide(ComponentCatalog components, StepActionCatalog st
               and its handlers hear events raised in any of them. States nest at most {{StateSpec.MostDepth}} deep.
             - Back always returns the reader to the state they were in before, whatever the handlers say; no handler hears it.
             - The board keeps no answers: jumping straight to a state, or reloading on one, shows it as the lesson is
-              written, the states before it played in the default order with no events. Put on a state itself anything it
-              must always show.
+              written, the states before it played in the default order with no events. The state jumped to is entered as
+              Next would enter it, so its handlers for entered and for the done of its own actions run. Put on a state
+              itself anything it must always show. Back shows the state before as it was left, and raises nothing.
 
             A handler is a JSON object in a state's "on" or the board's "on":
             - "event" (text, required): the event it listens for, one of the events below.
@@ -236,7 +237,8 @@ public sealed class BoardGuide(ComponentCatalog components, StepActionCatalog st
 
             Every board is checked before anyone sees it: ids are unique, every id a piece points at is on the board, and each
             piece follows its own rules. For states and events, state ids and action ids are each unique on the board, every
-            go names a state, every handler's event is registered and its from names something that exists and raises that
+            state has an id once the board uses "on" or states inside states, wait and hold sit only on states without
+            states inside them, every go names a state, every handler's event is registered and its from names something that exists and raises that
             event, and a match follows its event's rules. Each problem comes back at its path, such as
             states[1].actions[0].components[0], written as a fix.
             """);

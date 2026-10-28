@@ -22,6 +22,8 @@
         var at = state is null ? -1 : order.Select(ordered => ordered.Name).ToList().IndexOf(state);
         // A state that waits holds Next until the reader clicks or answers, so its button is off too.
         var waits = at >= 0 && order[at].Spec.Wait == true;
+        // The last state has nowhere to go on to, unless a handler for next there goes somewhere.
+        var last = order.Count == 0 || (at == order.Count - 1 && !StatePath.Heard(board, state!).Any(heard => heard.Handler.Event == "next" && heard.Handler.Go is not null));
 
         <div class="stage">
             <Board @ref="view" @bind-Spec="board" @bind-Spec:after="Save" @bind-State="state" @bind-State:after="() => Live.Play(state, this)" @bind-Selection="selected" @bind-Tool="tool" @bind-Zoom="zoom" Raised="Raised" Shortcuts="shortcuts" Fill />
@@ -104,7 +106,7 @@
                     }
                 </select>
             </span>
-            <button class="tool" title="Next state" aria-label="Next state" disabled="@(at == order.Count - 1 || order.Count == 0 || waits)" @onclick="() => view!.Next()">
+            <button class="tool" title="Next state" aria-label="Next state" disabled="@(last || waits)" @onclick="() => view!.Next()">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
             </button>
         </nav>

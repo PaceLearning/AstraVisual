@@ -19,7 +19,8 @@ public sealed class LiveTools(LiveBoard live)
     {
         var board = _live.Board;
         var order = board is null ? [] : StateOrder.Find(board);
-        var playing = state is null ? null : order.FirstOrDefault(ordered => ordered.Name == state) ?? order.FirstOrDefault(ordered => ordered.Parents.Any(parent => (parent.Spec.Id ?? parent.Path) == state));
+        var jump = board is null ? [] : StatePath.Jump(board, state);
+        var playing = jump.Count == 0 ? null : jump[^1].State;
 
         if (state is not null && order.Count == 0)
             return $"There is no state '{state}'. The board has no states.";
@@ -27,8 +28,8 @@ public sealed class LiveTools(LiveBoard live)
         if (state is not null && playing is null)
             return $"There is no state '{state}'. The states to play are: {string.Join(", ", order.Select(ordered => ordered.Name))}.";
 
-        _live.Play(playing?.Name, null);
+        _live.Play(playing, null);
 
-        return playing is null ? "The whole board shows." : $"State {playing.Name} is playing.";
+        return playing is null ? "The whole board shows." : $"State {playing} is playing.";
     }
 }

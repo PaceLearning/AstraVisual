@@ -11,7 +11,7 @@ public sealed class BoardDeleter(ComponentCatalog componentsCatalog, StepActionC
     /// A copy of <paramref name="board"/> without the components in <paramref name="ids"/>. A component or step action
     /// that points at a deleted component loses that id, or is deleted too when it can't do without it, such as an
     /// arrow from it, whether the action is a state's or a handler's; a handler whose <c>from</c> is a deleted component
-    /// or one of its parts is deleted; and each state's camera, at every depth, loses the deleted ids and the parts of
+    /// or one of its parts is deleted, and so is a handler left with no actions and no go; and each state's camera, at every depth, loses the deleted ids and the parts of
     /// deleted components, framing the whole board once neither ids nor rectangles are left. The board given is left as
     /// it is.
     /// </summary>
@@ -41,10 +41,12 @@ public sealed class BoardDeleter(ComponentCatalog componentsCatalog, StepActionC
             .Select(action => stepActionsCatalog.Find(action) is { } registration ? registration.Without(action, deleted) : action)
             .OfType<StepActionSpec>()
             .ToList();
-        // A handler listening to a deleted component, or a part of one, can never hear anything, so it goes too.
+        // A handler listening to a deleted component, or a part of one, can never hear anything, so it goes too, and so
+        // does one whose actions all went with the components, when it has no go to do instead.
         Func<IReadOnlyList<HandlerSpec>?, IReadOnlyList<HandlerSpec>?> heard = handlers => handlers?
             .Where(handler => handler.From is not { } from || !deleted.Contains(Anchor.OnComponent.Parse(from).Id))
-            .Select(handler => handler with { Do = without(handler.Do) })
+            .Select(handler => handler with { Do = without(handler.Do) is { Count: > 0 } left ? left : null })
+            .Where(handler => handler.Do is not null || handler.Go is not null)
             .ToList();
 
         IReadOnlyList<StateSpec>? Kept(IReadOnlyList<StateSpec>? states)
