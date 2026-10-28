@@ -1,0 +1,164 @@
+@page "/lessons/programming"
+
+<Lesson Json="@Json" Subject="Programming" />
+
+@code {
+    // Binary search traced for one target: the code, the array with lo, mid and hi over it, the locals, the call stack
+    // and the output, then the same numbers as a linked list and as a search tree to show what the trick depends on.
+    private const string Json = """
+        {
+          "title": "Binary search, traced",
+          "canvas": { "width": 1400, "height": 840 },
+          "components": [
+            { "type": "text", "id": "heading", "at": { "x": 60, "y": 20 }, "size": { "width": 900, "height": 50 }, "text": "Binary search: throw away half of what is left, every round", "scale": "large", "align": "left" },
+            { "type": "code", "id": "search", "at": { "x": 60, "y": 90 }, "size": { "width": 440, "height": 300 }, "title": "search.py", "language": "python",
+              "code": "def search(a, target):\n    lo, hi = 0, len(a) - 1\n    while lo <= hi:\n        mid = (lo + hi) // 2\n        if a[mid] == target:\n            return mid\n        if a[mid] < target:\n            lo = mid + 1\n        else:\n            hi = mid - 1\n    return -1" },
+            { "type": "array", "id": "a", "at": { "x": 540, "y": 110 }, "size": { "width": 560, "height": 110 }, "items": [ "2", "5", "8", "12", "16", "23", "38", "56", "72", "91" ], "label": "a, sorted", "colour": "blue" },
+            { "type": "note", "id": "goal", "at": { "x": 1180, "y": 230 }, "size": { "width": 200, "height": 100 }, "text": "Find 23 and return its index.", "colour": "yellow" },
+            { "type": "vars", "id": "state", "at": { "x": 540, "y": 340 }, "size": { "width": 300, "height": 170 }, "label": "locals", "colour": "orange",
+              "items": [ { "name": "lo", "value": "" }, { "name": "hi", "value": "" }, { "name": "mid", "value": "" }, { "name": "target", "value": "23", "type": "int" } ] },
+            { "type": "calls", "id": "stack", "at": { "x": 880, "y": 340 }, "size": { "width": 220, "height": 170 }, "label": "call stack", "colour": "teal", "frames": [ { "name": "main" } ] },
+            { "type": "window", "id": "out", "at": { "x": 1120, "y": 340 }, "size": { "width": 280, "height": 170 }, "kind": "terminal", "title": "python", "body": "search(a, 23)" },
+            { "type": "callout", "id": "why", "at": { "x": 60, "y": 500 }, "size": { "width": 440, "height": 90 }, "kind": "tip", "text": "Every round throws away half of what is left, so ten items take at most four rounds, and a million take about twenty." },
+            { "type": "tree", "id": "bst", "at": { "x": 60, "y": 610 }, "size": { "width": 320, "height": 220 }, "label": "the same numbers as a search tree", "colour": "violet",
+              "root": { "value": "16", "children": [
+                { "value": "5", "children": [ { "value": "2" }, { "value": "8", "children": [ { "value": "12" } ] } ] },
+                { "value": "56", "children": [ { "value": "23", "children": [ { "value": "38" } ] }, { "value": "72", "children": [ { "value": "91" } ] } ] } ] } },
+            { "type": "chain", "id": "list", "at": { "x": 660, "y": 620 }, "size": { "width": 480, "height": 110 }, "items": [ "2", "5", "8", "12", "16", "23" ], "label": "the same numbers as a linked list", "colour": "green" }
+          ],
+          "steps": [
+            {
+              "title": "The problem",
+              "notes": "I'll start with the question: find 23 in this array and return its index. The one thing I need you to notice before any code runs is that the array is sorted. Binary search is useless on an unsorted array, and everything that follows depends on that.",
+              "camera": [ "heading", "search", "a", "goal" ],
+              "actions": [
+                { "do": "highlight", "components": [ "a" ] },
+                { "do": "pick", "component": "search", "positions": [ 1 ] },
+                { "do": "frames", "component": "stack", "frames": [ { "name": "main" } ] },
+                { "do": "popup", "at": "a", "text": "The array is sorted. That is the whole trick: if the middle is too small, nothing left of it can be the answer." }
+              ]
+            },
+            {
+              "title": "Call the function",
+              "notes": "Nothing happens until someone calls the function, and here main does, with the array and the target. The call stack on the right gets a new frame for search; it is where lo, hi and mid will live, and it disappears the moment search returns. The terminal is waiting for an answer.",
+              "camera": [ "search", "state", "stack", "out" ],
+              "actions": [
+                { "do": "pick", "component": "search", "positions": [ 1 ] },
+                { "do": "frames", "component": "stack", "frames": [ { "name": "main" }, { "name": "search", "vars": [ { "name": "target", "value": "23" } ] } ] },
+                { "do": "caption", "at": "stack", "text": "main calls search: a new frame holds its locals until it returns." }
+              ]
+            },
+            {
+              "title": "Set the bounds",
+              "notes": "Line 2 gives me two variables. lo is the first index that could still hold the target and hi is the last, so together they bracket the part of the array I have not ruled out. Right now that is everything, 0 to 9. Watch the pointers over the array and the table: they are two views of the same two numbers.",
+              "camera": [ "search", "a", "state" ],
+              "actions": [
+                { "do": "pick", "component": "search", "positions": [ 2 ] },
+                { "do": "pointer", "component": "a", "pointers": [ { "name": "lo", "index": 0 }, { "name": "hi", "index": 9 } ] },
+                { "do": "set", "component": "state", "values": [ { "name": "lo", "value": "0" }, { "name": "hi", "value": "9" } ] },
+                { "do": "frames", "component": "stack", "frames": [ { "name": "main" }, { "name": "search", "vars": [ { "name": "lo", "value": "0" }, { "name": "hi", "value": "9" } ] } ] },
+                { "do": "caption", "at": "state", "text": "lo and hi bracket the cells that could still hold 23: all ten of them, for now." }
+              ]
+            },
+            {
+              "title": "Pick the middle",
+              "notes": "Line 3 asks whether lo is still at or before hi; 0 is before 9, so the loop runs. Line 4 picks the middle: 0 plus 9 is 9, halved with integer division is 4, the half thrown away. The tinted cell is a[4], the first and only cell I will look at this round.",
+              "camera": [ "search", "a", "state" ],
+              "actions": [
+                { "do": "pick", "component": "search", "positions": [ 3, 4 ] },
+                { "do": "pointer", "component": "a", "pointers": [ { "name": "lo", "index": 0 }, { "name": "mid", "index": 4, "colour": "violet" }, { "name": "hi", "index": 9 } ] },
+                { "do": "set", "component": "state", "values": [ { "name": "lo", "value": "0" }, { "name": "hi", "value": "9" }, { "name": "mid", "value": "4" } ] },
+                { "do": "pick", "component": "a", "positions": [ 5 ] },
+                { "do": "frames", "component": "stack", "frames": [ { "name": "main" }, { "name": "search", "vars": [ { "name": "lo", "value": "0" }, { "name": "hi", "value": "9" }, { "name": "mid", "value": "4" } ] } ] },
+                { "do": "caption", "at": "state", "text": "(0 + 9) // 2 is 4. Integer division drops the half." }
+              ]
+            },
+            {
+              "title": "Compare",
+              "notes": "Two questions about one cell. Is a[4] the target? No, it is 16. Is it smaller than the target? Yes. Because the array is sorted, every cell to the left of 16 is smaller still, so one comparison has just ruled out five cells at once. That is the power I promised in step one.",
+              "camera": [ "search", "a", "state" ],
+              "actions": [
+                { "do": "pick", "component": "search", "positions": [ 5, 7 ] },
+                { "do": "pointer", "component": "a", "pointers": [ { "name": "lo", "index": 0 }, { "name": "mid", "index": 4, "colour": "violet" }, { "name": "hi", "index": 9 } ] },
+                { "do": "set", "component": "state", "values": [ { "name": "lo", "value": "0" }, { "name": "hi", "value": "9" }, { "name": "mid", "value": "4" } ] },
+                { "do": "pick", "component": "a", "positions": [ 5 ] },
+                { "do": "frames", "component": "stack", "frames": [ { "name": "main" }, { "name": "search", "vars": [ { "name": "lo", "value": "0" }, { "name": "hi", "value": "9" }, { "name": "mid", "value": "4" } ] } ] },
+                { "do": "caption", "at": "a", "text": "a[4] is 16. Not 23, and smaller, so 23 cannot be at mid or anywhere to its left." }
+              ]
+            },
+            {
+              "title": "Move lo up",
+              "notes": "Line 8 moves lo to mid plus 1, which is 5. Watch the pointer slide and the lo row flash in the table: the same change, two pictures. The tinted cells are the half I threw away. Five cells are left, from index 5 to 9, and the loop goes round again.",
+              "camera": [ "search", "a", "state" ],
+              "actions": [
+                { "do": "pick", "component": "search", "positions": [ 8 ] },
+                { "do": "pointer", "component": "a", "pointers": [ { "name": "lo", "index": 5 }, { "name": "hi", "index": 9 } ] },
+                { "do": "set", "component": "state", "values": [ { "name": "lo", "value": "5" }, { "name": "hi", "value": "9" }, { "name": "mid", "value": "4" } ] },
+                { "do": "pick", "component": "a", "positions": [ 1, 2, 3, 4, 5 ] },
+                { "do": "frames", "component": "stack", "frames": [ { "name": "main" }, { "name": "search", "vars": [ { "name": "lo", "value": "5" }, { "name": "hi", "value": "9" }, { "name": "mid", "value": "4" } ] } ] },
+                { "do": "popup", "at": "a", "text": "lo jumps to mid + 1. The tinted cells will never be looked at again." }
+              ]
+            },
+            {
+              "title": "Second round",
+              "notes": "The same lines run again with new numbers, and that is all a loop is. The middle of 5 and 9 is 7, and a[7] is 56, which is bigger than 23, so this time the else branch runs and hi drops to 6. Now only two cells are left, 5 and 6, and hi sits to the left of mid.",
+              "camera": [ "search", "a", "state" ],
+              "actions": [
+                { "do": "pick", "component": "search", "positions": [ 4, 7, 10 ] },
+                { "do": "pointer", "component": "a", "pointers": [ { "name": "lo", "index": 5 }, { "name": "mid", "index": 7, "colour": "violet" }, { "name": "hi", "index": 6 } ] },
+                { "do": "set", "component": "state", "values": [ { "name": "lo", "value": "5" }, { "name": "hi", "value": "6" }, { "name": "mid", "value": "7" } ] },
+                { "do": "pick", "component": "a", "positions": [ 8 ] },
+                { "do": "frames", "component": "stack", "frames": [ { "name": "main" }, { "name": "search", "vars": [ { "name": "lo", "value": "5" }, { "name": "hi", "value": "6" }, { "name": "mid", "value": "7" } ] } ] },
+                { "do": "caption", "at": "state", "text": "mid is (5 + 9) // 2, so 7. a[7] is 56, too big, so hi becomes mid - 1, which is 6." }
+              ]
+            },
+            {
+              "title": "Found",
+              "notes": "Round three. The middle of 5 and 6 is 5, and a[5] is 23: found. Line 6 returns mid straight out of the loop, so the while condition never gets to fail. The frame on the stack is tagged with what it is about to hand back.",
+              "camera": [ "search", "a", "state", "stack" ],
+              "actions": [
+                { "do": "pick", "component": "search", "positions": [ 4, 5, 6 ] },
+                { "do": "pointer", "component": "a", "pointers": [ { "name": "lo", "index": 5 }, { "name": "mid", "index": 5, "colour": "violet" }, { "name": "hi", "index": 6 } ] },
+                { "do": "set", "component": "state", "values": [ { "name": "lo", "value": "5" }, { "name": "hi", "value": "6" }, { "name": "mid", "value": "5" } ] },
+                { "do": "pick", "component": "a", "positions": [ 6 ] },
+                { "do": "glow", "components": [ "a" ], "colour": "green" },
+                { "do": "mark", "components": [ "state" ], "kind": "check" },
+                { "do": "frames", "component": "stack", "frames": [ { "name": "main" }, { "name": "search", "vars": [ { "name": "lo", "value": "5" }, { "name": "hi", "value": "6" }, { "name": "mid", "value": "5" } ], "returns": "5" } ] },
+                { "do": "caption", "at": "a", "text": "mid is (5 + 6) // 2, so 5, and a[5] is 23. Return 5." }
+              ]
+            },
+            {
+              "title": "The answer and the count",
+              "notes": "The frame for search is gone, main gets its 5, and the terminal prints it. Count the rounds: three, for ten items. A scan from the left would have taken six, and the gap grows fast, because halving a million items takes only about twenty rounds. That is the first taste of complexity, and we will come back to it.",
+              "camera": [ "search", "stack", "out", "why" ],
+              "actions": [
+                { "do": "pick", "component": "search", "positions": [ 6 ] },
+                { "do": "frames", "component": "stack", "frames": [ { "name": "main" } ] },
+                { "do": "print", "component": "out", "lines": [ "5" ] },
+                { "do": "highlight", "components": [ "why" ] },
+                { "do": "caption", "at": "out", "text": "Three rounds for ten items; about twenty for a million." }
+              ]
+            },
+            {
+              "title": "Why not a linked list",
+              "notes": "Binary search needs one more thing I have not said out loud: jumping straight to index 4 or 7 must be cheap. An array gives me that, a linked list does not. To reach 23 here, cur has to walk through every node before it, so the search is back to a scan. Sorted and indexable, both.",
+              "camera": [ "list", "a" ],
+              "actions": [
+                { "do": "pointer", "component": "list", "pointers": [ { "name": "cur", "index": 5 } ] },
+                { "do": "pick", "component": "list", "positions": [ 1, 2, 3, 4, 5, 6 ] },
+                { "do": "popup", "at": "list", "text": "There is no jumping to the middle. cur must walk every node, so the halving trick is lost." }
+              ]
+            },
+            {
+              "title": "The same idea, as a tree",
+              "notes": "Here are the same ten numbers arranged as a binary search tree: everything smaller than a node hangs to its left, everything bigger to its right. Looking for 23, I start at 16, go right to 56, go left to 23, and every step throws away a whole subtree. It is binary search with the halving built into the shape of the data.",
+              "camera": [ "bst" ],
+              "actions": [
+                { "do": "pick", "component": "bst", "positions": [ 1, 3, 6 ] },
+                { "do": "popup", "at": "bst", "text": "16, then 56, then 23: each node drops a whole subtree, the way each comparison dropped half the array." }
+              ]
+            }
+          ]
+        }
+        """;
+}

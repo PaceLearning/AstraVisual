@@ -1,0 +1,204 @@
+/* The lesson fills the window over a dotted background, as the studio does, and the board sits on it as a sheet. */
+.lesson {
+    --lesson-edge: color-mix(in srgb, var(--av-fg) 12%, transparent);
+    --lesson-shadow: 0 1px 2px color-mix(in srgb, var(--av-fg) 8%, transparent), 0 8px 24px color-mix(in srgb, var(--av-fg) 8%, transparent);
+    position: fixed;
+    inset: 0;
+    overflow: hidden;
+    background-color: var(--av-paper);
+    background-image: radial-gradient(var(--av-dot) 1px, transparent 1px);
+    background-size: 22px 22px;
+    color: var(--av-fg);
+    font-family: var(--av-sans);
+}
+
+/* The board fills the whole window under the panels, leaving the bottom to the teacher's panel. */
+.stage {
+    position: absolute;
+    inset: 0 0 150px 0;
+}
+
+/* The title shows in the header instead. */
+.stage ::deep .av-title {
+    display: none;
+}
+
+.stage ::deep .av-board {
+    box-shadow: 0 0 0 1px var(--lesson-edge), var(--lesson-shadow);
+}
+
+.panel {
+    position: absolute;
+    box-sizing: border-box;
+    border: 1px solid var(--lesson-edge);
+    border-radius: 12px;
+    background: var(--av-surface);
+    box-shadow: var(--lesson-shadow);
+}
+
+.brand {
+    top: 16px;
+    left: 16px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    height: 48px;
+    padding: 0 16px 0 14px;
+    font-size: 15px;
+}
+
+.logo {
+    width: 22px;
+    height: 22px;
+    fill: none;
+    stroke: var(--av-accent);
+    stroke-width: 2;
+    stroke-linecap: round;
+}
+
+.logo circle {
+    fill: var(--av-accent);
+    stroke: none;
+}
+
+.title {
+    padding-left: 10px;
+    border-left: 1px solid var(--lesson-edge);
+    color: var(--av-muted);
+    font-family: var(--av-hand);
+    font-size: 18px;
+}
+
+/* The teacher's panel: the step's title and notes between the two arrows, wide enough to read as a paragraph. */
+.teacher {
+    left: 50%;
+    bottom: 16px;
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: min(920px, calc(100% - 32px));
+    min-height: 118px;
+    padding: 12px 10px;
+}
+
+.arrow {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    border: none;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--av-fg);
+    cursor: pointer;
+}
+
+.arrow svg {
+    width: 22px;
+    height: 22px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.arrow:hover:not(:disabled) {
+    background: var(--av-accent-soft);
+    color: var(--av-accent);
+}
+
+.arrow:disabled {
+    color: var(--av-ink-soft);
+    cursor: default;
+}
+
+.where {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    padding: 0 8px;
+}
+
+.where small {
+    color: var(--av-muted);
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+}
+
+.where strong {
+    font-family: var(--av-hand);
+    font-size: 20px;
+    font-weight: normal;
+}
+
+.notes {
+    margin: 2px 0 0;
+    font-size: 16px;
+    line-height: 1.5;
+}
+
+/* What the checker found, in the middle of the window, since there is no board to show. */
+.problems {
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: min(720px, calc(100% - 32px));
+    max-height: calc(100% - 32px);
+    overflow: auto;
+    margin: 0;
+    padding: 16px 24px;
+    border-color: var(--av-palette-red);
+}
+
+.problems h2 {
+    margin: 0 0 8px;
+    font-family: var(--av-hand);
+    font-size: 22px;
+    font-weight: normal;
+    color: var(--av-palette-red);
+}
+
+.problems ul {
+    margin: 0;
+    padding-left: 20px;
+    font-size: 14px;
+    line-height: 1.5;
+}
+
+.problems code {
+    margin-right: 6px;
+    font-family: var(--av-mono);
+    color: var(--av-accent);
+}
+
+/* What the linter found, folded up in the top right corner so the author sees it and a learner can ignore it. */
+.warnings {
+    top: 16px;
+    right: 16px;
+    width: min(420px, calc(100% - 32px));
+    max-height: calc(100% - 200px);
+    overflow: auto;
+    padding: 8px 14px;
+    border-color: var(--av-palette-orange);
+    font-size: 13px;
+}
+
+.warnings summary {
+    color: var(--av-palette-orange);
+    font-family: var(--av-hand);
+    font-size: 16px;
+    cursor: pointer;
+}
+
+.warnings ul {
+    margin: 8px 0 4px;
+    padding-left: 18px;
+    line-height: 1.45;
+}

@@ -1,0 +1,162 @@
+@page "/lessons/biology"
+
+<Lesson Json="@Json" Subject="Biology" />
+
+@code {
+    // Crossing the membrane: a cell, then four rows of traffic across a membrane (oxygen, glucose, water, sodium), the
+    // one rule under them, and where the channel proteins come from, down to a cross of two carriers of a broken one.
+    private const string Json = """
+        {
+          "title": "Crossing the membrane",
+          "canvas": { "width": 1400, "height": 900 },
+          "components": [
+            { "type": "text", "id": "heading", "at": { "x": 60, "y": 20 }, "size": { "width": 960, "height": 50 }, "text": "Crossing the membrane: downhill is free, uphill costs ATP", "scale": "large", "align": "left" },
+            { "type": "text", "id": "outside", "at": { "x": 100, "y": 90 }, "size": { "width": 200, "height": 40 }, "text": "Outside the cell", "colour": "gray" },
+            { "type": "text", "id": "inside", "at": { "x": 560, "y": 90 }, "size": { "width": 200, "height": 40 }, "text": "Inside the cell", "colour": "gray" },
+            { "type": "membrane", "id": "membrane", "at": { "x": 400, "y": 140 }, "size": { "width": 80, "height": 460 }, "colour": "yellow", "label": "membrane",
+              "channels": [ { "kind": "channel", "label": "glucose channel" }, { "kind": "pump", "label": "sodium pump" } ] },
+            { "type": "crowd", "id": "o2out", "at": { "x": 100, "y": 150 }, "size": { "width": 200, "height": 100 }, "count": 12, "label": "oxygen", "colour": "red" },
+            { "type": "crowd", "id": "o2in", "at": { "x": 560, "y": 150 }, "size": { "width": 200, "height": 100 }, "count": 2, "label": "oxygen", "colour": "red" },
+            { "type": "crowd", "id": "o2one", "at": { "x": 330, "y": 175 }, "size": { "width": 50, "height": 50 }, "count": 1, "colour": "red" },
+            { "type": "crowd", "id": "glucose", "at": { "x": 240, "y": 258 }, "size": { "width": 50, "height": 50 }, "count": 1, "shape": "molecule", "colour": "green" },
+            { "type": "crowd", "id": "waterout", "at": { "x": 100, "y": 350 }, "size": { "width": 200, "height": 90 }, "count": 10, "label": "water", "colour": "blue" },
+            { "type": "crowd", "id": "waterin", "at": { "x": 560, "y": 350 }, "size": { "width": 200, "height": 90 }, "count": 4, "label": "water", "colour": "blue" },
+            { "type": "crowd", "id": "naone", "at": { "x": 500, "y": 422 }, "size": { "width": 50, "height": 50 }, "count": 1, "shape": "ion", "charge": "+", "colour": "violet" },
+            { "type": "crowd", "id": "naout", "at": { "x": 100, "y": 480 }, "size": { "width": 200, "height": 100 }, "count": 10, "shape": "ion", "charge": "+", "label": "Na+", "colour": "violet" },
+            { "type": "crowd", "id": "nain", "at": { "x": 560, "y": 480 }, "size": { "width": 200, "height": 100 }, "count": 3, "shape": "ion", "charge": "+", "label": "Na+", "colour": "violet" },
+            { "type": "cell", "id": "cellpic", "at": { "x": 1040, "y": 110 }, "size": { "width": 320, "height": 240 }, "kind": "animal", "parts": [ "membrane", "cytoplasm", "nucleus", "mitochondrion", "ribosome" ], "label": "an animal cell", "colour": "pink" },
+            { "type": "list", "id": "ways", "at": { "x": 1040, "y": 380 }, "size": { "width": 240, "height": 150 }, "title": "Ways across", "items": [ "Diffusion", "Osmosis", "Facilitated diffusion", "Active transport" ], "colour": "teal" },
+            { "type": "counter", "id": "atp", "at": { "x": 1120, "y": 560 }, "size": { "width": 200, "height": 120 }, "value": 0, "unit": "ATP", "label": "energy spent", "colour": "orange" },
+            { "type": "dna", "id": "gene", "at": { "x": 100, "y": 660 }, "size": { "width": 430, "height": 110 }, "sequence": "ATGGCATTCGAA", "codons": true, "label": "the start of a channel's gene", "colour": "violet" },
+            { "type": "punnett", "id": "cross", "at": { "x": 560, "y": 640 }, "size": { "width": 260, "height": 260 }, "top": [ "F", "f" ], "side": [ "F", "f" ], "topLabel": "Father Ff", "sideLabel": "Mother Ff", "colour": "teal" }
+          ],
+          "steps": [
+            {
+              "title": "Every cell is wrapped",
+              "notes": "I'll start with the cell itself. Everything inside it, the cytoplasm, the nucleus, the mitochondria, is wrapped in one thin membrane, and every molecule the cell eats, breathes or throws away has to cross it. This lesson is about how that crossing works.",
+              "camera": [ "heading", "cellpic" ],
+              "actions": [
+                { "do": "pick", "component": "cellpic", "positions": [ 1 ] },
+                { "do": "point", "at": "cellpic", "text": "the membrane" }
+              ]
+            },
+            {
+              "title": "One wall, two sides",
+              "notes": "The wall between the two sides is a bilayer: two rows of phospholipids with their water loving heads facing out and their water hating tails tucked inside. That fatty middle is the whole secret. A small uncharged molecule can slip through it, and most other things cannot, so the membrane chooses what passes.",
+              "camera": [ "outside", "membrane", "inside" ],
+              "actions": [
+                { "do": "highlight", "components": [ "membrane" ] },
+                { "do": "popup", "at": "inside", "text": "Two layers of fat: heads that like water face out, tails that hate it face in. Small uncharged things slip through." }
+              ]
+            },
+            {
+              "title": "More here than there",
+              "notes": "Outside the cell there are twelve oxygen molecules, inside only two. That difference has a name, a concentration gradient, and it sounds grander than it is: one place is more crowded than the other. Nothing else is needed for what happens next.",
+              "camera": [ "o2out", "membrane", "o2in" ],
+              "actions": [
+                { "do": "highlight", "components": [ "o2out", "o2in" ] },
+                { "do": "caption", "at": "o2out", "text": "12 oxygen" },
+                { "do": "caption", "at": "o2in", "text": "2 oxygen" },
+                { "do": "popup", "at": "o2in", "text": "A concentration gradient is only a difference in crowding between two places." }
+              ]
+            },
+            {
+              "title": "Diffusion",
+              "notes": "Oxygen is small and uncharged, so it slips straight through the fatty middle. Each molecule wanders at random, but more of them start on the crowded side, so more cross from left to right than from right to left. The net flow stops when the two sides match, not when the outside is empty, and the cell pays nothing for it.",
+              "camera": [ "o2out", "membrane", "o2in", "ways" ],
+              "actions": [
+                { "do": "count", "component": "o2out", "value": 7 },
+                { "do": "count", "component": "o2in", "value": 7 },
+                { "do": "move", "component": "o2one", "to": { "x": 500, "y": 175 }, "seconds": 2, "repeat": true },
+                { "do": "pick", "component": "ways", "positions": [ 1 ] },
+                { "do": "popup", "at": "o2in", "text": "No energy is spent. Random jostling carries more across from the crowded side than come back, until both sides match." }
+              ]
+            },
+            {
+              "title": "Osmosis",
+              "notes": "Water does exactly the same thing, and when water does it we give it its own name, osmosis. The side with more dissolved stuff has less room for water in it, so water drifts toward the saltier side until the crowding matches. Nothing new is happening here, only diffusion with water as the traveller.",
+              "camera": [ "waterout", "membrane", "waterin", "ways" ],
+              "actions": [
+                { "do": "count", "component": "waterout", "value": 7 },
+                { "do": "count", "component": "waterin", "value": 7 },
+                { "do": "pick", "component": "ways", "positions": [ 2 ] },
+                { "do": "popup", "at": "waterin", "text": "Water diffuses too. Where more is dissolved, less of the space is water, so water moves there. That is osmosis." }
+              ]
+            },
+            {
+              "title": "Too big to slip through",
+              "notes": "Glucose would love to diffuse in; the cell burns it, so the inside is nearly empty of it and the gradient points inward. But glucose is big and covered in charges that cling to water, and the fatty middle of the membrane turns it away. Downhill, and still stuck at the door.",
+              "camera": [ "outside", "glucose", "membrane" ],
+              "actions": [
+                { "do": "shake", "components": [ "glucose" ] },
+                { "do": "mark", "components": [ "glucose" ], "kind": "cross" },
+                { "do": "point", "at": "glucose", "text": "large and polar: refused" }
+              ]
+            },
+            {
+              "title": "A door in the wall",
+              "notes": "The answer is a protein set into the membrane with a tunnel through it that fits glucose and nothing else. Watch the molecule go through. It is still moving down its gradient, so the cell still pays nothing; the channel changes what can cross, never which way it goes. That is facilitated diffusion.",
+              "camera": [ "glucose", "membrane", "inside", "ways" ],
+              "actions": [
+                { "do": "pick", "component": "membrane", "positions": [ 1 ] },
+                { "do": "move", "component": "glucose", "to": { "x": 520, "y": 258 }, "seconds": 2 },
+                { "do": "pick", "component": "ways", "positions": [ 3 ] },
+                { "do": "point", "at": "ways", "text": "still downhill, still free" }
+              ]
+            },
+            {
+              "title": "Uphill costs energy",
+              "notes": "Now a sodium ion goes the wrong way: from the side with three to the side with ten, uphill against its gradient. Nothing drifts uphill on its own, so this protein is a pump, and every cycle burns one ATP. This is the only kind of crossing that costs energy, and it is why a cell needs ATP every second of its life.",
+              "camera": [ "naout", "membrane", "nain", "naone", "atp", "ways" ],
+              "actions": [
+                { "do": "pick", "component": "membrane", "positions": [ 2 ] },
+                { "do": "move", "component": "naone", "to": { "x": 260, "y": 410 }, "seconds": 2 },
+                { "do": "count", "component": "atp", "value": 1 },
+                { "do": "pick", "component": "ways", "positions": [ 4 ] },
+                { "do": "caption", "at": "atp", "text": "One ATP per cycle, against the gradient: active transport." }
+              ]
+            },
+            {
+              "title": "One rule",
+              "notes": "That is the whole lesson in one line. Diffusion, osmosis and facilitated diffusion all run downhill, from crowded to less crowded, and cost nothing. Only active transport runs uphill, and only it needs ATP. When you meet a new kind of transport, ask which way the gradient points and you will know whether energy is involved.",
+              "camera": [ "outside", "inside", "membrane", "o2out", "nain", "ways", "atp" ],
+              "actions": [
+                { "do": "pick", "component": "ways", "positions": [ 1, 2, 3, 4 ] },
+                { "do": "highlight", "components": [ "membrane", "ways" ] },
+                { "do": "banner", "at": { "x": 860, "y": 720 }, "text": "Downhill is free. Uphill costs ATP." }
+              ]
+            },
+            {
+              "title": "The door is written in a gene",
+              "notes": "Where does a channel protein come from? From a gene in the nucleus. Here is the start of one, read in codons of three bases: ATG is the start signal, and from there the ladder opens so the strand can be copied and sent out to be built into protein. The membrane's doors are all written down in DNA.",
+              "camera": [ "gene", "cellpic" ],
+              "actions": [
+                { "do": "pick", "component": "cellpic", "positions": [ 3 ] },
+                { "do": "unzip", "component": "gene", "from": 4 },
+                { "do": "pick", "component": "gene", "positions": [ 1, 2, 3 ] },
+                { "do": "caption", "at": "gene", "text": "The ladder opens past the start codon so the recipe for the channel protein can be read." }
+              ]
+            },
+            {
+              "title": "When the gene is broken",
+              "notes": "One real channel, the chloride channel called CFTR, comes in a working form F and a broken form f. A person with one of each is a carrier: the working copy is enough, so they are healthy. Here two carriers have children, and I am filling the Punnett square one box at a time.",
+              "camera": [ "cross" ],
+              "actions": [
+                { "do": "pick", "component": "cross", "positions": [ 1, 2, 3 ] },
+                { "do": "popup", "at": "cross", "text": "F is a working copy and f a broken one. Two carriers, Ff and Ff, look healthy themselves." }
+              ]
+            },
+            {
+              "title": "One child in four",
+              "notes": "The last box is ff, two broken copies and no working channel at all. Chloride cannot cross, water follows it, and the mucus on the lungs and gut turns thick: that is cystic fibrosis, and it happens to one child in four from this cross. Everything in this lesson, from gradients to doors to genes, meets in that one square.",
+              "camera": [ "cross" ],
+              "actions": [
+                { "do": "pick", "component": "cross", "positions": [ 1, 2, 3, 4 ] },
+                { "do": "glow", "components": [ "cross" ], "colour": "red" },
+                { "do": "popup", "at": "cross", "text": "ff: no working channel. Salt and water stop crossing properly and mucus thickens. That is cystic fibrosis." }
+              ]
+            }
+          ]
+        }
+        """;
+}
