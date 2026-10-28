@@ -1,0 +1,38 @@
+.image {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    height: 100%;
+    margin: 0;
+    font-family: var(--av-hand);
+}
+
+/* The picture takes what the caption leaves, in a thin frame in the board's ink. */
+.picture {
+    flex: 1;
+    min-height: 0;
+    width: 100%;
+    border: 2px solid var(--av-ink);
+    border-radius: 8px;
+    box-sizing: border-box;
+    background: var(--av-surface);
+    object-fit: contain;
+    user-select: none;
+}
+
+.cover {
+    object-fit: cover;
+}
+
+.emphasized .picture {
+    border-color: var(--av-accent);
+}
+
+.caption {
+    font-size: 14px;
+    color: var(--av-muted);
+    text-align: center;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}

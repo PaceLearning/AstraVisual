@@ -1,0 +1,201 @@
+.lattice {
+    position: relative;
+    height: 100%;
+    color: var(--av-fg);
+    font-family: var(--av-hand);
+}
+
+.field {
+    position: absolute;
+    left: 10px;
+    top: 10px;
+}
+
+.ion {
+    position: absolute;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    box-sizing: border-box;
+    transition: left 0.8s ease-in-out, top 0.8s ease-in-out, scale 0.8s ease-in-out, box-shadow 0.3s ease;
+    animation-timing-function: ease-in-out;
+    animation-iteration-count: infinite;
+}
+
+.cation {
+    border: 1.5px solid var(--cation);
+    background: var(--cation-fill);
+}
+
+.anion {
+    border: 1.5px solid var(--anion);
+    background: var(--anion-fill);
+}
+
+.sign {
+    line-height: 1;
+    color: var(--av-fg);
+    user-select: none;
+}
+
+.ion.picked {
+    box-shadow: 0 0 0 3px var(--av-accent);
+    z-index: 1;
+}
+
+.ion.picked .sign {
+    color: var(--av-accent);
+}
+
+.solid {
+    animation-name: jiggle;
+}
+
+.liquid {
+    animation-name: drift;
+}
+
+.gas {
+    animation-name: fly;
+    animation-timing-function: linear;
+    offset-rotate: 0deg;
+}
+
+/* At rest, and at level 0, the ions stay in place. */
+.still {
+    animation: none;
+}
+
+/* An ion shivers about its place; the amplitude comes inline. */
+@keyframes jiggle {
+    0%, 100% {
+        translate: 0 0;
+    }
+
+    25% {
+        translate: var(--ax) var(--ay);
+    }
+
+    50% {
+        translate: calc(-1 * var(--ay)) var(--ax);
+    }
+
+    75% {
+        translate: calc(-1 * var(--ax)) calc(-1 * var(--ay));
+    }
+}
+
+@keyframes drift {
+    0%, 100% {
+        translate: 0 0;
+    }
+
+    33% {
+        translate: var(--ax) var(--ay);
+    }
+
+    66% {
+        translate: var(--bx) var(--by);
+    }
+}
+
+@keyframes fly {
+    from {
+        offset-distance: 0%;
+    }
+
+    to {
+        offset-distance: 100%;
+    }
+}
+
+/* The pulls on a picked ion, drawn over the grid. */
+.pulls {
+    position: absolute;
+    left: 0;
+    top: 0;
+    overflow: visible;
+    pointer-events: none;
+    z-index: 2;
+    animation: show 0.4s ease;
+}
+
+.pulls line {
+    stroke: var(--av-accent);
+    stroke-width: 2;
+    stroke-linecap: round;
+}
+
+.pulls polygon {
+    fill: var(--av-accent);
+}
+
+@keyframes show {
+    from {
+        opacity: 0;
+    }
+}
+
+.surface {
+    position: absolute;
+    left: 0;
+    right: 0;
+    border-top: 1.5px dashed var(--av-muted);
+    opacity: 0;
+    transition: opacity 0.8s ease;
+}
+
+.surface.shown {
+    opacity: 1;
+}
+
+/* The thermometer stands at the right edge while a step heats the lattice, red at the top, filled to the level. */
+.thermometer {
+    position: absolute;
+    right: 2px;
+    top: 10px;
+    width: 8px;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    border: 1.5px solid var(--av-fg);
+    border-top: 4px solid var(--av-palette-red);
+    border-radius: 5px;
+    background: var(--av-surface);
+    box-sizing: border-box;
+    overflow: hidden;
+}
+
+.mercury {
+    background: var(--av-palette-red);
+    transition: height 0.6s ease;
+}
+
+.label {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 4px;
+    text-align: center;
+    color: var(--av-muted);
+    font-size: 14px;
+}
+
+.emphasized .label {
+    color: var(--av-accent);
+}
+
+.typing {
+    position: absolute;
+    left: 10%;
+    right: 10%;
+    bottom: 2px;
+    border: none;
+    border-bottom: 1.5px dashed var(--av-accent);
+    outline: none;
+    background: transparent;
+    color: inherit;
+    font-family: inherit;
+    font-size: 14px;
+    text-align: center;
+}

@@ -1,0 +1,218 @@
+@page "/lessons/weather-api"
+
+<Lesson Json="@Json" Subject="Programming" />
+
+@code {
+    // The menu lesson made technical: a weather app on a phone (the client) asks a server for today's weather over the
+    // internet. The request is text, the response is a status code and JSON, the docs are the menu, and a key, an error
+    // code and a round trip time are what a real call adds to the restaurant.
+    private const string Json = """
+        {
+          "title": "How a weather app gets the weather",
+          "canvas": { "width": 1300, "height": 980 },
+          "components": [
+            { "type": "text", "id": "heading", "at": { "x": 40, "y": 20 }, "size": { "width": 700, "height": 70 }, "text": "How a weather app gets the weather", "scale": "huge", "align": "left" },
+            { "type": "callout", "id": "rule", "at": { "x": 940, "y": 25 }, "size": { "width": 320, "height": 100 }, "kind": "warning", "text": "Same rule as the menu: ask only for what the docs offer, the way the docs say." },
+
+            { "type": "person", "id": "maya", "at": { "x": 60, "y": 170 }, "name": "Maya", "role": "wants the weather", "colour": "pink" },
+            { "type": "window", "id": "phone", "at": { "x": 220, "y": 140 }, "size": { "width": 220, "height": 330 }, "kind": "phone", "title": "Weather", "body": "Madrid\n\nToday: ?" },
+            { "type": "sticker", "id": "packet", "at": { "x": 470, "y": 110 }, "size": { "width": 60, "height": 60 }, "emoji": "📨" },
+            { "type": "icon", "id": "net", "at": { "x": 560, "y": 220 }, "icon": "globe", "label": "the internet", "colour": "teal" },
+
+            { "type": "frame", "id": "server", "at": { "x": 760, "y": 140 }, "size": { "width": 500, "height": 330 }, "label": "The weather server: the inside", "colour": "gray" },
+            { "type": "icon", "id": "api", "at": { "x": 800, "y": 180 }, "icon": "server", "label": "API program", "colour": "blue" },
+            { "type": "database", "id": "readings", "at": { "x": 980, "y": 180 }, "label": "Readings", "detail": "every city, every hour", "colour": "violet" },
+            { "type": "icon", "id": "stations", "at": { "x": 800, "y": 320 }, "icon": "cloud", "label": "Weather stations", "colour": "teal" },
+            { "type": "icon", "id": "gate", "at": { "x": 1130, "y": 335 }, "icon": "lock", "label": "Checks the key", "colour": "orange" },
+
+            { "type": "arrow", "id": "request", "from": "phone", "to": { "x": 760, "y": 220 }, "via": { "x": 600, "y": 170 }, "label": "GET /today?city=Madrid" },
+            { "type": "arrow", "id": "response", "from": { "x": 760, "y": 400 }, "to": "phone", "via": { "x": 600, "y": 430 }, "label": "200 OK + JSON", "colour": "green" },
+
+            { "type": "code", "id": "req", "at": { "x": 40, "y": 600 }, "size": { "width": 400, "height": 170 }, "title": "the request, as text", "language": "http", "code": "GET /today?city=Madrid HTTP/1.1\nHost: api.weather.example\nAccept: application/json\nX-Api-Key: abc123" },
+            { "type": "code", "id": "res", "at": { "x": 470, "y": 600 }, "size": { "width": 380, "height": 170 }, "title": "the response, as text", "language": "http", "code": "HTTP/1.1 200 OK\n{\n  \"city\": \"Madrid\",\n  \"sky\": \"sunny\",\n  \"temp_c\": 21\n}" },
+            { "type": "table", "id": "codes", "at": { "x": 880, "y": 600 }, "size": { "width": 380, "height": 180 }, "columns": ["Code", "What it means"], "rows": [["200", "OK, here is your answer"], ["404", "No such thing here"], ["401", "Who are you? Needs a key"], ["500", "The server broke, not you"]] },
+
+            { "type": "window", "id": "docs", "at": { "x": 40, "y": 810 }, "size": { "width": 400, "height": 150 }, "kind": "browser", "title": "api.weather.example/docs", "body": "GET /today?city=<name>\nGives back: city, sky, temp_c\nNeeds: your API key in X-Api-Key" },
+            { "type": "callout", "id": "never", "at": { "x": 470, "y": 820 }, "size": { "width": 380, "height": 110 }, "kind": "tip", "text": "The app never works out the weather. It asks, waits, and shows what it gets." },
+            { "type": "counter", "id": "latency", "at": { "x": 880, "y": 810 }, "size": { "width": 200, "height": 130 }, "value": 0, "unit": "ms", "label": "one round trip", "colour": "teal" },
+            { "type": "tag", "id": "v1", "at": { "x": 1120, "y": 850 }, "size": { "width": 120, "height": 36 }, "text": "menu v1", "colour": "violet" }
+          ],
+          "steps": [
+            {
+              "title": "Maya opens the app",
+              "notes": "Same story as the restaurant, one level closer to the machine. Maya taps the weather app and it shows a question mark, because a phone has no idea what the sky is doing. It has to ask someone who knows, and that someone is a computer far away.",
+              "camera": ["maya", "phone", "net"],
+              "actions": [
+                { "do": "hide", "components": ["packet"] },
+                { "do": "pulse", "components": ["maya"] },
+                { "do": "highlight", "components": ["phone"] },
+                { "do": "popup", "at": { "x": 470, "y": 480 }, "text": "Maya taps Weather. The app shows nothing yet, because a phone does not know the sky. It has to ask." }
+              ]
+            },
+            {
+              "title": "Client and server",
+              "notes": "Two names you will hear forever. The client is the thing that asks: here, the app on the phone. The server is the computer that answers, sitting in a building somewhere with the readings. Between them is the internet, which only carries messages back and forth.",
+              "camera": ["phone", "net", "server"],
+              "actions": [
+                { "do": "hide", "components": ["packet"] },
+                { "do": "number", "at": "phone", "value": 1 },
+                { "do": "number", "at": "server", "value": 2 },
+                { "do": "highlight", "components": ["phone", "server"] },
+                { "do": "caption", "at": "phone", "text": "The client: the thing that asks. Here, an app on a phone." },
+                { "do": "popup", "at": { "x": 470, "y": 480 }, "text": "The server is the computer that answers. The internet in between only carries the messages." }
+              ]
+            },
+            {
+              "title": "Where does the app ask?",
+              "notes": "The app's programmer did not guess. The server's team wrote down its menu, the documentation: which addresses exist, what to send, and what comes back. One line says GET /today with a city, and promises three values in return. That page is the whole agreement between the two sides.",
+              "camera": ["docs", "phone", "never"],
+              "actions": [
+                { "do": "hide", "components": ["packet"] },
+                { "do": "appear", "components": ["docs"] },
+                { "do": "highlight", "components": ["docs"] },
+                { "do": "glow", "components": ["docs"], "colour": "blue" },
+                { "do": "type", "components": ["docs"] },
+                { "do": "popup", "at": { "x": 470, "y": 480 }, "text": "The docs are the menu: which addresses exist, what to send, and what comes back." }
+              ]
+            },
+            {
+              "title": "The request is just text",
+              "notes": "Here is the request the app sends, every character of it. GET means give me. /today is the thing on the menu. city=Madrid is the detail, like saying how many pancakes. The second line says which server, and the third says please answer in JSON. There is nothing hidden: a request is a few lines of text.",
+              "camera": ["phone", "request", "server", "req"],
+              "actions": [
+                { "do": "hide", "components": ["packet"] },
+                { "do": "highlight", "components": ["request", "req"] },
+                { "do": "type", "components": ["req"] },
+                { "do": "pick", "component": "req", "positions": [1] },
+                { "do": "popup", "at": { "x": 470, "y": 480 }, "text": "GET means give me. /today is the item. city=Madrid is the detail. A request is a few lines of text." }
+              ]
+            },
+            {
+              "title": "Through the internet",
+              "notes": "Those lines are turned into bytes and sent to the server's address, hopping from the phone to a mast to a few cables to a building far away. The globe in the middle is all of that. The app does not care how, any more than you care which road the waiter walks.",
+              "camera": ["phone", "net", "server", "packet"],
+              "actions": [
+                { "do": "appear", "components": ["packet"] },
+                { "do": "move", "component": "packet", "to": { "x": 700, "y": 190 }, "via": [ { "x": 580, "y": 120 } ], "seconds": 2.5 },
+                { "do": "spin", "components": ["net"] },
+                { "do": "highlight", "components": ["net", "request"] },
+                { "do": "popup", "at": { "x": 470, "y": 480 }, "text": "The request travels as bytes to the server's address. The app does not care which road it takes." }
+              ]
+            },
+            {
+              "title": "The server does the work",
+              "notes": "Inside the building an API program reads the request, checks the key, looks up Madrid in the store of readings that the weather stations fill every hour, and builds an answer. This is the kitchen. The app never sees a single part of it, and tomorrow it could all be rebuilt.",
+              "camera": ["server", "api", "readings", "stations", "gate"],
+              "actions": [
+                { "do": "hide", "components": ["packet"] },
+                { "do": "highlight", "components": ["api", "readings"] },
+                { "do": "pulse", "components": ["api"] },
+                { "do": "glow", "components": ["server"], "colour": "orange" },
+                { "do": "mark", "components": ["gate"], "kind": "check" },
+                { "do": "popup", "at": { "x": 470, "y": 480 }, "text": "The API program checks the key, looks up Madrid in the readings and builds an answer. The kitchen." }
+              ]
+            },
+            {
+              "title": "The response is text too",
+              "notes": "Back comes the answer, also as text. The first line is the status: 200 OK means here is what you asked for. Then the data, written as JSON: names and values inside braces. Those three names, city, sky and temp_c, are exactly the ones the docs promised.",
+              "camera": ["server", "response", "phone", "res"],
+              "actions": [
+                { "do": "hide", "components": ["packet"] },
+                { "do": "highlight", "components": ["response", "res"] },
+                { "do": "type", "components": ["res"] },
+                { "do": "pick", "component": "res", "positions": [1] },
+                { "do": "popup", "at": { "x": 470, "y": 480 }, "text": "200 OK is the status: here is your answer. Under it, the data as JSON, with the names the docs promised." }
+              ]
+            },
+            {
+              "title": "JSON: labels and values",
+              "notes": "JSON is nothing more than labels and values inside braces, written so that both a person and a program can read them. The app does not search the text for the word sunny; it asks for the value labelled sky. That is why the names in the docs matter so much.",
+              "camera": ["res", "docs"],
+              "actions": [
+                { "do": "hide", "components": ["packet"] },
+                { "do": "highlight", "components": ["res"] },
+                { "do": "pick", "component": "res", "positions": [3, 4, 5] },
+                { "do": "glow", "components": ["res"], "colour": "green" },
+                { "do": "popup", "at": { "x": 470, "y": 480 }, "text": "Labels and values in braces. The app reads the value labelled sky; it never hunts through the text." }
+              ]
+            },
+            {
+              "title": "The app shows it",
+              "notes": "The app takes temp_c and sky out of the JSON and draws them on the screen. Notice what it did not do: it did not measure anything, predict anything or store anything. It asked, it waited, it showed. That is almost every app you own.",
+              "camera": ["maya", "phone", "never"],
+              "actions": [
+                { "do": "hide", "components": ["packet"] },
+                { "do": "highlight", "components": ["phone"] },
+                { "do": "print", "component": "phone", "lines": ["Sunny", "21 C", "", "Updated just now"] },
+                { "do": "mark", "components": ["maya"], "kind": "check" },
+                { "do": "highlight", "components": ["never"] },
+                { "do": "popup", "at": { "x": 470, "y": 480 }, "text": "The app draws temp_c and sky. It measured nothing and predicted nothing. It asked, waited and showed." }
+              ]
+            },
+            {
+              "title": "When the answer is no",
+              "notes": "Ask for city=Atlantis and the status is 404: no such thing. Forget the key and it is 401: who are you? If the server itself falls over it is 500, and that one is not your fault. A good app reads the number and tells Maya something honest instead of showing a blank.",
+              "camera": ["codes", "phone"],
+              "actions": [
+                { "do": "hide", "components": ["packet"] },
+                { "do": "highlight", "components": ["codes"] },
+                { "do": "pick", "component": "codes", "positions": [2, 3, 4] },
+                { "do": "shake", "components": ["phone"] },
+                { "do": "mark", "components": ["phone"], "kind": "cross" },
+                { "do": "popup", "at": { "x": 470, "y": 480 }, "text": "city=Atlantis gets 404. No key gets 401. A broken server gets 500. Each one is a clear no." }
+              ]
+            },
+            {
+              "title": "Who may ask: the key",
+              "notes": "One thing the restaurant did not have. Most servers want a key, a long password that belongs to the app, sent in the request. With it the server knows who is asking, can count how often, and can say no to strangers. The docs tell you where the key goes; here it is the last line.",
+              "camera": ["req", "docs", "gate"],
+              "actions": [
+                { "do": "hide", "components": ["packet"] },
+                { "do": "highlight", "components": ["req", "gate"] },
+                { "do": "pick", "component": "req", "positions": [4] },
+                { "do": "glow", "components": ["gate"], "colour": "orange" },
+                { "do": "popup", "at": { "x": 470, "y": 480 }, "text": "A key is a password for apps. The server knows who is asking and can say no to strangers." }
+              ]
+            },
+            {
+              "title": "How long does it take?",
+              "notes": "A whole round trip, phone to server and back, takes about as long as a blink: around a hundred milliseconds when the server is near. Far away or busy, it takes longer, and an app waits only so long before giving up. That giving up has a name too, a timeout, and the app should say so.",
+              "camera": ["latency", "phone", "server"],
+              "actions": [
+                { "do": "hide", "components": ["packet"] },
+                { "do": "highlight", "components": ["latency"] },
+                { "do": "count", "component": "latency", "value": 120 },
+                { "do": "glow", "components": ["latency"], "colour": "teal" },
+                { "do": "popup", "at": { "x": 470, "y": 480 }, "text": "One round trip is about a blink. Too slow and the app gives up: that is a timeout." }
+              ]
+            },
+            {
+              "title": "Same docs, new kitchen",
+              "notes": "The server team can swap the database, move to new stations and rewrite the whole program. As long as GET /today still answers with city, sky and temp_c, the app never notices. When they do want to change the menu, they publish a new version and keep the old one for a while, so nobody's app breaks overnight.",
+              "camera": ["server", "docs", "v1", "phone"],
+              "actions": [
+                { "do": "hide", "components": ["packet"] },
+                { "do": "shake", "components": ["api", "readings", "stations"] },
+                { "do": "glow", "components": ["server"], "colour": "violet" },
+                { "do": "highlight", "components": ["docs"] },
+                { "do": "mark", "components": ["docs"], "kind": "check" },
+                { "do": "pulse", "components": ["v1"] },
+                { "do": "popup", "at": { "x": 470, "y": 480 }, "text": "Rebuild everything behind /today: the app never notices. Change the menu: publish a new version." }
+              ]
+            },
+            {
+              "title": "The whole picture",
+              "notes": "Client asks, server answers, the docs are the promise, and everything else is detail. A request is text, a response is a status and some JSON, a key says who you are, and a number tells you when something went wrong. Every app on your phone is doing this right now, dozens of times a minute.",
+              "camera": ["maya", "phone", "net", "server", "req", "res", "codes"],
+              "actions": [
+                { "do": "hide", "components": ["packet"] },
+                { "do": "highlight", "components": ["phone", "server", "docs"] },
+                { "do": "print", "component": "phone", "lines": ["Sunny", "21 C", "", "Updated just now"] },
+                { "do": "pick", "component": "codes", "positions": [1] },
+                { "do": "banner", "at": { "x": 40, "y": 95 }, "text": "Client asks. Server answers. The docs are the promise." }
+              ]
+            }
+          ]
+        }
+        """;
+}

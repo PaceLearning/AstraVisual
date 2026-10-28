@@ -1,0 +1,44 @@
+.lessons {
+    max-width: 720px;
+    margin: 32px auto;
+}
+
+.lessons h1 {
+    font-family: var(--av-hand);
+    font-weight: normal;
+}
+
+.lessons ul {
+    padding: 0;
+    list-style: none;
+}
+
+.lessons li {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 12px 0;
+    border-top: 1px solid color-mix(in srgb, var(--av-fg) 12%, transparent);
+}
+
+.lessons a {
+    color: var(--av-accent);
+    font-size: 18px;
+    text-decoration: none;
+}
+
+.lessons a:hover {
+    text-decoration: underline;
+}
+
+.lessons span {
+    color: var(--av-muted);
+    font-size: 14px;
+}
+
+.lessons h2 {
+    margin: 24px 0 0;
+    font-family: var(--av-hand);
+    font-size: 22px;
+    font-weight: normal;
+}

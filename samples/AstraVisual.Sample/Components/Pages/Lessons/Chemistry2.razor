@@ -1,0 +1,174 @@
+@page "/lessons/chemistry-2"
+
+<Lesson Json="@Json" Subject="Chemistry" />
+
+@code {
+    // Why salt is a rock and methane is a gas: sodium gives an electron to chlorine and the ions pull into a lattice,
+    // carbon shares pairs with hydrogen into small molecules, and the same heat shows which structure holds.
+    private const string Json = """
+        {
+          "title": "Why salt is a rock and methane is a gas",
+          "canvas": { "width": 1300, "height": 750 },
+          "components": [
+            { "type": "text", "id": "heading", "at": { "x": 40, "y": 20 }, "size": { "width": 700, "height": 60 }, "text": "Why salt is a rock and methane is a gas", "scale": "large", "align": "left" },
+            { "type": "callout", "id": "puzzle", "at": { "x": 780, "y": 20 }, "size": { "width": 480, "height": 80 }, "kind": "question", "text": "Salt melts at 801 C. Methane melts at -182 C. Why are they so far apart?" },
+            { "type": "atom", "id": "sodium", "at": { "x": 40, "y": 140 }, "size": { "width": 200, "height": 200 }, "element": "Na", "protons": 11, "neutrons": 12, "cross": true, "label": "sodium", "colour": "violet" },
+            { "type": "atom", "id": "chlorine", "at": { "x": 420, "y": 140 }, "size": { "width": 200, "height": 200 }, "element": "Cl", "protons": 17, "neutrons": 18, "label": "chlorine", "colour": "green" },
+            { "type": "dotcross", "id": "sharing", "at": { "x": 720, "y": 140 }, "size": { "width": 300, "height": 200 },
+              "atoms": [ { "element": "C", "x": 50, "y": 50, "outer": 4, "cross": true },
+                         { "element": "H", "x": 50, "y": 16, "outer": 1 }, { "element": "H", "x": 84, "y": 50, "outer": 1 },
+                         { "element": "H", "x": 50, "y": 84, "outer": 1 }, { "element": "H", "x": 16, "y": 50, "outer": 1 } ],
+              "bonds": [ { "from": 1, "to": 2 }, { "from": 1, "to": 3 }, { "from": 1, "to": 4 }, { "from": 1, "to": 5 } ],
+              "label": "methane, dot and cross", "colour": "gray" },
+            { "type": "molecule", "id": "methane", "at": { "x": 1080, "y": 140 }, "size": { "width": 180, "height": 200 },
+              "atoms": [ { "element": "C", "x": 50, "y": 50 }, { "element": "H", "x": 50, "y": 15 }, { "element": "H", "x": 85, "y": 50 }, { "element": "H", "x": 50, "y": 85 }, { "element": "H", "x": 15, "y": 50 } ],
+              "bonds": [ { "from": 1, "to": 2 }, { "from": 1, "to": 3 }, { "from": 1, "to": 4 }, { "from": 1, "to": 5 } ],
+              "label": "methane, sticks", "colour": "gray" },
+            { "type": "equation", "id": "salt", "at": { "x": 40, "y": 420 }, "size": { "width": 580, "height": 100 },
+              "reactants": [ { "formula": "Na" }, { "formula": "Cl2" } ],
+              "products": [ { "formula": "NaCl" } ],
+              "colour": "ink" },
+            { "type": "callout", "id": "rule", "at": { "x": 720, "y": 420 }, "size": { "width": 540, "height": 100 }, "kind": "tip", "text": "A shared pair is a covalent bond. It is strong, but it holds one molecule together, not one molecule to the next." },
+            { "type": "lattice", "id": "crystal", "at": { "x": 40, "y": 560 }, "size": { "width": 280, "height": 170 }, "cation": "Na^+", "anion": "Cl^-", "rows": 4, "columns": 6, "label": "salt, a giant lattice", "colour": "violet", "other": "green" },
+            { "type": "particles", "id": "frozen", "at": { "x": 700, "y": 560 }, "size": { "width": 240, "height": 170 }, "state": "solid", "count": 20, "shape": "molecule", "forces": true, "label": "methane at -200 C", "colour": "gray" },
+            { "type": "table", "id": "compare", "at": { "x": 980, "y": 560 }, "size": { "width": 280, "height": 170 },
+              "columns": [ "", "salt", "methane" ],
+              "rows": [ [ "held by", "ions, all round", "weak pulls" ], [ "unit", "none, giant", "molecule" ], [ "melts", "801 C", "-182 C" ] ] }
+          ],
+          "steps": [
+            {
+              "title": "A rock and a gas",
+              "notes": "Here is the puzzle for today: salt stays solid until 801 C, and methane is already a gas at -162 C. Both are made of atoms that follow the same outer shell rule we met in the first lesson. So the difference must be in how their particles hold together, and that is what I want to find.",
+              "camera": [ "puzzle", "crystal", "frozen" ],
+              "actions": [
+                { "do": "count", "component": "sodium", "value": 11 },
+                { "do": "count", "component": "chlorine", "value": 17 },
+                { "do": "balance", "component": "salt", "coefficients": [ 1, 1, 1 ] },
+                { "do": "highlight", "components": [ "puzzle" ] },
+                { "do": "popup", "at": "crystal", "text": "Salt stays solid until 801 C. Methane is a gas above -162 C." }
+              ]
+            },
+            {
+              "title": "What each atom wants",
+              "notes": "I always start with the outer shell. Sodium has one lonely electron out there, and chlorine has seven out of a possible eight. Sodium's electrons are drawn as crosses and chlorine's as dots, so in a moment you can follow exactly which electron goes where.",
+              "camera": [ "sodium", "chlorine" ],
+              "actions": [
+                { "do": "count", "component": "sodium", "value": 11 },
+                { "do": "count", "component": "chlorine", "value": 17 },
+                { "do": "pick", "component": "sodium", "positions": [ 3 ] },
+                { "do": "pick", "component": "chlorine", "positions": [ 3 ] },
+                { "do": "caption", "at": "sodium", "text": "One outer electron. Losing one is easier than gaining seven." },
+                { "do": "caption", "at": "chlorine", "text": "Seven out of eight. One more fills the shell." }
+              ]
+            },
+            {
+              "title": "Sodium gives, chlorine takes",
+              "notes": "Watch the one cross leave sodium and land on chlorine. Now sodium's outer shell is the full one underneath, and chlorine's third shell has eight. The badges change last: sodium has one more proton than electrons, so it is Na+, and chlorine has one extra electron, so it is Cl-.",
+              "camera": [ "sodium", "chlorine" ],
+              "actions": [
+                { "do": "transfer", "from": "sodium", "to": "chlorine", "electrons": 1, "side": "right" },
+                { "do": "caption", "at": "chlorine", "text": "The cross is sodium's electron. Now both outer shells are full." }
+              ]
+            },
+            {
+              "title": "Opposites pull",
+              "notes": "Here is the part people get wrong: the transfer is not the bond. The bond is what happens next, a positive ion and a negative ion pulling on each other. That electrostatic pull is the ionic bond, and it is strong.",
+              "camera": [ "sodium", "chlorine", "salt" ],
+              "actions": [
+                { "do": "balance", "component": "salt", "coefficients": [ 1, 1, 1 ] },
+                { "do": "move", "component": "sodium", "to": { "x": 220, "y": 140 }, "seconds": 1.5 },
+                { "do": "pulse", "components": [ "chlorine" ] },
+                { "do": "banner", "at": "salt", "text": "The pull between the ions is the ionic bond." }
+              ]
+            },
+            {
+              "title": "Not a pair, a crowd",
+              "notes": "In real salt there is no lonely Na and Cl pair. I picked one sodium ion in the middle: it is pulled by a chloride ion on every side, and each of those is pulled by more sodium ions. The whole crystal is one giant structure held together everywhere at once.",
+              "camera": [ "crystal", "sodium", "chlorine" ],
+              "actions": [
+                { "do": "balance", "component": "salt", "coefficients": [ 1, 1, 1 ] },
+                { "do": "highlight", "components": [ "crystal" ] },
+                { "do": "pick", "component": "crystal", "positions": [ 9 ] },
+                { "do": "popup", "at": "crystal", "text": "This Na+ is pulled by Cl- on every side, and they by more Na+. No molecule, one giant structure." }
+              ]
+            },
+            {
+              "title": "The formula is a ratio",
+              "notes": "Let me balance it the way we did methane. Chlorine comes as Cl2, so two sodium atoms are needed and two NaCl come out. But NaCl is not a molecule: it only says there is one sodium ion for every chloride ion in the crystal.",
+              "camera": [ "salt", "crystal" ],
+              "actions": [
+                { "do": "balance", "component": "salt", "coefficients": [ 2, 1, 2 ] },
+                { "do": "pick", "component": "salt", "positions": [ 3 ] },
+                { "do": "banner", "at": "salt", "text": "NaCl: one Na+ for every Cl-, not a molecule." }
+              ]
+            },
+            {
+              "title": "Carbon shares instead",
+              "notes": "Carbon and hydrogen are both non metals, and neither will hand electrons over. So they share. Watch the circles come together: carbon brings four crosses, each hydrogen brings one dot, and they settle in pairs where the circles overlap.",
+              "camera": [ "sharing" ],
+              "actions": [
+                { "do": "balance", "component": "salt", "coefficients": [ 2, 1, 2 ] },
+                { "do": "join", "component": "sharing", "seconds": 1.5 },
+                { "do": "caption", "at": "sharing", "text": "Carbon has four outer electrons and needs eight. Each hydrogen brings one, and they share them in pairs." }
+              ]
+            },
+            {
+              "title": "Shared pairs count twice",
+              "notes": "Now count what each atom sees inside its own circle. Carbon has eight, a full shell, and the hydrogen has two, which is full for hydrogen. The shared pairs count for both atoms at once, and that is why sharing works.",
+              "camera": [ "sharing" ],
+              "actions": [
+                { "do": "balance", "component": "salt", "coefficients": [ 2, 1, 2 ] },
+                { "do": "pick", "component": "sharing", "positions": [ 1, 2 ] },
+                { "do": "caption", "at": "sharing", "text": "Inside carbon's circle: 8. Inside hydrogen's: 2. A shared pair counts for both atoms." }
+              ]
+            },
+            {
+              "title": "A pair is a stick",
+              "notes": "The dot and cross picture and the stick picture from the first lesson are the same molecule. Every shared pair is one stick, so four pairs give four bonds. These covalent bonds are strong, but notice that each one stays inside this one molecule.",
+              "camera": [ "sharing", "methane" ],
+              "actions": [
+                { "do": "balance", "component": "salt", "coefficients": [ 2, 1, 2 ] },
+                { "do": "pick", "component": "sharing", "positions": [ 1, 2 ] },
+                { "do": "pick", "component": "methane", "positions": [ 1, 2 ] },
+                { "do": "caption", "at": { "x": 1000, "y": 356 }, "text": "One shared pair, one stick. Four pairs, four bonds." }
+              ]
+            },
+            {
+              "title": "The same heat, twice",
+              "notes": "Now I give both solids exactly the same heat. The salt ions only shake in their places, because every ion is held by strong pulls on all sides. The methane molecules were held only by the faint dashed pulls between them, and those give way almost at once.",
+              "camera": [ "crystal", "frozen" ],
+              "actions": [
+                { "do": "balance", "component": "salt", "coefficients": [ 2, 1, 2 ] },
+                { "do": "heat", "component": "crystal", "level": 45 },
+                { "do": "heat", "component": "frozen", "level": 45, "state": "gas" },
+                { "do": "popup", "at": "crystal", "text": "The same heat. The ions only shake. The methane molecules fly apart." }
+              ]
+            },
+            {
+              "title": "Boiling breaks the weak pulls, not the bonds",
+              "notes": "A lot of people think boiling methane breaks its C to H bonds. Look at the gas: every particle is still a whole CH4, with all five atoms in place. Only the weak pulls between the molecules broke, which is exactly what the tip says.",
+              "camera": [ "frozen", "methane", "rule" ],
+              "actions": [
+                { "do": "balance", "component": "salt", "coefficients": [ 2, 1, 2 ] },
+                { "do": "heat", "component": "frozen", "level": 45, "state": "gas" },
+                { "do": "pick", "component": "methane", "positions": [ 1, 2, 3, 4, 5 ] },
+                { "do": "highlight", "components": [ "rule" ] },
+                { "do": "caption", "at": { "x": 1000, "y": 356 }, "text": "Every particle in the gas is still a whole CH4. Only the pulls between molecules broke." }
+              ]
+            },
+            {
+              "title": "The answer",
+              "notes": "So here is the answer to the puzzle. Salt is one giant lattice, and to melt it I must pull apart strong ionic attractions everywhere. Methane has strong bonds inside each molecule but only weak pulls between molecules, and melting only needs to break those: structure decides the melting point, not the strength of one bond.",
+              "camera": [ "puzzle", "crystal", "compare" ],
+              "actions": [
+                { "do": "balance", "component": "salt", "coefficients": [ 2, 1, 2 ] },
+                { "do": "pick", "component": "compare", "positions": [ 1, 2, 3 ] },
+                { "do": "glow", "components": [ "compare" ], "colour": "green" },
+                { "do": "mark", "components": [ "puzzle" ], "kind": "check" },
+                { "do": "popup", "at": "crystal", "text": "Ionic: a giant lattice, strong pulls everywhere. Methane: strong bonds inside, weak pulls between." }
+              ]
+            }
+          ]
+        }
+        """;
+}

@@ -1,0 +1,94 @@
+@namespace AstraVisual.Sample
+@using Microsoft.AspNetCore.Components.Web
+@inherits EffectsView<VarsSpec>
+@implements IReactsToEffect<Pick>
+@implements IReactsToEffect<SetValues>
+@implements IReactsToEffect<Tinted>
+
+@* The variables as rows of name, value and type under a thin header; the board sketches the box. Picked rows are
+   tinted in the accent, a step's tint colours a row by state, and a value a step sets swaps at once and flashes. Double-clicking edits the rows as "name = value" lines. *@
+<Fx Effects="Effects" Run="Run" At="Spec.At">
+    <div class="vars @(Emphasized ? "emphasized" : "")" style="--value: @Tint;">
+        @if (Spec.Label is not null)
+        {
+            <span class="label">@Spec.Label</span>
+        }
+        @if (Editing)
+        {
+            <textarea class="typing" @ref="Input" @bind="Draft" @bind:event="oninput" @onkeydown="KeyDown" @onblur="Keep" spellcheck="false"></textarea>
+        }
+        @if (!Editing)
+        {
+            <table class="grid">
+                <thead>
+                    <tr>
+                        <th>name</th>
+                        <th>value</th>
+                        @if (Typed)
+                        {
+                            <th>type</th>
+                        }
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var (item, i) in Spec.Items.Select((item, i) => (item, i)))
+                    {
+                        var value = shown[item.Name];
+                        var tint = tints.GetValueOrDefault(i + 1);
+                        <tr @key="shown.Key(item.Name)" class="@(Picked(i + 1) ? "picked" : "") @tint?.Class" style="@tint?.Style">
+                            <td class="name">@item.Name</td>
+                            <td class="value @(shown.Flashing(item.Name) ? "flash" : "") @(value.Length == 0 ? "empty" : "")">@value</td>
+                            @if (Typed)
+                            {
+                                <td class="type">@item.Type</td>
+                            }
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    </div>
+</Fx>
+
+@code {
+    private readonly ShownValues shown = new();
+    private IReadOnlyDictionary<int, PartTint> tints = new Dictionary<int, PartTint>();
+
+    private bool Typed => Spec.Items.Any(item => item.Type is not null);
+
+    private string Tint => Spec.Colour is null or Palette.Ink ? "var(--av-fg)" : $"var(--av-palette-{Spec.Colour.Value.ToString().ToLowerInvariant()})";
+
+    private bool Picked(int row)
+    {
+        return ActiveEffect<Pick>()?.Positions.Contains(row) == true;
+    }
+
+    protected override string? Written => string.Join("\n", Spec.Items.Select(item => $"{item.Name} = {item.Value}"));
+    protected override bool Multiline => true;
+
+    // Each line is "name = value"; a line without = is a name with no value yet, and a repeated name keeps the first.
+    protected override VarsSpec Rewritten(string? text)
+    {
+        var lines = (text ?? "").Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        var items = lines.Select(Parsed).GroupBy(item => item.Name, StringComparer.Ordinal).Select(group => group.First()).ToList();
+
+        return items.Count == 0 ? Spec : Spec with { Items = items };
+    }
+
+    private Variable Parsed(string line)
+    {
+        var at = line.IndexOf('=');
+        var name = (at < 0 ? line : line[..at]).Trim();
+        var value = at < 0 ? "" : line[(at + 1)..].Trim();
+        var type = Spec.Items.FirstOrDefault(item => item.Name == name)?.Type;
+
+        return new Variable { Name = name, Value = value, Type = type };
+    }
+
+    protected override void OnParametersSet()
+    {
+        base.OnParametersSet();
+        shown.Show(Spec.Items.Select(item => KeyValuePair.Create(item.Name, item.Value)), Effects);
+        tints = PartTint.Of(Effects);
+    }
+}

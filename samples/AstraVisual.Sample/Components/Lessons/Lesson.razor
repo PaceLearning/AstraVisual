@@ -1,0 +1,172 @@
+@namespace AstraVisual.Sample.Components
+@rendermode InteractiveServer
+@using System.Text.Json
+@using Microsoft.JSInterop
+@implements IAsyncDisposable
+@inject BoardChecker Checker
+@inject BoardLinter Linter
+@inject NavigationManager Navigation
+@inject IJSRuntime JS
+
+<PageTitle>@(board?.Title ?? Subject)</PageTitle>
+
+@* One lesson as a page: the board fills the window and can only be looked at, and everything else floats over it. The
+   step's notes are what the teacher says, so they sit in a wide panel under the board in a readable size, between the
+   Previous and Next buttons; the left and right arrow keys press those buttons too. *@
+<div class="lesson">
+    @if (board is not null)
+    {
+        var steps = board.Steps ?? [];
+
+        <div class="stage">
+            <Board Spec="board" Step="step" Fill />
+        </div>
+
+        <header class="brand panel">
+            <svg class="logo" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 18c3-9 6-13 8-13s2 5 4 8 3 3 4 2" /><circle cx="12" cy="5" r="1.6" /></svg>
+            <strong>@Subject</strong>
+            <span class="title">@board.Title</span>
+        </header>
+
+        <nav class="teacher panel" aria-label="Steps">
+            <button class="arrow" title="Previous step (left arrow)" aria-label="Previous step" disabled="@(step is null)" @onclick="Previous">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg>
+            </button>
+            <div class="where">
+                @if (step is { } index)
+                {
+                    <small>@(index + 1) of @steps.Count</small>
+                    <strong>@steps[index].Title</strong>
+                    <p class="notes">@steps[index].Notes</p>
+                }
+                @if (step is null)
+                {
+                    <small>@steps.Count steps</small>
+                    <strong>@board.Title</strong>
+                    <p class="notes">This is the whole board. Press Next, or the right arrow key, to start the lesson.</p>
+                }
+            </div>
+            <button class="arrow" title="Next step (right arrow)" aria-label="Next step" disabled="@(step == steps.Count - 1 || steps.Count == 0)" @onclick="Next">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
+            </button>
+        </nav>
+    }
+
+    @if (warnings.Count > 0 && linting)
+    {
+        <details class="warnings panel">
+            <summary>@warnings.Count layout @(warnings.Count == 1 ? "warning" : "warnings")</summary>
+            <ul>
+                @foreach (var warning in warnings)
+                {
+                    <li>@warning</li>
+                }
+            </ul>
+        </details>
+    }
+
+    @if (problems.Count > 0)
+    {
+        <section class="problems panel">
+            <h2>The @Subject.ToLowerInvariant() board could not be read</h2>
+            <ul>
+                @foreach (var problem in problems)
+                {
+                    <li><code>@problem.Path</code> @problem.Message</li>
+                }
+            </ul>
+        </section>
+    }
+</div>
+
+@code {
+    private BoardSpec? board;
+    private IReadOnlyList<Problem> problems = [];
+    private IReadOnlyList<string> warnings = [];
+    private bool linting;
+    private int? step;
+    private IJSObjectReference? module;
+    private IJSObjectReference? keys;
+    private DotNetObjectReference<Lesson>? self;
+
+    /// <summary>The board as JSON, checked before it is shown.</summary>
+    [Parameter, EditorRequired]
+    public string Json { get; set; } = "";
+
+    /// <summary>The subject the lesson belongs to, shown in the header.</summary>
+    [Parameter, EditorRequired]
+    public string Subject { get; set; } = "";
+
+    /// <inheritdoc/>
+    protected override void OnInitialized()
+    {
+        using var document = JsonDocument.Parse(Json);
+        var result = Checker.Check(document.RootElement);
+
+        board = result is ReadResult<BoardSpec>.Read { Spec: var read } ? read : null;
+        problems = result is ReadResult<BoardSpec>.Failed { Problems: var found } ? found : [];
+        // What passes the checks but looks wrong, such as boxes on top of each other, shown to an author who opens the
+        // lesson with ?lint on the address; a learner never sees it, since a frame around things is a warning too.
+        warnings = board is null ? [] : Linter.Lint(board);
+        linting = new Uri(Navigation.Uri).Query.Contains("lint", StringComparison.OrdinalIgnoreCase);
+        // The lesson opens on its first step rather than the whole board.
+        step = board?.Steps is { Count: > 0 } ? 0 : null;
+    }
+
+    // The arrow keys are watched on the document, so they work wherever the focus is.
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+            return;
+
+        self = DotNetObjectReference.Create(this);
+        module = await JS.InvokeAsync<IJSObjectReference>("import", "/lesson.js");
+        keys = await module.InvokeAsync<IJSObjectReference>("watch", self);
+    }
+
+    /// <summary>Goes to the next step; called by the Next button and the right arrow key.</summary>
+    [JSInvokable]
+    public void Next()
+    {
+        var count = board?.Steps?.Count ?? 0;
+
+        if (count == 0 || step == count - 1)
+            return;
+
+        step = (step ?? -1) + 1;
+        StateHasChanged();
+    }
+
+    /// <summary>Goes to the previous step, or back to the whole board; called by the Previous button and the left arrow key.</summary>
+    [JSInvokable]
+    public void Previous()
+    {
+        if (step is null)
+            return;
+
+        step = step > 0 ? step - 1 : null;
+        StateHasChanged();
+    }
+
+    /// <inheritdoc/>
+    public async ValueTask DisposeAsync()
+    {
+        self?.Dispose();
+
+        try
+        {
+            if (keys is not null)
+                await keys.InvokeVoidAsync("dispose");
+
+            if (keys is not null)
+                await keys.DisposeAsync();
+
+            if (module is not null)
+                await module.DisposeAsync();
+        }
+        catch (JSDisconnectedException)
+        {
+            // The browser is gone, so there is nothing left to unhook.
+        }
+    }
+}

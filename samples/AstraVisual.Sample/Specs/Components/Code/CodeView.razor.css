@@ -1,0 +1,119 @@
+.code {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    padding: 6px 10px 8px;
+    box-sizing: border-box;
+    border-radius: 12px;
+    background: var(--av-surface);
+    color: var(--av-fg);
+    font-family: var(--av-mono);
+    font-size: 13px;
+    line-height: 1.55;
+    overflow: hidden;
+}
+
+/* The header has the three dots of a window and the file's name. */
+.header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding-bottom: 4px;
+    border-bottom: 1px solid var(--av-dot);
+    color: var(--av-muted);
+    font-family: var(--av-sans);
+    font-size: 12px;
+}
+
+.dots {
+    display: flex;
+    gap: 4px;
+}
+
+.dots i {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--av-dot);
+}
+
+.emphasized .title {
+    color: var(--av-accent);
+}
+
+.lines {
+    flex: 1;
+    min-height: 0;
+    margin: 6px 0 0;
+    overflow: hidden;
+    tab-size: 4;
+}
+
+.line {
+    display: block;
+    margin: 0 -10px;
+    padding: 0 10px;
+    white-space: pre;
+}
+
+.number {
+    display: inline-block;
+    width: 2.2em;
+    color: var(--av-ink-soft);
+    text-align: right;
+    padding-right: 1em;
+    user-select: none;
+}
+
+/* A tinted line takes a band at its left, a background or dimmed text in its colour, and cross fades between steps. */
+.line {
+    transition: background-color 300ms ease, box-shadow 300ms ease, color 300ms ease, opacity 300ms ease;
+}
+
+.tint-ring {
+    box-shadow: inset 4px 0 var(--tint);
+}
+
+.tint-ring .number {
+    color: var(--tint);
+}
+
+.tint-fill {
+    background: var(--tint-fill);
+    box-shadow: inset 2px 0 var(--tint);
+}
+
+.tint-fill .number {
+    color: var(--tint);
+}
+
+.tint-faint {
+    color: var(--tint);
+    opacity: 0.35;
+}
+
+/* A picked line is tinted in the accent, with its number in the accent too, over any tint the line has. */
+.picked {
+    background: var(--av-accent-soft);
+    box-shadow: inset 3px 0 var(--av-accent);
+    color: var(--av-fg);
+    opacity: 1;
+}
+
+.picked .number {
+    color: var(--av-accent);
+}
+
+.typing {
+    flex: 1;
+    width: 100%;
+    margin-top: 6px;
+    padding: 0;
+    border: none;
+    outline: none;
+    resize: none;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    white-space: pre;
+}

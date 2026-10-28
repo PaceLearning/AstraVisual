@@ -1,0 +1,319 @@
+@namespace AstraVisual.Sample
+@using System.Globalization
+@inherits EffectsView<PopulationSpec>
+@implements IReactsToEffect<ShiftTo>
+@implements IReactsToEffect<Cull>
+@implements IReactsToEffect<ToneTo>
+@implements IDisposable
+
+@* The individuals as a grid of dots ten wide, each in its trait's colour, on an optional patch of ground, with a legend
+   and the label under; the board draws no outline. While a step shifts the mix, dots turn over to their new colour in
+   place; while a step culls, chosen dots are pecked and leave empty rings; while a step tones, the ground darkens. *@
+<Fx Effects="Effects" Run="Run" At="Spec.At">
+    <div class="population @(Emphasized ? "emphasized" : "") @(Grounded ? $"grounded {Spec.Ground.ToString().ToLowerInvariant()}" : "")" style="--tone: @(ShownTone)%;">
+        <svg class="grid" viewBox="0 0 @N(W) @N(GridHeight)" style="height: @(N(GridHeight))px;" aria-hidden="true">
+            @if (Grounded)
+            {
+                <path class="ground" d="M 7 3 Q @N(W / 2) 0.5 @N(W - 6) 4 Q @N(W - 1.5) @N(GridHeight / 2) @N(W - 4) @N(GridHeight - 3) Q @N(W / 2) @N(GridHeight - 0.5) 5 @N(GridHeight - 4) Q 1.5 @N(GridHeight / 2) 7 3 Z" />
+                @foreach (var line in textureLines)
+                {
+                    <path class="texture" d="@line" />
+                }
+                @foreach (var (x, y, rx, ry) in textureSpots)
+                {
+                    <ellipse class="spot" cx="@N(x)" cy="@N(y)" rx="@N(rx)" ry="@N(ry)" style="opacity: @N(SpotOpacity);" />
+                }
+            }
+            @foreach (var (trait, place) in Individuals.Select((trait, place) => (trait, place)))
+            {
+                var (x, y) = Place(place);
+                var look = Spec.Traits[trait];
+
+                if (culled.TryGetValue(place, out var delay))
+                {
+                    <g @key="(cullRun, place)" class="eaten" style="--delay: @(N(delay))s;">
+                        <circle class="ring" cx="@N(x)" cy="@N(y)" r="@N(Radius)" />
+                        <circle class="dot prey" cx="@N(x)" cy="@N(y)" r="@N(Radius)" style="--dot: @Hue(look.Colour);" />
+                        @if (look.Inner is { } eatenCore)
+                        {
+                            <circle class="core prey" cx="@N(x)" cy="@N(y)" r="@N(Radius * 0.45)" style="--core: @Hue(eatenCore);" />
+                        }
+                        <path class="peck" d="M @N(x - Radius * 0.9) @N(y - Radius * 1.2) L @N(x + Radius * 0.4) @N(y + Radius * 0.1)" />
+                    </g>
+                    continue;
+                }
+
+                <g @key="place" class="@(born.Contains(place) ? "born" : "")">
+                    <circle class="dot" cx="@N(x)" cy="@N(y)" r="@N(Radius)" style="--dot: @Hue(look.Colour);" />
+                    @if (look.Inner is { } core)
+                    {
+                        <circle class="core" cx="@N(x)" cy="@N(y)" r="@N(Radius * 0.45)" style="--core: @Hue(core);" />
+                    }
+                </g>
+            }
+        </svg>
+        <div class="legend">
+            @foreach (var (trait, t) in Spec.Traits.Select((trait, t) => (trait, t)))
+            {
+                <span class="trait">
+                    <i class="@(trait.Inner is null ? "" : "carrier")" style="--dot: @Hue(trait.Colour); --core: @(trait.Inner is { } inner ? Hue(inner) : "transparent");"></i>
+                    <span>@trait.Name</span>
+                    @if (survivors is not null)
+                    {
+                        <b>@(survivors[t].Left) of @(survivors[t].Of)</b>
+                    }
+                </span>
+            }
+        </div>
+        @if (Spec.Label is not null)
+        {
+            <span class="label">@Spec.Label</span>
+        }
+    </div>
+</Fx>
+
+@code {
+    private readonly Tween tween;
+    private IReadOnlyList<int>? from;
+    private IReadOnlyList<int>? to;
+
+    private Dictionary<int, double> culled = [];
+    private IReadOnlyList<(int Left, int Of)>? survivors;
+    private int cullRun;
+    private HashSet<int> born = [];
+    private HashSet<int> lastCulled = [];
+    private int? lastStep = -1;
+
+    private string? textureKey;
+    private IReadOnlyList<string> textureLines = [];
+    private IReadOnlyList<(double X, double Y, double Rx, double Ry)> textureSpots = [];
+
+    private double W, GridHeight, Cell, Row, Radius, X0, Y0;
+
+    public PopulationView()
+    {
+        tween = new Tween(() => InvokeAsync(StateHasChanged));
+    }
+
+    private bool Grounded => Spec.Ground != PopulationGround.None;
+
+    private int ShownTone => Math.Clamp(ActiveEffect<ToneTo>()?.Value ?? Spec.Tone, 0, 100);
+
+    // Bark's pale lichen dies off as the soot comes; other grounds keep their spots at every tone.
+    private double SpotOpacity => Spec.Ground == PopulationGround.Bark ? Math.Clamp(0.85 - ShownTone / 80.0, 0, 0.85) : 0.7;
+
+    private static string N(double value)
+    {
+        return value.ToString("0.##", CultureInfo.InvariantCulture);
+    }
+
+    // A dot's colour. On a ground ink is the darkest shade of the theme, so a dark moth on dark bark hides in dark mode too.
+    private string Hue(Palette colour)
+    {
+        if (colour == Palette.Ink && Grounded)
+            return "var(--pop-ink)";
+
+        return $"var(--av-palette-{colour.ToString().ToLowerInvariant()})";
+    }
+
+    // The count of each trait right now: the spec's own, or on the way from the last shown mix to the one a step
+    // shifts to.
+    private IReadOnlyList<int> Counts
+    {
+        get
+        {
+            if (from is null || to is null)
+                return Spec.Counts;
+
+            var progress = tween.Value ?? 1;
+
+            return from.Select((start, i) => (int)Math.Round(start + (to[i] - start) * progress)).ToList();
+        }
+    }
+
+    // The mix the step ends on, which a cull in the same step applies to.
+    private IReadOnlyList<int> Final => to ?? Spec.Counts;
+
+    private IReadOnlyList<int> Individuals => Assign(Counts);
+
+    // Which trait each place in the grid holds. Mixed, the places are ranked by a hash of the id and the place, and
+    // the traits fill that ranking in order, so a shift turns over scattered individuals rather than a block.
+    private int[] Assign(IReadOnlyList<int> counts)
+    {
+        var total = counts.Sum();
+        var places = Enumerable.Range(0, total);
+        var order = Spec.Mixed ? places.OrderBy(place => Rank(place, 0)).ToList() : places.ToList();
+        var traits = new int[total];
+        var next = 0;
+
+        for (var trait = 0; trait < counts.Count; trait++)
+        {
+            for (var k = 0; k < counts[trait] && next < total; k++)
+                traits[order[next++]] = trait;
+        }
+
+        return traits;
+    }
+
+    private uint Rank(int place, uint salt)
+    {
+        var hash = 2166136261u ^ salt;
+
+        foreach (var character in Spec.Id)
+            hash = (hash ^ character) * 16777619u;
+
+        return (hash ^ (uint)(place * 2654435761)) * 16777619u;
+    }
+
+    // The centre of a place, nudged a little by its hash on a ground so the individuals look scattered over it.
+    private (double X, double Y) Place(int place)
+    {
+        var x = X0 + (place % 10 + 0.5) * Cell;
+        var y = Y0 + (place / 10 + 0.5) * Row;
+
+        if (!Grounded)
+            return (x, y);
+
+        var hash = Rank(place, 7);
+        var nudge = Math.Min(Cell, Row) - 2 * Radius;
+
+        return (x + ((hash & 0xFF) / 255.0 - 0.5) * nudge, y + (((hash >> 8) & 0xFF) / 255.0 - 0.5) * nudge);
+    }
+
+    protected override void OnParametersSet()
+    {
+        base.OnParametersSet();
+
+        // A shift tweens from the counts on show, which are kept until here, where the new step's effects are known;
+        // only a step without a shift goes back to the spec's own counts.
+        if (!IsEffectActive<ShiftTo>())
+        {
+            tween.Stop();
+            from = null;
+            to = null;
+        }
+
+        var size = Spec.Size ?? PopulationSpec.DefaultSize;
+        var labelHeight = Spec.Label is null ? 0 : 18;
+        var total = new[] { Spec.Counts.Sum(), Counts.Sum(), Final.Sum() }.Max();
+        var rows = Math.Max(1, (total + 9) / 10);
+        var room = size.Height - 22 - labelHeight - 8;
+
+        W = size.Width;
+        Cell = Math.Max(4, Math.Min((W - 8) / 10, room / rows));
+        Row = Grounded ? Math.Max(Cell, room / rows) : Cell;
+        Radius = Grounded ? Math.Min(12, Math.Min(Cell, Row) * 0.42) : Math.Min(7, Cell * 0.42);
+        X0 = (W - 10 * Cell) / 2;
+        Y0 = 4;
+        GridHeight = rows * Row + 8;
+
+        Cull();
+        Texture();
+    }
+
+    // Chooses who dies: for each trait, its places in the mix the step ends on, ranked by a hash so the same board
+    // always culls the same scattered dots, then staggered so it reads as a hunt.
+    private void Cull()
+    {
+        var cull = ActiveEffect<Cull>();
+
+        if (Step != lastStep)
+        {
+            born = cull is null && IsEffectActive<ShiftTo>() ? lastCulled : [];
+            lastStep = Step;
+        }
+
+        if (cull is null)
+        {
+            culled = [];
+            survivors = null;
+            lastCulled = [];
+            return;
+        }
+
+        var final = Final;
+        var traits = Assign(final);
+        var chosen = Enumerable.Range(0, final.Count)
+            .SelectMany(trait => Enumerable.Range(0, traits.Length)
+                .Where(place => traits[place] == trait)
+                .OrderBy(place => Rank(place, 1))
+                .Take(trait < cull.Counts.Count ? Math.Max(0, cull.Counts[trait]) : 0))
+            .OrderBy(place => Rank(place, 2))
+            .ToList();
+        var gap = chosen.Count > 1 ? 1.1 / (chosen.Count - 1) : 0;
+
+        culled = chosen.Select((place, k) => (place, k)).ToDictionary(pair => pair.place, pair => pair.k * gap);
+        survivors = Spec.Traits.Select((_, trait) => trait < final.Count ? final[trait] : 0)
+            .Select((count, trait) => (count - chosen.Count(place => traits[place] == trait), count))
+            .ToList();
+        lastCulled = [.. chosen];
+    }
+
+    // Draws the ground's fissures, blades, waves, lichen or speckles once per size, fixed by the id.
+    private void Texture()
+    {
+        var key = string.Create(CultureInfo.InvariantCulture, $"{Spec.Id}:{Spec.Ground}:{W}:{GridHeight}");
+
+        if (key == textureKey)
+            return;
+
+        textureKey = key;
+
+        var random = new Random((int)Rank(0, 3));
+        var height = GridHeight;
+
+        double Between(double low, double high)
+        {
+            return low + random.NextDouble() * (high - low);
+        }
+
+        textureLines = Spec.Ground switch
+        {
+            PopulationGround.Bark => Enumerable.Range(0, (int)(W / 26))
+                .Select(i => 14 + (i + 0.5) * (W - 28) / (int)(W / 26) + Between(-5, 5))
+                .Select(x => string.Create(CultureInfo.InvariantCulture, $"M {x:0.#} 9 ") + string.Concat(Enumerable.Range(1, (int)((height - 18) / 24))
+                    .Select(k => string.Create(CultureInfo.InvariantCulture, $"Q {x + Between(-5, 5):0.#} {9 + (k - 0.5) * 24:0.#} {x + Between(-2, 2):0.#} {9 + k * 24:0.#} "))))
+                .ToList(),
+            PopulationGround.Grass => Enumerable.Range(0, (int)(W * height / 450))
+                .Select(_ => (X: Between(10, W - 10), Y: Between(14, height - 8), Lean: Between(-4, 4), Tall: Between(6, 11)))
+                .Select(blade => string.Create(CultureInfo.InvariantCulture, $"M {blade.X:0.#} {blade.Y:0.#} q {blade.Lean / 2:0.#} {-blade.Tall / 2:0.#} {blade.Lean:0.#} {-blade.Tall:0.#}"))
+                .ToList(),
+            PopulationGround.Water => Enumerable.Range(0, (int)((height - 16) / 22))
+                .Select(i => (Y: 16 + i * 22 + Between(-3, 3), Shift: Between(0, 30)))
+                .Select(wave => string.Create(CultureInfo.InvariantCulture, $"M {10 + wave.Shift:0.#} {wave.Y:0.#} ") + string.Concat(Enumerable.Range(0, (int)((W - 30 - wave.Shift) / 30))
+                    .Select(k => string.Create(CultureInfo.InvariantCulture, $"q 7.5 {(k % 2 == 0 ? -4 : 4)} 15 0 t 15 0 "))))
+                .ToList(),
+            _ => [],
+        };
+
+        textureSpots = Spec.Ground switch
+        {
+            PopulationGround.Bark => Enumerable.Range(0, Math.Max(3, (int)(W * height / 9000)))
+                .Select(_ => (Between(24, W - 24), Between(16, height - 16), Between(9, 20), Between(5, 11)))
+                .ToList(),
+            PopulationGround.Sand => Enumerable.Range(0, (int)(W * height / 380))
+                .Select(_ => (Between(8, W - 8), Between(8, height - 8), Between(0.8, 1.8), Between(0.8, 1.8)))
+                .ToList(),
+            _ => [],
+        };
+    }
+
+    public void OnEffect(ShiftTo effect)
+    {
+        var start = Counts;
+
+        from = start;
+        to = start.Select((count, i) => i < effect.Counts.Count ? effect.Counts[i] : count).ToList();
+        tween.Start(0, 1);
+    }
+
+    public void OnEffect(Cull effect)
+    {
+        cullRun++;
+    }
+
+    public void Dispose()
+    {
+        tween.Stop();
+    }
+}

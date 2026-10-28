@@ -1,0 +1,55 @@
+@namespace AstraVisual.Sample
+@using Microsoft.AspNetCore.Components.Web
+@inherits EffectsView<TextSpec>
+@implements IReactsToEffect<Typewrite>
+@implements IDisposable
+
+@* The words, in the hand font at their scale, coloured in the text's colour. The board draws no outline. While the
+   text is typed out, only the characters typed so far show. *@
+<Fx Effects="Effects" Run="Run" At="Spec.At" Radius="8px">
+    <div class="text @Spec.Scale.ToString().ToLowerInvariant() @Spec.Align.ToString().ToLowerInvariant() @(Emphasized ? "emphasized" : "")" style="@(Spec.Colour is { } colour ? $"color: var(--av-palette-{colour.ToString().ToLowerInvariant()});" : "")">
+        @if (Editing)
+        {
+            <textarea class="typing" @ref="Input" @bind="Draft" @bind:event="oninput" @onkeydown="KeyDown" @onblur="Keep" maxlength="300"></textarea>
+        }
+        @if (!Editing)
+        {
+            <p class="words">@(typing.Shown ?? Spec.Text)</p>
+        }
+    </div>
+</Fx>
+
+@code {
+    private readonly Typing typing;
+
+    public TextView()
+    {
+        typing = new Typing(() => InvokeAsync(StateHasChanged));
+    }
+
+    protected override string? Written => Spec.Text;
+    protected override bool Multiline => true;
+
+    protected override TextSpec Rewritten(string? text)
+    {
+        return Spec with { Text = text ?? Spec.Text };
+    }
+
+    public void OnEffect(Typewrite effect)
+    {
+        typing.Start(Spec.Text);
+    }
+
+    protected override void OnParametersSet()
+    {
+        base.OnParametersSet();
+
+        if (!IsEffectActive<Typewrite>())
+            typing.Stop();
+    }
+
+    public void Dispose()
+    {
+        typing.Stop();
+    }
+}

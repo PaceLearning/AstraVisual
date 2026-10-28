@@ -1,0 +1,174 @@
+@page "/lessons/chemistry"
+
+<Lesson Json="@Json" Subject="Chemistry" />
+
+@code {
+    // Burning methane: an oxygen atom, the four molecules, the equation balanced one element at a time, then the energy
+    // profile and the particles that explain why a flame needs a match and then keeps itself going.
+    private const string Json = """
+        {
+          "title": "Burning methane",
+          "canvas": { "width": 1400, "height": 870 },
+          "components": [
+            { "type": "text", "id": "heading", "at": { "x": 60, "y": 20 }, "size": { "width": 900, "height": 50 }, "text": "Burning methane: atoms, a balanced equation, and where the heat comes from", "scale": "large", "align": "left" },
+            { "type": "equation", "id": "burn", "at": { "x": 60, "y": 90 }, "size": { "width": 780, "height": 200 },
+              "reactants": [ { "formula": "CH4" }, { "formula": "O2" } ],
+              "products": [ { "formula": "CO2" }, { "formula": "H2O" } ],
+              "tally": true, "colour": "ink" },
+            { "type": "note", "id": "rule", "at": { "x": 1120, "y": 90 }, "size": { "width": 260, "height": 100 }, "text": "Change the big number in front (the coefficient). Never the small number (the subscript).", "colour": "yellow" },
+            { "type": "callout", "id": "ratio", "at": { "x": 1120, "y": 210 }, "size": { "width": 260, "height": 130 }, "kind": "tip", "text": "1 : 2 : 1 : 2 is the recipe: one methane needs two oxygens and gives one carbon dioxide and two waters. Scale it up and the same ratio counts moles." },
+            { "type": "molecule", "id": "methane", "at": { "x": 60, "y": 400 }, "size": { "width": 160, "height": 150 },
+              "atoms": [ { "element": "C", "x": 50, "y": 50 }, { "element": "H", "x": 50, "y": 15 }, { "element": "H", "x": 85, "y": 50 }, { "element": "H", "x": 50, "y": 85 }, { "element": "H", "x": 15, "y": 50 } ],
+              "bonds": [ { "from": 1, "to": 2 }, { "from": 1, "to": 3 }, { "from": 1, "to": 4 }, { "from": 1, "to": 5 } ],
+              "label": "methane, CH4", "colour": "gray" },
+            { "type": "molecule", "id": "oxygen", "at": { "x": 260, "y": 400 }, "size": { "width": 160, "height": 150 },
+              "atoms": [ { "element": "O", "x": 30, "y": 50, "lonepairs": 2 }, { "element": "O", "x": 70, "y": 50, "lonepairs": 2 } ],
+              "bonds": [ { "from": 1, "to": 2, "order": 2 } ],
+              "label": "oxygen, O2", "colour": "red" },
+            { "type": "molecule", "id": "dioxide", "at": { "x": 460, "y": 400 }, "size": { "width": 160, "height": 150 },
+              "atoms": [ { "element": "O", "x": 18, "y": 50, "lonepairs": 2 }, { "element": "C", "x": 50, "y": 50 }, { "element": "O", "x": 82, "y": 50, "lonepairs": 2 } ],
+              "bonds": [ { "from": 2, "to": 1, "order": 2 }, { "from": 2, "to": 3, "order": 2 } ],
+              "label": "carbon dioxide, CO2", "colour": "red" },
+            { "type": "molecule", "id": "water", "at": { "x": 660, "y": 400 }, "size": { "width": 160, "height": 150 },
+              "atoms": [ { "element": "O", "x": 50, "y": 40, "lonepairs": 2 }, { "element": "H", "x": 25, "y": 70 }, { "element": "H", "x": 75, "y": 70 } ],
+              "bonds": [ { "from": 1, "to": 2 }, { "from": 1, "to": 3 } ],
+              "label": "water, H2O", "colour": "blue" },
+            { "type": "atom", "id": "oxy", "at": { "x": 1120, "y": 370 }, "size": { "width": 220, "height": 220 }, "element": "O", "protons": 8, "neutrons": 8, "label": "an oxygen atom", "colour": "red" },
+            { "type": "profile", "id": "energy", "at": { "x": 60, "y": 600 }, "size": { "width": 380, "height": 240 }, "reactants": "CH4 + 2 O2", "products": "CO2 + 2 H2O", "delta": -60, "barrier": 35, "label": "exothermic", "colour": "red" },
+            { "type": "particles", "id": "gas", "at": { "x": 720, "y": 610 }, "size": { "width": 240, "height": 180 }, "state": "gas", "count": 30, "share": 65, "other": "red", "label": "methane and oxygen, mixed", "colour": "gray" }
+          ],
+          "steps": [
+            {
+              "title": "Methane burns",
+              "notes": "I'll start with the sentence chemists write for a flame: methane and oxygen become carbon dioxide and water. The drawings under it are what each word means. Look at the tally under the arrow: two rows are red, and that is the problem this lesson solves.",
+              "camera": [ "heading", "burn", "methane", "oxygen", "dioxide", "water" ],
+              "actions": [
+                { "do": "balance", "component": "burn", "coefficients": [ 1, 1, 1, 1 ] },
+                { "do": "highlight", "components": [ "burn" ] },
+                { "do": "caption", "at": "burn", "text": "Atoms are never made or lost in a reaction. They are only rearranged." }
+              ]
+            },
+            {
+              "title": "What an oxygen atom wants",
+              "notes": "Before the equation, one atom. Oxygen has eight electrons: two fill the inner shell and six sit in the outer one, which has room for eight. Those two empty places are why oxygen is so keen to react.",
+              "camera": [ "oxy", "oxygen" ],
+              "actions": [
+                { "do": "count", "component": "oxy", "value": 8 },
+                { "do": "pick", "component": "oxy", "positions": [ 2 ] },
+                { "do": "point", "at": "oxy", "text": "six in the outer shell" }
+              ]
+            },
+            {
+              "title": "Take two, or share two",
+              "notes": "Watch two electrons slide in: the shell fills and the badge reads 2-. That is what oxygen does to a metal. Carbon and hydrogen will not give electrons away, so oxygen shares a pair with them instead, and each shared pair is one stick in the molecules below. Two electrons short means two bonds, which is why O2 has a double bond and water has two single ones.",
+              "camera": [ "oxy", "oxygen", "water" ],
+              "actions": [
+                { "do": "count", "component": "oxy", "value": 10 },
+                { "do": "caption", "at": "oxy", "text": "With two more electrons the shell is full: the oxide ion, O2-. In O2, CO2 and H2O it shares two instead." },
+                { "do": "pick", "component": "oxygen", "positions": [ 1, 2 ] },
+                { "do": "pick", "component": "water", "positions": [ 1 ] }
+              ]
+            },
+            {
+              "title": "Read a formula",
+              "notes": "I read a formula from its subscripts. CH4 is one carbon with four hydrogens around it, which is exactly the drawing on the left. The subscript is part of the molecule's identity, so I am not allowed to touch it: CH3 would describe a different substance.",
+              "camera": [ "burn", "methane" ],
+              "actions": [
+                { "do": "count", "component": "oxy", "value": 8 },
+                { "do": "balance", "component": "burn", "coefficients": [ 1, 1, 1, 1 ] },
+                { "do": "pick", "component": "burn", "positions": [ 1 ] },
+                { "do": "pick", "component": "methane", "positions": [ 1 ] },
+                { "do": "caption", "at": "burn", "text": "CH4 is one carbon and four hydrogens. The small 4 is a subscript: it describes the molecule and must never change." }
+              ]
+            },
+            {
+              "title": "Count both sides",
+              "notes": "Counting is the whole method. I count each element on the left, then on the right, and the tally does it with me. Carbon is one on each side already, so I leave it alone and start with what is wrong: hydrogen is 4 against 2 and oxygen is 2 against 3.",
+              "camera": [ "burn", "methane", "dioxide" ],
+              "actions": [
+                { "do": "balance", "component": "burn", "coefficients": [ 1, 1, 1, 1 ] },
+                { "do": "highlight", "components": [ "burn" ] },
+                { "do": "pick", "component": "burn", "positions": [ 1, 3 ] },
+                { "do": "pick", "component": "methane", "positions": [ 1 ] },
+                { "do": "pick", "component": "dioxide", "positions": [ 2 ] },
+                { "do": "caption", "at": "burn", "text": "Left: C 1, H 4, O 2. Right: C 1, H 2, O 3. Carbon agrees, so leave it. Hydrogen and oxygen do not." }
+              ]
+            },
+            {
+              "title": "Fix hydrogen with a coefficient",
+              "notes": "Four hydrogens go in, so four must come out. Each water carries two, so I need two waters, and I write that as a big 2 in front of H2O. A coefficient multiplies everything in the formula behind it: the hydrogen row turns green, but look at the oxygen row, which now reads 2 against 4.",
+              "camera": [ "burn", "water" ],
+              "actions": [
+                { "do": "balance", "component": "burn", "coefficients": [ 1, 1, 1, 2 ] },
+                { "do": "pick", "component": "burn", "positions": [ 1, 4 ] },
+                { "do": "popup", "at": "water", "text": "Four H on the left, so two H2O on the right. The 2 multiplies the whole molecule: two O and four H." }
+              ]
+            },
+            {
+              "title": "Oxygen moved, count again",
+              "notes": "Fixing one element moved another, so I count again. The right side now has four oxygens, two in the carbon dioxide and two in the waters, and the left has only two. A 2 in front of O2 gives me four, and every row goes green.",
+              "camera": [ "burn", "oxygen" ],
+              "actions": [
+                { "do": "balance", "component": "burn", "coefficients": [ 1, 2, 1, 2 ] },
+                { "do": "pick", "component": "burn", "positions": [ 2, 3, 4 ] },
+                { "do": "caption", "at": "burn", "text": "Right side O: 2 in CO2 plus 2 in 2 H2O makes 4. The left has only 2. Put a 2 in front of O2." }
+              ]
+            },
+            {
+              "title": "Balanced",
+              "notes": "This is the finished equation and the proof that it is finished: every element counts the same on both sides. Read it as a recipe. One methane needs two oxygen molecules and gives one carbon dioxide and two waters, and if I scale the recipe up by a mole it is still true.",
+              "camera": [ "burn", "methane", "oxygen", "dioxide", "water", "ratio" ],
+              "actions": [
+                { "do": "balance", "component": "burn", "coefficients": [ 1, 2, 1, 2 ] },
+                { "do": "mark", "components": [ "burn" ], "kind": "check" },
+                { "do": "glow", "components": [ "burn" ], "colour": "green" },
+                { "do": "appear", "components": [ "ratio" ] },
+                { "do": "popup", "at": "burn", "text": "C 1 and 1. H 4 and 4. O 4 and 4. Every atom that goes in comes out." }
+              ]
+            },
+            {
+              "title": "What the 2 means",
+              "notes": "2 O2 means two separate oxygen molecules, four atoms in all, and 2 H2O means two separate waters. If I had written O4 instead I would have invented a new substance and the equation would describe something that never happens. The sticky note is the one rule to remember.",
+              "camera": [ "burn", "oxygen", "water", "rule" ],
+              "actions": [
+                { "do": "balance", "component": "burn", "coefficients": [ 1, 2, 1, 2 ] },
+                { "do": "pick", "component": "burn", "positions": [ 2, 4 ] },
+                { "do": "pulse", "components": [ "oxygen", "water" ] },
+                { "do": "point", "at": "rule", "text": "coefficients, never subscripts" }
+              ]
+            },
+            {
+              "title": "Where the heat comes from",
+              "notes": "A flame gives off heat, and this picture says why. The reactants start high on the left, the products end low on the right, and the drop between them is energy that has to go somewhere, so it leaves as heat and light. A reaction that ends lower than it started is exothermic.",
+              "camera": [ "energy", "burn" ],
+              "actions": [
+                { "do": "balance", "component": "burn", "coefficients": [ 1, 2, 1, 2 ] },
+                { "do": "pick", "component": "energy", "positions": [ 1, 3, 5 ] },
+                { "do": "popup", "at": "energy", "text": "The products sit lower than the reactants. The difference leaves as heat and light: exothermic." }
+              ]
+            },
+            {
+              "title": "Why it needs a match",
+              "notes": "If burning gives energy out, why does methane sit quietly in a pipe? Because the path goes uphill before it goes down: bonds must be stretched and broken before new ones form, and that hump is the activation energy a match supplies. The dashed green path shows what a catalyst does, such as the platinum in a catalytic heater: it lowers the hump but never changes the drop.",
+              "camera": [ "energy" ],
+              "actions": [
+                { "do": "balance", "component": "burn", "coefficients": [ 1, 2, 1, 2 ] },
+                { "do": "pick", "component": "energy", "positions": [ 2, 4 ] },
+                { "do": "catalyse", "component": "energy", "to": 45 },
+                { "do": "popup", "at": "energy", "text": "The hump is the activation energy. A match pays for it. A catalyst lowers the hump but not the drop." }
+              ]
+            },
+            {
+              "title": "Why a flame keeps itself going",
+              "notes": "Once a corner of the mixture burns, the heat it gives off warms the molecules next to it. Watch the box: hotter means faster, faster means harder and more frequent collisions, and more of those collisions have the energy to get over the hump. The reaction feeds its own activation energy, and that runaway is what a flame is.",
+              "camera": [ "gas", "energy" ],
+              "actions": [
+                { "do": "balance", "component": "burn", "coefficients": [ 1, 2, 1, 2 ] },
+                { "do": "heat", "component": "gas", "level": 90 },
+                { "do": "popup", "at": "gas", "text": "Hotter molecules move faster and hit harder, so more collisions clear the hump each second." }
+              ]
+            }
+          ]
+        }
+        """;
+}

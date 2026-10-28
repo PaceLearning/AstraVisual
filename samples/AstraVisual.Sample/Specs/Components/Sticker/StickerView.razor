@@ -1,0 +1,27 @@
+@namespace AstraVisual.Sample
+@using Microsoft.AspNetCore.Components.Web
+@inherits EffectsView<StickerSpec>
+@implements IReactsToEffect<Spin>
+
+@* The emoji, as big as its box allows; the board draws no outline. *@
+<Fx Effects="Effects" Run="Run" At="Spec.At" Radius="50%">
+    <div class="sticker @(IsEffectActive<Spin>() ? "spin" : "") @(Emphasized ? "emphasized" : "")">
+        @if (Editing)
+        {
+            <input class="typing" @ref="Input" @bind="Draft" @bind:event="oninput" @onkeydown="KeyDown" @onblur="Keep" maxlength="16" />
+        }
+        @if (!Editing)
+        {
+            <span class="emoji">@Spec.Emoji</span>
+        }
+    </div>
+</Fx>
+
+@code {
+    protected override string? Written => Spec.Emoji;
+
+    protected override StickerSpec Rewritten(string? text)
+    {
+        return Spec with { Emoji = text ?? Spec.Emoji };
+    }
+}

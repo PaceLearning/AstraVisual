@@ -1,0 +1,42 @@
+.keys {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: 100%;
+    font-family: var(--av-sans);
+}
+
+/* A keycap is a small raised box with a thicker bottom edge. */
+.cap {
+    padding: 4px 10px;
+    border: 1.5px solid var(--av-ink);
+    border-bottom-width: 4px;
+    border-radius: 6px;
+    background: var(--av-surface);
+    color: var(--av-fg);
+    font-family: inherit;
+    font-size: 15px;
+    white-space: nowrap;
+}
+
+.plus {
+    color: var(--av-muted);
+    font-size: 14px;
+}
+
+.emphasized .cap {
+    border-color: var(--av-accent);
+    color: var(--av-accent);
+}
+
+.typing {
+    width: 90%;
+    border: none;
+    border-bottom: 1.5px dashed var(--av-accent);
+    outline: none;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: center;
+}

@@ -1,0 +1,30 @@
+.tag {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+    padding: 0 14px;
+    box-sizing: border-box;
+    border-radius: 999px;
+    font-family: var(--av-hand);
+    font-size: 15px;
+    font-weight: bold;
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.emphasized {
+    box-shadow: 0 0 0 2px var(--av-accent);
+}
+
+.typing {
+    width: 100%;
+    border: none;
+    outline: none;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: center;
+}

@@ -1,0 +1,246 @@
+@page "/lessons/api"
+
+<Lesson Json="@Json" Subject="Programming" />
+
+@code {
+    // What an API is, told as a restaurant: you, a menu, a waiter and a kitchen you never enter. The same picture then
+    // fits a TV remote, a library function and a weather app, because an API is any menu one thing offers another, not
+    // something only servers have.
+    private const string Json = """
+        {
+          "title": "What is an API?",
+          "canvas": { "width": 1300, "height": 1060 },
+          "components": [
+            { "type": "text", "id": "heading", "at": { "x": 40, "y": 20 }, "size": { "width": 620, "height": 70 }, "text": "What is an API?", "scale": "huge", "align": "left" },
+            { "type": "callout", "id": "rule", "at": { "x": 940, "y": 25 }, "size": { "width": 320, "height": 100 }, "kind": "warning", "text": "The one rule: ask only for what is on the menu, the way the menu says." },
+            { "type": "window", "id": "docs", "at": { "x": 40, "y": 350 }, "size": { "width": 260, "height": 200 }, "kind": "browser", "title": "kitchen.example/menu", "body": "Pancakes\nOmelette\nToast\nCoffee\n\nHow to ask: say the name and how many." },
+
+            { "type": "person", "id": "you", "at": { "x": 80, "y": 160 }, "name": "Maya", "role": "hungry", "colour": "pink" },
+            { "type": "person", "id": "waiter", "at": { "x": 500, "y": 160 }, "name": "Waiter", "role": "carries requests", "colour": "blue" },
+            { "type": "frame", "id": "kitchen", "at": { "x": 760, "y": 150 }, "size": { "width": 520, "height": 300 }, "label": "The kitchen: the inside", "colour": "gray" },
+            { "type": "icon", "id": "stove", "at": { "x": 800, "y": 190 }, "icon": "fire", "label": "Stove", "colour": "orange" },
+            { "type": "card", "id": "chef", "at": { "x": 950, "y": 190 }, "label": "Chef", "detail": "knows the recipes", "colour": "red" },
+            { "type": "icon", "id": "pantry", "at": { "x": 800, "y": 320 }, "icon": "folder", "label": "Pantry", "colour": "green" },
+            { "type": "icon", "id": "secrets", "at": { "x": 1140, "y": 320 }, "icon": "lock", "label": "Secret recipes", "colour": "violet" },
+
+            { "type": "arrow", "id": "ask", "from": "you", "to": "waiter", "via": { "x": 330, "y": 190 }, "label": "one pancakes" },
+            { "type": "arrow", "id": "bring", "from": "waiter", "to": "you", "via": { "x": 330, "y": 300 }, "label": "here you go", "colour": "green" },
+            { "type": "arrow", "id": "order", "from": "waiter", "to": { "x": 760, "y": 215 }, "via": { "x": 690, "y": 185 }, "label": "order" },
+            { "type": "arrow", "id": "serve", "from": { "x": 760, "y": 300 }, "to": "waiter", "via": { "x": 690, "y": 310 }, "label": "plate", "colour": "green" },
+
+            { "type": "list", "id": "menu", "at": { "x": 330, "y": 350 }, "size": { "width": 240, "height": 180 }, "title": "The menu", "items": ["Pancakes", "Omelette", "Toast", "Coffee"], "colour": "blue" },
+            { "type": "tag", "id": "contract", "at": { "x": 440, "y": 545 }, "size": { "width": 120, "height": 36 }, "text": "a promise", "colour": "violet" },
+            { "type": "sticker", "id": "plate", "at": { "x": 1000, "y": 470 }, "size": { "width": 80, "height": 80 }, "emoji": "🥞" },
+
+            { "type": "callout", "id": "notjust", "at": { "x": 40, "y": 660 }, "size": { "width": 340, "height": 110 }, "kind": "tip", "text": "Not just restaurants, and not just servers. Anything with a menu of things you can ask for has an API." },
+            { "type": "key", "id": "remote", "at": { "x": 420, "y": 680 }, "size": { "width": 200, "height": 56 }, "keys": "Volume +" },
+            { "type": "code", "id": "lib", "at": { "x": 660, "y": 620 }, "size": { "width": 300, "height": 150 }, "title": "maths.py", "language": "python", "code": "from math import sqrt\n\nsqrt(16)   # gives 4\n# I never read how sqrt works" },
+            { "type": "window", "id": "web", "at": { "x": 1000, "y": 610 }, "size": { "width": 280, "height": 170 }, "kind": "browser", "title": "weather.example/today", "body": "Sunny, 21 C\n\nMy app asked a weather service, and that service has a menu too." },
+
+            { "type": "table", "id": "map", "at": { "x": 40, "y": 810 }, "size": { "width": 480, "height": 220 }, "columns": ["In the restaurant", "In software"], "rows": [["You, hungry", "Your program, needing something"], ["The menu", "The API: the list of things to call"], ["The waiter", "A call: request out, response back"], ["The kitchen", "The code inside: a library or a service"], ["The menu card", "The documentation"], ["We do not do that", "An error message"]] },
+            { "type": "code", "id": "call", "at": { "x": 560, "y": 810 }, "size": { "width": 360, "height": 150 }, "title": "your_program.py", "language": "python", "code": "# you, hungry\nplate = kitchen.order(\"pancakes\", 1)\n# the request went in, the response came back\nprint(plate)   # pancakes", "colour": "blue" }
+          ],
+          "steps": [
+            {
+              "title": "You are hungry",
+              "notes": "I start with you, hungry, in a restaurant. You want pancakes and you have no idea how to make them, and that is fine, because someone in this building does. Everything an API is comes out of this one picture.",
+              "camera": ["you", "waiter", "menu"],
+              "actions": [
+                { "do": "hide", "components": ["plate"] },
+                { "do": "highlight", "components": ["you"] },
+                { "do": "pulse", "components": ["you"] },
+                { "do": "popup", "at": { "x": 600, "y": 460 }, "text": "You want pancakes. You cannot cook them. Someone here can." }
+              ]
+            },
+            {
+              "title": "Do not walk into the kitchen",
+              "notes": "The obvious idea is to walk into the kitchen and make them yourself. That goes badly: you would get in the way, burn something, and poke at recipes that are not yours. Every program has a kitchen like this, full of parts that are not yours to touch.",
+              "camera": ["you", "kitchen", "stove", "chef", "secrets"],
+              "actions": [
+                { "do": "hide", "components": ["plate"] },
+                { "do": "shake", "components": ["you"] },
+                { "do": "glow", "components": ["kitchen"], "colour": "red" },
+                { "do": "mark", "components": ["kitchen"], "kind": "cross" },
+                { "do": "popup", "at": { "x": 600, "y": 460 }, "text": "Walk in and you get in the way, burn things and touch secrets that are not yours." }
+              ]
+            },
+            {
+              "title": "Here is the menu",
+              "notes": "So the restaurant gives you a menu instead. It lists everything the kitchen will do for you and nothing else. You pick from the list, and you do not need to know a single thing about how pancakes are made.",
+              "camera": ["you", "menu", "waiter"],
+              "actions": [
+                { "do": "hide", "components": ["plate"] },
+                { "do": "appear", "components": ["menu"] },
+                { "do": "highlight", "components": ["menu"] },
+                { "do": "glow", "components": ["menu"], "colour": "green" },
+                { "do": "pick", "component": "menu", "positions": [1] },
+                { "do": "popup", "at": { "x": 600, "y": 460 }, "text": "The menu says what you can ask for. Pick from it. Nothing else is possible, on purpose." }
+              ]
+            },
+            {
+              "title": "The menu is the API",
+              "notes": "That menu is the API. The letters stand for Application Programming Interface, and I would forget them straight away: an API is the list of things one thing lets another thing ask for, and the way to ask. It is a promise the kitchen makes to you.",
+              "camera": ["menu", "contract", "you"],
+              "actions": [
+                { "do": "hide", "components": ["plate"] },
+                { "do": "highlight", "components": ["menu"] },
+                { "do": "appear", "components": ["contract"] },
+                { "do": "pulse", "components": ["contract"] },
+                { "do": "banner", "at": { "x": 40, "y": 95 }, "text": "An API is a menu" },
+                { "do": "popup", "at": { "x": 600, "y": 460 }, "text": "API: the list of things you may ask for, and how to ask. Forget the long name." }
+              ]
+            },
+            {
+              "title": "But how do you know what is on it?",
+              "notes": "Good question: how do you even know what the kitchen offers? Because the kitchen wrote it down and put it where you can read it. That written list is what programmers call the documentation, and every API has one somewhere: a card on the table, a page on the web, a list your editor shows you as you type, or just the words printed on a remote's buttons.",
+              "camera": ["docs", "menu", "kitchen", "you"],
+              "actions": [
+                { "do": "hide", "components": ["plate"] },
+                { "do": "appear", "components": ["docs"] },
+                { "do": "highlight", "components": ["docs", "menu"] },
+                { "do": "glow", "components": ["docs"], "colour": "blue" },
+                { "do": "type", "components": ["docs"] },
+                { "do": "caption", "at": "docs", "text": "Written down where anyone can read it: the documentation." },
+                { "do": "popup", "at": { "x": 600, "y": 460 }, "text": "The kitchen writes its menu down and puts it where you can read it. That is the documentation." }
+              ]
+            },
+            {
+              "title": "Ask for pizza",
+              "notes": "Now try asking for pizza. It is not on the menu, so the waiter shakes his head and says we do not do that. He does not guess, he does not try, he just tells you clearly. Programmers call that an error message, and it is the menu protecting both of you.",
+              "camera": ["you", "waiter", "menu"],
+              "actions": [
+                { "do": "hide", "components": ["plate"] },
+                { "do": "shake", "components": ["waiter"] },
+                { "do": "mark", "components": ["waiter"], "kind": "cross" },
+                { "do": "highlight", "components": ["menu"] },
+                { "do": "pick", "component": "menu", "positions": [1, 2, 3, 4] },
+                { "do": "popup", "at": { "x": 600, "y": 460 }, "text": "Pizza? Not on the menu. The waiter says no, clearly. That no is an error message." }
+              ]
+            },
+            {
+              "title": "You order",
+              "notes": "Now you order: one pancakes, please. In programming that is called a request, and the only rule is that it has to be something from the menu, asked the way the menu says. You said pancakes, not a recipe, not a shopping list.",
+              "camera": ["you", "waiter", "menu"],
+              "actions": [
+                { "do": "hide", "components": ["plate"] },
+                { "do": "number", "at": "you", "value": 1 },
+                { "do": "highlight", "components": ["ask"] },
+                { "do": "pick", "component": "menu", "positions": [1] },
+                { "do": "popup", "at": { "x": 600, "y": 460 }, "text": "A request: one thing from the menu, asked the way the menu says." }
+              ]
+            },
+            {
+              "title": "The waiter carries it",
+              "notes": "The waiter takes your order through the door. You stay at your table. You never see the kitchen, and you never have to, and that is the whole trick: the waiter is the only way in and the only way out.",
+              "camera": ["waiter", "kitchen", "chef"],
+              "actions": [
+                { "do": "hide", "components": ["plate"] },
+                { "do": "number", "at": "waiter", "value": 2 },
+                { "do": "highlight", "components": ["order", "waiter"] },
+                { "do": "popup", "at": { "x": 600, "y": 460 }, "text": "The order goes through the door. You stay at your table." }
+              ]
+            },
+            {
+              "title": "The kitchen does its thing",
+              "notes": "Inside, the chef uses the stove and the pantry and a few secret recipes. I want you to notice how much is going on in there that you did not have to think about. Tomorrow the chef could change the recipe completely and you would never know.",
+              "camera": ["kitchen", "stove", "chef", "pantry", "secrets"],
+              "actions": [
+                { "do": "hide", "components": ["plate"] },
+                { "do": "highlight", "components": ["chef", "stove"] },
+                { "do": "pulse", "components": ["stove"] },
+                { "do": "glow", "components": ["kitchen"], "colour": "orange" },
+                { "do": "popup", "at": { "x": 600, "y": 460 }, "text": "Stove, pantry, secret recipes: all of it is the kitchen's business, not yours." }
+              ]
+            },
+            {
+              "title": "Something comes back",
+              "notes": "And then a plate comes back out. That is the response. You asked for a thing on the menu, something happened inside that you never saw, and you got exactly what the menu promised. Ask, wait, receive: that is every API call ever made.",
+              "camera": ["kitchen", "waiter", "you", "plate"],
+              "actions": [
+                { "do": "highlight", "components": ["serve", "bring"] },
+                { "do": "appear", "components": ["plate"] },
+                { "do": "move", "component": "plate", "to": { "x": 140, "y": 210 }, "via": [ { "x": 560, "y": 340 } ], "seconds": 3 },
+                { "do": "mark", "components": ["you"], "kind": "check" },
+                { "do": "popup", "at": { "x": 600, "y": 460 }, "text": "The response: exactly what the menu promised, made somewhere you never saw." }
+              ]
+            },
+            {
+              "title": "What if the kitchen changes?",
+              "notes": "Here is why people bother with all this. The restaurant hires a new chef, buys a new stove and empties the pantry. Your order still works, because the menu did not change. The menu is a promise, and as long as the promise holds, nothing behind it matters to you.",
+              "camera": ["menu", "contract", "kitchen", "chef", "stove"],
+              "actions": [
+                { "do": "shake", "components": ["stove", "pantry", "secrets"] },
+                { "do": "mark", "components": ["chef"], "kind": "question" },
+                { "do": "glow", "components": ["kitchen"], "colour": "violet" },
+                { "do": "highlight", "components": ["menu"] },
+                { "do": "pulse", "components": ["contract"] },
+                { "do": "mark", "components": ["menu"], "kind": "check" },
+                { "do": "popup", "at": { "x": 600, "y": 460 }, "text": "New chef, new stove: your order still works, because the menu is the same." }
+              ]
+            },
+            {
+              "title": "Not just restaurants, not just servers",
+              "notes": "People hear API and think of websites and servers, but the idea is much smaller and much older than that. A TV remote is a menu for the TV. The sqrt function is one line of a maths library's menu. A weather app orders from a weather service. Same picture every time: a menu, a request, a response, and an inside you never enter.",
+              "camera": ["notjust", "remote", "lib", "web"],
+              "actions": [
+                { "do": "highlight", "components": ["notjust"] },
+                { "do": "number", "at": "remote", "value": 1 },
+                { "do": "number", "at": "lib", "value": 2 },
+                { "do": "number", "at": "web", "value": 3 },
+                { "do": "glow", "components": ["remote", "lib", "web"], "colour": "teal" },
+                { "do": "pick", "component": "lib", "positions": [3] },
+                { "do": "caption", "at": "remote", "text": "A remote: the TV's menu. Volume up is one item on it." }
+              ]
+            },
+            {
+              "title": "The same picture in software",
+              "notes": "Now I put the restaurant and software side by side, because they are the same picture with different names. You are your program, the thing that needs something. The menu is the API, the list of things you are allowed to call. The waiter is the call itself: a request goes out, a response comes back.",
+              "camera": ["map", "call"],
+              "actions": [
+                { "do": "appear", "components": ["map"] },
+                { "do": "highlight", "components": ["map"] },
+                { "do": "pick", "component": "map", "positions": [1, 2, 3] },
+                { "do": "popup", "at": { "x": 940, "y": 810 }, "text": "You are your program. The menu is the API. The waiter is the call: request out, response back." }
+              ]
+            },
+            {
+              "title": "Read the code like the story",
+              "notes": "Here is the story as four lines of real code. kitchen.order is an item on the kitchen's menu, pancakes and 1 are how the menu says to ask, and plate is what came back. The kitchen is the code behind that one line, which you never read, the menu card is its documentation, and if you typed kitchen.order(\"pizza\") you would get an error back instead of a plate.",
+              "camera": ["map", "call"],
+              "actions": [
+                { "do": "highlight", "components": ["call"] },
+                { "do": "type", "components": ["call"] },
+                { "do": "pick", "component": "call", "positions": [2, 4] },
+                { "do": "pick", "component": "map", "positions": [4, 5, 6] },
+                { "do": "glow", "components": ["call"], "colour": "blue" },
+                { "do": "popup", "at": { "x": 940, "y": 810 }, "text": "kitchen.order is a menu item. plate is the response. The code behind it is the kitchen." }
+              ]
+            },
+            {
+              "title": "Why APIs exist",
+              "notes": "So why do APIs exist? Because nobody can know how everything works, and nobody should have to. A menu lets strangers work together: you ask simply, the kitchen stays free to be as messy and clever as it likes, and you cannot break it by accident. That is three problems solved with one list.",
+              "camera": ["you", "menu", "waiter", "kitchen", "notjust"],
+              "actions": [
+                { "do": "highlight", "components": ["menu", "waiter"] },
+                { "do": "glow", "components": ["menu"], "colour": "green" },
+                { "do": "pick", "component": "menu", "positions": [1, 2, 3, 4] },
+                { "do": "banner", "at": { "x": 40, "y": 95 }, "text": "Ask simply. Let the inside stay inside." },
+                { "do": "popup", "at": { "x": 600, "y": 460 }, "text": "Strangers can work together, the inside stays free to change, and you cannot break it." }
+              ]
+            },
+            {
+              "title": "The one rule",
+              "notes": "I leave you with the one rule, and it is the same rule for a waiter, a remote, a library and a web service. Ask only for what is on the menu, the way the menu says. Keep that rule and the other side will keep its promise.",
+              "camera": ["rule", "menu", "you"],
+              "actions": [
+                { "do": "highlight", "components": ["rule"] },
+                { "do": "pulse", "components": ["rule"] },
+                { "do": "mark", "components": ["rule"], "kind": "star" },
+                { "do": "pick", "component": "menu", "positions": [1, 2, 3, 4] },
+                { "do": "banner", "at": { "x": 40, "y": 95 }, "text": "Only what is on the menu, the way the menu says." }
+              ]
+            }
+          ]
+        }
+        """;
+}

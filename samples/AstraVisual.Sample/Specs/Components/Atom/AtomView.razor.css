@@ -1,0 +1,176 @@
+.atom {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    height: 100%;
+    padding: 4px;
+    box-sizing: border-box;
+    color: var(--av-fg);
+    font-family: var(--av-hand);
+}
+
+.drawing {
+    flex: 1;
+    width: 100%;
+    min-height: 0;
+    overflow: visible;
+}
+
+.shell {
+    fill: none;
+    stroke: var(--av-muted);
+    stroke-width: 0.8;
+    transition: stroke 0.3s ease, stroke-width 0.3s ease;
+}
+
+.shell.picked {
+    stroke: var(--av-accent);
+    stroke-width: 2;
+}
+
+.nucleus {
+    fill: var(--own-fill);
+    stroke: var(--own);
+    stroke-width: 1.5;
+}
+
+.emphasized .nucleus {
+    stroke: var(--av-accent);
+}
+
+/* The texts come as markup, so their rules reach past the scope. */
+.atom ::deep .nucleon {
+    font-family: var(--av-hand);
+    font-size: 6px;
+    fill: var(--av-fg);
+    text-anchor: middle;
+    dominant-baseline: central;
+}
+
+/* Each electron sits on its ring through a translate, so it slides round when its neighbours leave or arrive. */
+.spot {
+    transition: translate 0.4s ease;
+}
+
+.electron circle {
+    fill: var(--av-fg);
+    transition: fill 0.3s ease;
+}
+
+.electron path {
+    fill: none;
+    stroke: var(--own);
+    stroke-width: 1.3;
+    stroke-linecap: round;
+    transition: stroke 0.3s ease;
+}
+
+/* A cross that arrived on an atom of dots is not this atom's colour, so it is drawn in ink. */
+.electron.other path {
+    stroke: var(--av-fg);
+}
+
+.electron.picked circle {
+    fill: var(--av-accent);
+}
+
+.electron.picked path {
+    stroke: var(--av-accent);
+}
+
+/* A leaving electron slides outward along its radius and fades; an arriving one does the reverse. */
+.leaving {
+    animation: leave 0.6s ease forwards;
+}
+
+.arriving {
+    animation: arrive 0.6s ease;
+}
+
+/* In a transfer, a given electron slides off toward the other atom; a taken one slides in from it. */
+.giving {
+    animation: leave 0.7s ease-in forwards;
+}
+
+.taking {
+    animation: arrive 0.6s ease-out;
+}
+
+@keyframes leave {
+    to {
+        translate: var(--dx) var(--dy);
+        opacity: 0;
+    }
+}
+
+@keyframes arrive {
+    from {
+        translate: var(--dx) var(--dy);
+        opacity: 0;
+    }
+}
+
+.atom ::deep .symbol {
+    font-family: var(--av-hand);
+    font-size: 12px;
+    fill: var(--av-fg);
+}
+
+.emphasized ::deep .symbol {
+    fill: var(--av-accent);
+}
+
+.badge circle {
+    fill: var(--av-paper);
+    stroke-width: 1.2;
+    animation: pop 0.3s ease-out;
+}
+
+.badge ::deep text {
+    font-family: var(--av-hand);
+    font-size: 8px;
+    text-anchor: middle;
+    dominant-baseline: central;
+}
+
+.positive circle {
+    stroke: var(--av-palette-red);
+}
+
+.positive ::deep text {
+    fill: var(--av-palette-red);
+}
+
+.negative circle {
+    stroke: var(--av-palette-blue);
+}
+
+.negative ::deep text {
+    fill: var(--av-palette-blue);
+}
+
+@keyframes pop {
+    from {
+        transform: scale(0);
+        transform-origin: 91px 9px;
+    }
+}
+
+.label {
+    color: var(--av-muted);
+    font-size: 14px;
+    text-align: center;
+}
+
+.typing {
+    width: 80%;
+    border: none;
+    border-bottom: 1.5px dashed var(--av-accent);
+    outline: none;
+    background: transparent;
+    color: inherit;
+    font-family: inherit;
+    font-size: 14px;
+    text-align: center;
+}

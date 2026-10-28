@@ -1,0 +1,121 @@
+@namespace AstraVisual.Sample
+@using System.Globalization
+@inherits EffectsView<CrowdSpec>
+@implements IReactsToEffect<CountTo>
+@implements IDisposable
+
+@* The small things scattered at places fixed by the crowd's id, each drifting a little on its own, with the name under
+   them; the board draws no outline. While a step counts the crowd, the ones above the number shrink away and new ones
+   pop in. *@
+<Fx Effects="Effects" Run="Run" At="Spec.At">
+    <div class="crowd @(Emphasized ? "emphasized" : "") @(Spec.Still ? "still" : "")" style="--c: var(--av-palette-@(Tint));">
+        <div class="field @(Spec.Label is null ? "" : "labelled")">
+            @for (var i = 0; i < Drawn; i++)
+            {
+                var (x, y) = Place(i);
+
+                <span class="particle @(i < Shown ? "" : "gone")" style="left: @(x.ToString("0.#", CultureInfo.InvariantCulture))%; top: @(y.ToString("0.#", CultureInfo.InvariantCulture))%; animation-delay: -@((i * 0.37).ToString("0.##", CultureInfo.InvariantCulture))s; animation-duration: @((3.6 + i % 5 * 0.4).ToString("0.#", CultureInfo.InvariantCulture))s;">
+                    @switch (Spec.Shape)
+                    {
+                        case CrowdShape.Ion:
+                            <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
+                                <circle cx="9" cy="9" r="8" />
+                                <text x="9" y="9.5">@Spec.Charge</text>
+                            </svg>
+                            break;
+                        case CrowdShape.Molecule:
+                            <svg width="24" height="22" viewBox="0 0 24 22" aria-hidden="true">
+                                <circle cx="7" cy="15.5" r="5" />
+                                <circle cx="17" cy="15.5" r="5" />
+                                <circle cx="12" cy="6.5" r="5" />
+                            </svg>
+                            break;
+                        default:
+                            <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+                                <circle cx="7" cy="7" r="6" />
+                            </svg>
+                            break;
+                    }
+                </span>
+            }
+        </div>
+        @if (Spec.Label is not null)
+        {
+            <span class="label">@Spec.Label</span>
+        }
+    </div>
+</Fx>
+
+@code {
+    private readonly Tween tween;
+
+    public CrowdView()
+    {
+        tween = new Tween(() => InvokeAsync(StateHasChanged));
+    }
+
+    private string Tint => (Spec.Colour ?? Palette.Ink).ToString().ToLowerInvariant();
+
+    // How many show right now, on the way to the number a step counts to.
+    private int Shown => (int)Math.Round(tween.Value ?? Spec.Count);
+
+    // How many are in the page, so the ones on their way in or out can fade rather than appear and vanish.
+    private int Drawn => Math.Clamp(Math.Max(Spec.Count, Math.Max(Shown, (int)Math.Round(ActiveEffect<CountTo>()?.Value ?? 0))), 0, 40);
+
+    // Where the one at index sits, as a share of the box, spread evenly by a Halton sequence shifted by the id's hash
+    // so the same board always looks the same and no two crowds look alike. A single one sits in the middle.
+    private (double X, double Y) Place(int index)
+    {
+        if (Drawn == 1)
+            return (50, 50);
+
+        var hash = Hash(Spec.Id);
+        var x = (Halton(index + 1, 2) + hash % 1000 / 1000.0) % 1;
+        var y = (Halton(index + 1, 3) + hash / 1000 % 1000 / 1000.0) % 1;
+
+        return (10 + 80 * x, 12 + 76 * y);
+    }
+
+    private static double Halton(int index, int radix)
+    {
+        var fraction = 1.0;
+        var result = 0.0;
+
+        while (index > 0)
+        {
+            fraction /= radix;
+            result += fraction * (index % radix);
+            index /= radix;
+        }
+
+        return result;
+    }
+
+    private static uint Hash(string text)
+    {
+        var hash = 2166136261u;
+
+        foreach (var character in text)
+            hash = (hash ^ character) * 16777619u;
+
+        return hash;
+    }
+
+    public void OnEffect(CountTo effect)
+    {
+        tween.Start(tween.Value ?? Spec.Count, effect.Value);
+    }
+
+    protected override void OnParametersSet()
+    {
+        base.OnParametersSet();
+
+        if (!IsEffectActive<CountTo>())
+            tween.Stop();
+    }
+
+    public void Dispose()
+    {
+        tween.Stop();
+    }
+}

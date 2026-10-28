@@ -1,0 +1,208 @@
+@namespace AstraVisual.Sample
+@using System.Globalization
+@using Microsoft.AspNetCore.Components.Web
+@inherits EffectsView<MoleculeSpec>
+@implements IReactsToEffect<Pick>
+
+@* The atoms as filled circles with their symbol, the bonds as sticks, wedges or dashes between them, lone pairs as
+   dots and charges as small badges, drawn in a square that keeps its proportions, with the label under it; the board
+   draws no outline. Picked atoms get an accent ring. Double-clicking edits the label. *@
+<Fx Effects="Effects" Run="Run" At="Spec.At">
+    <div class="molecule @(Emphasized ? "emphasized" : "")">
+        <svg class="drawing" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+            @foreach (var bond in Bonds())
+            {
+                <g class="bond @(bond.Picked ? "picked" : "")">
+                    @if (bond.Style == BondStyle.Wedge)
+                    {
+                        <polygon points="@bond.Polygon" />
+                    }
+                    @if (bond.Style != BondStyle.Wedge)
+                    {
+                        @foreach (var (x1, y1, x2, y2) in bond.Lines)
+                        {
+                            <line x1="@F(x1)" y1="@F(y1)" x2="@F(x2)" y2="@F(y2)" />
+                        }
+                    }
+                </g>
+            }
+            @foreach (var (atom, i) in Spec.Atoms.Select((atom, i) => (atom, i)))
+            {
+                if (Hidden(i))
+                    continue;
+
+                var fill = Fill(atom.Element);
+
+                <g class="atom @(Picked(i + 1) ? "picked" : "") @(Light(fill) ? "light" : "")" style="--fill: var(--av-palette-@(fill));">
+                    @if (!Bare(i))
+                    {
+                        <circle cx="@F(atom.X)" cy="@F(atom.Y)" r="@F(Radius)" />
+                        @SvgText.At(atom.X, atom.Y, atom.Element, "symbol", atom.Element.Length > 1 ? "font-size: 7px;" : "font-size: 8.5px;")
+                    }
+                    @foreach (var (x, y) in LonePairDots(i))
+                    {
+                        <circle class="pair" cx="@F(x)" cy="@F(y)" r="1.5" />
+                    }
+                    @if (atom.Charge is not null)
+                    {
+                        <g class="charge">
+                            <circle cx="@F(atom.X + 6.5)" cy="@F(atom.Y - 6.5)" r="4" />
+                            @SvgText.At(atom.X + 6.5, atom.Y - 6.5, atom.Charge.Replace('-', '−'))
+                        </g>
+                    }
+                </g>
+            }
+        </svg>
+        @if (Editing)
+        {
+            <input class="label typing" @ref="Input" @bind="Draft" @bind:event="oninput" @onkeydown="KeyDown" @onblur="Keep" maxlength="40" />
+        }
+        @if (!Editing && Spec.Label is not null)
+        {
+            <span class="label">@Spec.Label</span>
+        }
+    </div>
+</Fx>
+
+@code {
+    private const double Radius = 8;
+
+    private sealed record BondShape(bool Picked, BondStyle Style, IReadOnlyList<(double X1, double Y1, double X2, double Y2)> Lines, string Polygon);
+
+    private static string F(double value)
+    {
+        return value.ToString("0.##", CultureInfo.InvariantCulture);
+    }
+
+    private bool Picked(int position)
+    {
+        return ActiveEffect<Pick>()?.Positions.Contains(position) == true;
+    }
+
+    private string Own => Spec.Colour is null ? "gray" : Spec.Colour.Value.ToString().ToLowerInvariant();
+
+    // The fill each element is known by, or the molecule's own colour for the rest.
+    private string Fill(string element)
+    {
+        return element switch
+        {
+            "H" => "gray",
+            "C" => "ink",
+            "N" => "blue",
+            "O" => "red",
+            "F" or "Cl" => "green",
+            "S" => "yellow",
+            "P" => "orange",
+            "Na" or "K" => "violet",
+            "Mg" or "Ca" => "teal",
+            _ => Own,
+        };
+    }
+
+    private static bool Light(string fill)
+    {
+        return fill is "gray" or "yellow";
+    }
+
+    private bool Valid(MoleculeBond bond)
+    {
+        return bond.From >= 1 && bond.From <= Spec.Atoms.Count && bond.To >= 1 && bond.To <= Spec.Atoms.Count && bond.From != bond.To;
+    }
+
+    private IEnumerable<int> Neighbours(int index)
+    {
+        return (Spec.Bonds ?? []).Where(bond => Valid(bond) && (bond.From - 1 == index || bond.To - 1 == index)).Select(bond => bond.From - 1 == index ? bond.To - 1 : bond.From - 1);
+    }
+
+    // In skeletal mode a carbon is a bare vertex and a hydrogen on a carbon is not drawn at all.
+    private bool Bare(int index)
+    {
+        return Spec.Skeletal && Spec.Atoms[index].Element == "C";
+    }
+
+    private bool Hidden(int index)
+    {
+        return Spec.Skeletal && Spec.Atoms[index].Element == "H" && Neighbours(index).Any(neighbour => Spec.Atoms[neighbour].Element == "C");
+    }
+
+    // Each bond from circle edge to circle edge: parallel sticks for the order, a wedge, or dashes widening toward the end.
+    private IEnumerable<BondShape> Bonds()
+    {
+        foreach (var bond in Spec.Bonds ?? [])
+        {
+            if (!Valid(bond) || Hidden(bond.From - 1) || Hidden(bond.To - 1))
+                continue;
+
+            var a = Spec.Atoms[bond.From - 1];
+            var b = Spec.Atoms[bond.To - 1];
+            var length = Math.Sqrt((b.X - a.X) * (b.X - a.X) + (b.Y - a.Y) * (b.Y - a.Y));
+
+            if (length < 0.01)
+                continue;
+
+            var (ux, uy) = ((b.X - a.X) / length, (b.Y - a.Y) / length);
+            var (px, py) = (-uy, ux);
+            var ra = Bare(bond.From - 1) ? 0 : Radius;
+            var rb = Bare(bond.To - 1) ? 0 : Radius;
+            var (x1, y1) = (a.X + ux * ra, a.Y + uy * ra);
+            var (x2, y2) = (b.X - ux * rb, b.Y - uy * rb);
+            var style = bond.Style ?? BondStyle.Plain;
+            var picked = Picked(bond.From) && Picked(bond.To);
+            var lines = style == BondStyle.Dash ? Dashes(x1, y1, x2, y2, px, py) : Sticks(x1, y1, x2, y2, px, py, Math.Clamp(bond.Order ?? 1, 1, 3));
+            var polygon = string.Join(" ", new[] { (x1, y1), (x2 + px * 2, y2 + py * 2), (x2 - px * 2, y2 - py * 2) }.Select(point => F(point.Item1) + "," + F(point.Item2)));
+
+            yield return new BondShape(picked, style, lines, polygon);
+        }
+    }
+
+    private static IReadOnlyList<(double X1, double Y1, double X2, double Y2)> Sticks(double x1, double y1, double x2, double y2, double px, double py, int order)
+    {
+        double[] offsets = order switch { 2 => [-1.5, 1.5], 3 => [-3, 0, 3], _ => [0] };
+
+        return [.. offsets.Select(offset => (x1 + px * offset, y1 + py * offset, x2 + px * offset, y2 + py * offset))];
+    }
+
+    private static IReadOnlyList<(double X1, double Y1, double X2, double Y2)> Dashes(double x1, double y1, double x2, double y2, double px, double py)
+    {
+        var length = Math.Sqrt((x2 - x1) * (x2 - x1) + (y2 - y1) * (y2 - y1));
+        var count = Math.Max(3, (int)(length / 2.5));
+
+        return [.. Enumerable.Range(0, count).Select(k =>
+        {
+            var t = (k + 0.5) / count;
+            var (cx, cy) = (x1 + (x2 - x1) * t, y1 + (y2 - y1) * t);
+            var half = 0.4 + 1.8 * t;
+
+            return (cx - px * half, cy - py * half, cx + px * half, cy + py * half);
+        })];
+    }
+
+    // Lone pairs sit just outside the circle, each pair on the free side furthest from the bonds and the pairs already placed.
+    private IEnumerable<(double X, double Y)> LonePairDots(int index)
+    {
+        var atom = Spec.Atoms[index];
+        var pairs = Math.Clamp(atom.Lonepairs ?? 0, 0, 4);
+        var taken = Neighbours(index).Select(neighbour => Math.Atan2(Spec.Atoms[neighbour].Y - atom.Y, Spec.Atoms[neighbour].X - atom.X)).ToList();
+        var reach = (Bare(index) ? 2 : Radius) + 3.5;
+
+        for (var pair = 0; pair < pairs; pair++)
+        {
+            var angle = Enumerable.Range(0, 12).Select(k => -Math.PI / 2 + k * Math.PI / 6).MaxBy(candidate => taken.Count == 0 ? 0 : taken.Min(other => Math.Abs(Math.IEEERemainder(candidate - other, 2 * Math.PI))));
+            var (cx, cy) = (atom.X + Math.Cos(angle) * reach, atom.Y + Math.Sin(angle) * reach);
+            var (px, py) = (-Math.Sin(angle) * 1.6, Math.Cos(angle) * 1.6);
+
+            taken.Add(angle);
+
+            yield return (cx + px, cy + py);
+            yield return (cx - px, cy - py);
+        }
+    }
+
+    protected override string? Written => Spec.Label;
+    protected override bool Optional => true;
+
+    protected override MoleculeSpec Rewritten(string? text)
+    {
+        return Spec with { Label = text };
+    }
+}

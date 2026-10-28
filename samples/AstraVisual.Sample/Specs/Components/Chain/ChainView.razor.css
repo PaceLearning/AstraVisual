@@ -1,0 +1,264 @@
+.chain {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    height: 100%;
+    padding: 2px;
+    box-sizing: border-box;
+    color: var(--av-fg);
+    font-family: var(--av-hand);
+}
+
+.label {
+    flex: none;
+    color: var(--av-muted);
+    font-size: 14px;
+}
+
+.nodes {
+    flex: 1;
+    width: 100%;
+    min-height: 0;
+    overflow: visible;
+}
+
+.box {
+    fill: var(--node-fill);
+    stroke: var(--node);
+    stroke-width: 1.6;
+    stroke-linejoin: round;
+}
+
+.second {
+    fill: none;
+    opacity: 0.45;
+}
+
+.split {
+    stroke: var(--node);
+    stroke-width: 1.2;
+}
+
+.value {
+    fill: var(--av-fg);
+    font-family: var(--av-hand);
+}
+
+.dot {
+    fill: var(--node);
+}
+
+.slash {
+    fill: none;
+    stroke: var(--node);
+    stroke-width: 1.4;
+    stroke-linecap: round;
+}
+
+.index {
+    fill: var(--av-muted);
+    font-family: var(--av-hand);
+    font-size: 10px;
+}
+
+.null {
+    fill: var(--av-muted);
+    font-family: var(--av-hand);
+    font-size: 11px;
+}
+
+.link {
+    fill: none;
+    stroke: var(--node);
+    stroke-width: 1.6;
+    stroke-linecap: round;
+}
+
+.head {
+    fill: var(--node);
+}
+
+/* A picked node fills in the chain's colour with its value in the paper colour. */
+.picked .box:first-child {
+    fill: var(--node);
+}
+
+.picked .value {
+    fill: var(--av-paper);
+}
+
+.picked .split,
+.picked .slash {
+    stroke: var(--av-paper);
+}
+
+.picked .dot {
+    fill: var(--av-paper);
+}
+
+.emphasized .box,
+.emphasized .link {
+    stroke: var(--av-accent);
+}
+
+.emphasized .head {
+    fill: var(--av-accent);
+}
+
+/* A value that just changed flashes in the accent; the node is made again for each flash. */
+.flash .box:first-child {
+    animation: flash 600ms ease-out;
+}
+
+@keyframes flash {
+    0%, 35% {
+        fill: var(--av-accent-soft);
+    }
+}
+
+.typing {
+    flex: 1;
+    width: 100%;
+    border: none;
+    border-bottom: 1.5px dashed var(--av-accent);
+    outline: none;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    box-sizing: border-box;
+}
+
+/* Tinted parts cross fade between steps. */
+.node {
+    transition: opacity 300ms ease;
+}
+
+.box,
+.value {
+    transition: fill 300ms ease, stroke 300ms ease, stroke-width 300ms ease;
+}
+
+/* A tint takes the place of the pick's fill. */
+.tint-fill .box:first-child {
+    fill: var(--tint-fill);
+    stroke: var(--tint);
+}
+
+.tint-fill .value {
+    fill: var(--tint);
+}
+
+.tint-ring .box:first-child {
+    fill: var(--node-fill);
+    stroke: var(--tint);
+    stroke-width: 3;
+}
+
+.tint-ring .value {
+    fill: var(--av-fg);
+}
+
+.tint-fill .split,
+.tint-ring .split,
+.tint-faint .split,
+.tint-fill .slash,
+.tint-ring .slash,
+.tint-faint .slash {
+    stroke: var(--tint);
+}
+
+.tint-fill .dot,
+.tint-ring .dot,
+.tint-faint .dot {
+    fill: var(--tint);
+}
+
+.tint-faint {
+    opacity: 0.35;
+}
+
+.tint-faint .box:first-child {
+    fill: var(--tint-fill);
+    stroke: var(--tint);
+}
+
+.tint-faint .value {
+    fill: var(--tint);
+}
+
+/* A step's badge sits under the value, inside the value cell. */
+.tag rect {
+    fill: var(--badge-fill);
+    stroke: var(--badge);
+    stroke-width: 0.8;
+}
+
+.tag text {
+    fill: var(--badge);
+    font-family: var(--av-mono);
+    font-weight: 600;
+}
+
+.popping {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: tag-pop 200ms cubic-bezier(0.2, 1.4, 0.4, 1);
+}
+
+@keyframes tag-pop {
+    from {
+        scale: 0.6;
+        opacity: 0;
+    }
+}
+
+.changed rect {
+    animation: tag-flash 600ms ease-out;
+}
+
+@keyframes tag-flash {
+    0%, 35% {
+        fill: var(--av-accent-soft);
+        stroke: var(--av-accent);
+    }
+}
+
+/* A node not revealed yet, drawn as a ghost: faint and dashed, with its index. */
+.ghost {
+    opacity: 0.25;
+}
+
+.ghost .box {
+    stroke-dasharray: 3 3;
+}
+
+.ghost .second {
+    display: none;
+}
+
+/* A node just revealed fades in, and the arrows into and out of it draw themselves. */
+.arriving {
+    animation: arrive 300ms ease;
+}
+
+@keyframes arrive {
+    from {
+        opacity: 0;
+    }
+}
+
+.drawing .link {
+    stroke-dasharray: 1;
+    stroke-dashoffset: 1;
+    animation: draw 300ms ease-out forwards;
+}
+
+.drawing .head {
+    animation: arrive 300ms ease 200ms backwards;
+}
+
+@keyframes draw {
+    to {
+        stroke-dashoffset: 0;
+    }
+}

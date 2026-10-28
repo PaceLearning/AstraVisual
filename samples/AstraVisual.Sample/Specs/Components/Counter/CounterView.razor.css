@@ -1,0 +1,54 @@
+.counter {
+    --number: var(--av-fg);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    height: 100%;
+    padding: 8px;
+    box-sizing: border-box;
+    color: var(--av-fg);
+    text-align: center;
+    font-family: var(--av-hand);
+}
+
+.figure {
+    display: flex;
+    align-items: baseline;
+    justify-content: center;
+    gap: 6px;
+}
+
+.number {
+    color: var(--number);
+    font-size: 44px;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+}
+
+.unit {
+    color: var(--av-muted);
+    font-size: 18px;
+}
+
+.label {
+    color: var(--av-muted);
+    font-size: 14px;
+}
+
+.emphasized .number {
+    color: var(--av-accent);
+}
+
+.typing {
+    width: 120px;
+    border: none;
+    border-bottom: 1.5px dashed var(--av-accent);
+    outline: none;
+    background: transparent;
+    color: var(--number);
+    font-family: inherit;
+    font-size: 36px;
+    text-align: center;
+}

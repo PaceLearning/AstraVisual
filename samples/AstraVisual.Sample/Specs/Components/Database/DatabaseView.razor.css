@@ -1,0 +1,63 @@
+.database {
+    position: relative;
+    height: 100%;
+    color: var(--av-fg);
+    font-family: var(--av-hand);
+}
+
+.cylinder {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+}
+
+.lid {
+    fill: var(--av-paper);
+}
+
+/* The words sit on the body, under the lid. */
+.words {
+    position: absolute;
+    inset: 48% 10% 10%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    text-align: center;
+    color: var(--av-fg);
+}
+
+.label {
+    font-size: 18px;
+    font-weight: normal;
+}
+
+.detail {
+    font-size: 13px;
+    color: var(--av-muted);
+}
+
+.emphasized {
+    color: var(--av-accent);
+}
+
+.emphasized .label {
+    color: var(--av-accent);
+}
+
+.typing {
+    width: 100%;
+    border: none;
+    border-bottom: 1.5px dashed var(--av-accent);
+    outline: none;
+    background: transparent;
+    color: inherit;
+    font-family: inherit;
+    text-align: center;
+}

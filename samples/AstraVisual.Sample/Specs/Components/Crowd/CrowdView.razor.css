@@ -1,0 +1,81 @@
+.crowd {
+    position: relative;
+    height: 100%;
+    color: var(--av-fg);
+    font-family: var(--av-hand);
+}
+
+.field {
+    position: absolute;
+    inset: 0;
+}
+
+.field.labelled {
+    bottom: 18px;
+}
+
+/* Each one sits at its own place and drifts a few pixels on its own clock, so the crowd never looks frozen. */
+.particle {
+    position: absolute;
+    display: block;
+    line-height: 0;
+    transform: translate(-50%, -50%);
+    animation: drift 4s ease-in-out infinite alternate;
+    transition: opacity 0.35s ease, scale 0.35s ease;
+}
+
+.still .particle {
+    animation: none;
+}
+
+.gone {
+    opacity: 0;
+    scale: 0.2;
+}
+
+@keyframes drift {
+    0% {
+        translate: 0 0;
+    }
+
+    33% {
+        translate: 3px -4px;
+    }
+
+    66% {
+        translate: -4px 2px;
+    }
+
+    100% {
+        translate: 2px 4px;
+    }
+}
+
+circle {
+    fill: var(--c);
+    stroke: color-mix(in srgb, var(--c) 65%, var(--av-ink));
+    stroke-width: 1.5;
+}
+
+.emphasized circle {
+    stroke: var(--av-accent);
+}
+
+text {
+    font-family: var(--av-hand);
+    font-size: 11px;
+    fill: var(--av-paper);
+    text-anchor: middle;
+    dominant-baseline: middle;
+}
+
+.label {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 18px;
+    text-align: center;
+    font-size: 13px;
+    color: var(--av-muted);
+}

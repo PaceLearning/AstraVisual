@@ -1,0 +1,320 @@
+@namespace AstraVisual.Sample
+@using System.Globalization
+@using Microsoft.AspNetCore.Components.Web
+@inherits EffectsView<CallsSpec>
+@implements IReactsToEffect<Pick>
+@implements IReactsToEffect<Frames>
+@implements IReactsToEffect<Tinted>
+@implements IReactsToEffect<Badged>
+@implements IDisposable
+
+@* The frames as a pile growing up from the bottom, each a sketched box with the function's name, the line it is on
+   and its locals, the top one in the stack's colour; the board draws no outline. Frames are matched with the stack
+   shown before by key where both have one, else by name: frames a step pushes slide down into place, frames it pops
+   slide up and fade where they were, and a popped frame's returns tag drops onto the frame that called it. A kept
+   frame's changed line or local flashes. Picked frames are tinted in the accent, a step's tint colours a frame by
+   state, and a step's badge sits before the name. Double-clicking edits the frames, one per line as
+   "name @4: a = 1, b = 2". *@
+<Fx Effects="Effects" Run="Run" At="Spec.At">
+    <div class="calls @(Emphasized ? "emphasized" : "")" style="--top: var(--av-palette-@(Tint)); --top-fill: var(--av-palette-@(Tint)-fill);">
+        @if (Spec.Label is not null)
+        {
+            <span class="label">@Spec.Label</span>
+        }
+        @if (Editing)
+        {
+            <textarea class="typing" @ref="Input" @bind="Draft" @bind:event="oninput" @onkeydown="KeyDown" @onblur="Keep" spellcheck="false"></textarea>
+        }
+        @if (!Editing)
+        {
+            <div class="pile">
+                @if (stack.Count == 0 && leaving.Count == 0)
+                {
+                    <span class="empty">empty</span>
+                }
+                @foreach (var (frame, i) in stack.Select((frame, i) => (frame, i)))
+                {
+                    var tint = tints.GetValueOrDefault(i + 1);
+                    var badge = badges[i + 1];
+                    <div @key="@($"{i}:{runs[i]}")" class="frame @(i == stack.Count - 1 ? "top" : "") @(Picked(i + 1) ? "picked" : "") @(runs[i] > 0 ? "pushed" : "") @(frame.Vars is { Count: > 0 } ? "" : "bare") @tint?.Class" style="@tint?.Style">
+                        <svg class="sketch" viewBox="0 0 200 50" preserveAspectRatio="none" aria-hidden="true">
+                            <path d="@Sketch.Rectangle(2, 2, 196, 46, i)" />
+                            <path class="second" d="@Sketch.Rectangle(2, 2, 196, 46, i + 7)" />
+                        </svg>
+                        <span class="head">
+                            @if (badge is not null)
+                            {
+                                <span @key="badge.Key" class="tag @badge.Class" style="@badge.Style">@badge.Text</span>
+                            }
+                            <span class="name">@frame.Name</span>
+                            @if (frame.Line is { } line)
+                            {
+                                <span @key="FlashKey(i, LineMark)" class="line @(Flashing(i, LineMark) ? "changed" : "")">@LineText(line)</span>
+                            }
+                        </span>
+                        @if (frame.Vars is { Count: > 0 } locals)
+                        {
+                            <span class="vars">
+                                @foreach (var (local, j) in locals.Select((local, j) => (local, j)))
+                                {
+                                    <span>@local.Name = <span @key="FlashKey(i, local.Name)" class="value @(Flashing(i, local.Name) ? "changed" : "")">@local.Value</span>@(j < locals.Count - 1 ? "," : "")</span>
+                                }
+                            </span>
+                        }
+                        @if (frame.Returns is not null)
+                        {
+                            <span class="returns">returns @frame.Returns</span>
+                        }
+                    </div>
+                }
+                @foreach (var (gone, i) in leaving.Select((gone, i) => (gone, i)))
+                {
+                    <div @key="@($"~{leaveRun}:{i}")" class="frame popped @(gone.Frame.Vars is { Count: > 0 } ? "" : "bare")" style="bottom: @N(gone.Bottom)px;">
+                        <svg class="sketch" viewBox="0 0 200 50" preserveAspectRatio="none" aria-hidden="true">
+                            <path d="@Sketch.Rectangle(2, 2, 196, 46, gone.Seed)" />
+                        </svg>
+                        <span class="head">
+                            <span class="name">@gone.Frame.Name</span>
+                            @if (gone.Frame.Line is { } line)
+                            {
+                                <span class="line">@LineText(line)</span>
+                            }
+                        </span>
+                        @if (gone.Frame.Vars is { Count: > 0 })
+                        {
+                            <span class="vars">@VarsOf(gone.Frame)</span>
+                        }
+                    </div>
+                }
+                @foreach (var (drop, i) in drops.Select((drop, i) => (drop, i)))
+                {
+                    <span @key="@($"drop{leaveRun}:{i}")" class="returns dropping" style="bottom: @N(drop.To)px; --rise: @N(drop.From - drop.To)px;">returns @drop.Text</span>
+                }
+            </div>
+        }
+    </div>
+</Fx>
+
+@code {
+    private static readonly TimeSpan Linger = TimeSpan.FromMilliseconds(700);
+    private const string LineMark = "@";
+    private const double Gap = 4;
+
+    private readonly int[] runs = new int[9];
+    private readonly Dictionary<string, int> flashRuns = new(StringComparer.Ordinal);
+    private readonly ShownBadges badges = new();
+    private IReadOnlyDictionary<int, PartTint> tints = new Dictionary<int, PartTint>();
+    private IReadOnlySet<string> flashing = new HashSet<string>();
+    private IReadOnlyList<CallFrame> stack = [];
+    private IReadOnlyList<LeavingFrame> leaving = [];
+    private IReadOnlyList<Drop> drops = [];
+    private int leaveRun;
+    private bool shownOnce;
+    private int? shownStep;
+    private CancellationTokenSource? clearing;
+
+    // A popped frame, drawn where it was while it slides up and fades.
+    private sealed record LeavingFrame(CallFrame Frame, double Bottom, int Seed);
+
+    // A popped frame's returns tag on its way from the frame's middle down to its caller's, measured from the pile's bottom.
+    private sealed record Drop(string Text, double From, double To);
+
+    private string Tint => Spec.Colour is null or Palette.Ink ? "gray" : Spec.Colour.Value.ToString().ToLowerInvariant();
+
+    private bool Wide => (Spec.Size?.Width ?? CallsSpec.DefaultSize.Width) >= 300;
+
+    private bool Picked(int position)
+    {
+        return ActiveEffect<Pick>()?.Positions.Contains(position) == true;
+    }
+
+    private string LineText(int line)
+    {
+        return Wide ? string.Create(CultureInfo.InvariantCulture, $"line {line}") : string.Create(CultureInfo.InvariantCulture, $"@{line}");
+    }
+
+    private static string VarsOf(CallFrame frame)
+    {
+        return string.Join(", ", (frame.Vars ?? []).Select(local => $"{local.Name} = {local.Value}"));
+    }
+
+    private static string N(double value)
+    {
+        return value.ToString("0.#", CultureInfo.InvariantCulture);
+    }
+
+    private string FlashKey(int frame, string part)
+    {
+        var key = string.Create(CultureInfo.InvariantCulture, $"{frame}:{part}");
+
+        return string.Create(CultureInfo.InvariantCulture, $"{key}:{flashRuns.GetValueOrDefault(key)}");
+    }
+
+    private bool Flashing(int frame, string part)
+    {
+        return flashing.Contains(string.Create(CultureInfo.InvariantCulture, $"{frame}:{part}"));
+    }
+
+    // The heights the stylesheet gives a frame with locals and one without.
+    private static double HeightOf(CallFrame frame)
+    {
+        return frame.Vars is { Count: > 0 } ? 52 : 36;
+    }
+
+    private static double BottomOf(IReadOnlyList<CallFrame> frames, int at)
+    {
+        return frames.Take(at).Sum(frame => HeightOf(frame) + Gap);
+    }
+
+    private static double MiddleOf(IReadOnlyList<CallFrame> frames, int at)
+    {
+        return BottomOf(frames, at) + HeightOf(frames[at]) / 2;
+    }
+
+    // Two frames are the same call when both have keys and the keys match, or, when either has none, by name.
+    private static bool SameCall(CallFrame before, CallFrame now)
+    {
+        return before.Key is not null && now.Key is not null ? before.Key == now.Key : before.Name == now.Name;
+    }
+
+    private static string Signature(CallFrame frame)
+    {
+        return string.Create(CultureInfo.InvariantCulture, $"{frame.Name}|{frame.Key}|{frame.Line}|{frame.Returns}|{VarsOf(frame)}");
+    }
+
+    // The line tags and locals of the kept frames whose values differ from what was shown before.
+    private HashSet<string> Changes(IReadOnlyList<CallFrame> now, int kept)
+    {
+        var lines = Enumerable.Range(0, kept).Where(i => stack[i].Line != now[i].Line && now[i].Line is not null).Select(i => string.Create(CultureInfo.InvariantCulture, $"{i}:{LineMark}"));
+        var locals = Enumerable.Range(0, kept).SelectMany(i => (now[i].Vars ?? []).Where(local => (stack[i].Vars ?? []).FirstOrDefault(old => old.Name == local.Name)?.Value != local.Value).Select(local => string.Create(CultureInfo.InvariantCulture, $"{i}:{local.Name}")));
+
+        return [.. lines, .. locals];
+    }
+
+    protected override string? Written => string.Join("\n", (Spec.Frames ?? []).Select(WrittenFrame));
+    protected override bool Multiline => true;
+    protected override bool Optional => true;
+
+    private static string WrittenFrame(CallFrame frame)
+    {
+        var head = frame.Line is { } line ? string.Create(CultureInfo.InvariantCulture, $"{frame.Name} @{line}") : frame.Name;
+
+        return frame.Vars is { Count: > 0 } ? $"{head}: {VarsOf(frame)}" : head;
+    }
+
+    // Each line is "name @4: a = 1, b = 2", the line tag and the locals both optional, up to the 8 frames a stack
+    // holds; a frame at the same place with the same name keeps its key and what it returns.
+    protected override CallsSpec Rewritten(string? text)
+    {
+        var lines = (text ?? "").Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        var frames = lines.Take(8).Select((line, i) => Parsed(line, i)).ToList();
+
+        return Spec with { Frames = frames.Count == 0 ? null : frames };
+    }
+
+    private CallFrame Parsed(string line, int at)
+    {
+        var colon = line.IndexOf(':');
+        var head = (colon < 0 ? line : line[..colon]).Trim();
+        var mark = head.IndexOf('@');
+        var name = (mark < 0 ? head : head[..mark]).Trim();
+        var number = mark < 0 ? null : LineNumber(head[(mark + 1)..]);
+        var locals = colon < 0 ? [] : line[(colon + 1)..].Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Select(Local).ToList();
+        var before = Spec.Frames is { } frames && at < frames.Count && frames[at].Name == name ? frames[at] : null;
+
+        return new CallFrame { Name = name, Vars = locals.Count == 0 ? null : locals, Line = number, Key = before?.Key, Returns = before?.Returns };
+    }
+
+    private static int? LineNumber(string text)
+    {
+        return int.TryParse(text.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var line) && line is >= 1 and <= 999 ? line : null;
+    }
+
+    private static NamedValue Local(string text)
+    {
+        var at = text.IndexOf('=');
+
+        return new NamedValue { Name = (at < 0 ? text : text[..at]).Trim(), Value = at < 0 ? "" : text[(at + 1)..].Trim() };
+    }
+
+    // The stack to show is the step's, or the spec's. Frames are kept from the bottom while they are the same call;
+    // frames beyond those were pushed and get a new run so they slide in, the ones that are gone slide out where they
+    // were, and the returns tag of each gone frame drops onto its caller. A redraw of the same stack in the same step
+    // changes nothing, so animations already running are not cut short.
+    protected override void OnParametersSet()
+    {
+        base.OnParametersSet();
+        badges.Show(Effects, Step);
+        tints = PartTint.Of(Effects);
+
+        var now = Effects.OfType<Frames>().LastOrDefault()?.Stack ?? Spec.Frames ?? [];
+
+        if (shownOnce && Step == shownStep && now.Select(Signature).SequenceEqual(stack.Select(Signature)))
+            return;
+
+        var kept = stack.Zip(now).TakeWhile(pair => SameCall(pair.First, pair.Second)).Count();
+        var before = stack;
+        var popped = Enumerable.Range(kept, before.Count - kept).ToList();
+
+        flashing = shownOnce ? Changes(now, kept) : new HashSet<string>();
+
+        foreach (var key in flashing)
+            flashRuns[key] = flashRuns.GetValueOrDefault(key) + 1;
+
+        for (var i = kept; shownOnce && i < now.Count && i < runs.Length; i++)
+            runs[i]++;
+
+        stack = now;
+        shownOnce = true;
+        shownStep = Step;
+
+        if (popped.Count == 0)
+            return;
+
+        leaving = [.. popped.Select(i => new LeavingFrame(before[i], BottomOf(before, i), i + 3))];
+        drops = [.. popped.Where(i => before[i].Returns is not null).Select(i => new Drop(before[i].Returns!, MiddleOf(before, i), CallerMiddle(before, now, kept, i)))];
+        leaveRun++;
+        Stop();
+
+        var running = new CancellationTokenSource();
+
+        clearing = running;
+        _ = Clear(running.Token);
+    }
+
+    // Where the caller of the popped frame at index i sits: a kept frame as it is now, a frame popped with it where it
+    // was, or nowhere for the bottom frame, whose tag then fades where it is.
+    private static double CallerMiddle(IReadOnlyList<CallFrame> before, IReadOnlyList<CallFrame> now, int kept, int i)
+    {
+        if (i == 0)
+            return MiddleOf(before, i);
+
+        return i - 1 < kept ? MiddleOf(now, i - 1) : MiddleOf(before, i - 1);
+    }
+
+    private async Task Clear(CancellationToken token)
+    {
+        try
+        {
+            await Task.Delay(Linger, token);
+            leaving = [];
+            drops = [];
+            await InvokeAsync(StateHasChanged);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    private void Stop()
+    {
+        clearing?.Cancel();
+        clearing?.Dispose();
+        clearing = null;
+    }
+
+    public void Dispose()
+    {
+        Stop();
+    }
+}

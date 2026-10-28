@@ -1,0 +1,69 @@
+/* The band is a fixed strip between the label and the cells, so the cells don't jump when pointers come and go. */
+.band {
+    position: relative;
+    flex: none;
+    height: 24px;
+    overflow: visible;
+}
+
+.column {
+    width: 64px;
+    height: auto;
+    align-self: stretch;
+}
+
+.pointer {
+    position: absolute;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1px;
+    color: var(--pointer);
+    font-family: var(--av-hand);
+    font-size: 12px;
+    line-height: 1;
+    white-space: nowrap;
+    translate: -50% 0;
+    transition: left 400ms cubic-bezier(0.2, 0.8, 0.3, 1), top 400ms cubic-bezier(0.2, 0.8, 0.3, 1);
+    animation: arrive 400ms ease;
+}
+
+.arrow {
+    width: 10px;
+    height: 9px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.6;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+/* In a column the pointers line up on the right of the band and their arrows point at the cells. */
+.column .pointer {
+    flex-direction: row-reverse;
+    translate: 0 -50%;
+}
+
+.column .arrow {
+    rotate: -90deg;
+}
+
+.outside {
+    opacity: 0.6;
+}
+
+.leaving {
+    animation: leave 400ms ease forwards;
+}
+
+@keyframes arrive {
+    from {
+        opacity: 0;
+    }
+}
+
+@keyframes leave {
+    to {
+        opacity: 0;
+    }
+}

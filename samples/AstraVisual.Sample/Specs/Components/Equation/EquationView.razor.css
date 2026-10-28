@@ -1,0 +1,150 @@
+.equation {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: 100%;
+    padding: 6px 10px;
+    box-sizing: border-box;
+    color: var(--av-fg);
+    font-family: var(--av-hand);
+}
+
+.row {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 4px 10px;
+    font-size: 30px;
+    line-height: 1.2;
+}
+
+.plus {
+    color: var(--av-muted);
+}
+
+/* A term is a pill that only shows its background when picked. */
+.term {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 8px;
+    padding: 2px 10px;
+    border-radius: 12px;
+    transition: background 0.3s ease, color 0.3s ease;
+}
+
+.picked {
+    background: var(--term-fill);
+    color: var(--av-accent);
+}
+
+.coefficient {
+    display: inline-block;
+    color: var(--term);
+    font-weight: bold;
+}
+
+.picked .coefficient {
+    color: var(--av-accent);
+}
+
+.formula {
+    white-space: nowrap;
+}
+
+sub {
+    font-size: 0.6em;
+    vertical-align: -0.25em;
+}
+
+sup {
+    font-size: 0.6em;
+    vertical-align: 0.6em;
+}
+
+.state {
+    margin-left: 2px;
+    font-size: 0.5em;
+    color: var(--av-muted);
+}
+
+.arrow {
+    flex: none;
+    width: 70px;
+    height: 30px;
+    fill: none;
+    stroke: var(--av-fg);
+    stroke-width: 2.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.emphasized .arrow {
+    stroke: var(--av-accent);
+}
+
+.emphasized .coefficient {
+    color: var(--av-accent);
+}
+
+/* One small line per element: its symbol muted, then the left and right counts. */
+.tally {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    font-size: 15px;
+    line-height: 1.1;
+}
+
+.count {
+    display: grid;
+    grid-template-columns: 28px 36px 36px;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+}
+
+.symbol {
+    color: var(--av-muted);
+}
+
+.equal {
+    color: var(--av-palette-green);
+}
+
+.unequal {
+    color: var(--av-palette-red);
+}
+
+.side .pop {
+    display: inline-block;
+}
+
+/* A number that just changed lands from a little larger. */
+.pop {
+    animation: pop 0.3s ease-out;
+}
+
+@keyframes pop {
+    from {
+        transform: scale(1.4);
+    }
+}
+
+.label {
+    color: var(--av-muted);
+    font-size: 14px;
+}
+
+.typing {
+    width: 60%;
+    border: none;
+    border-bottom: 1.5px dashed var(--av-accent);
+    outline: none;
+    background: transparent;
+    color: inherit;
+    font-family: inherit;
+    font-size: 14px;
+    text-align: center;
+}

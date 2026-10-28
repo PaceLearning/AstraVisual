@@ -1,0 +1,205 @@
+.particles {
+    position: relative;
+    height: 100%;
+    color: var(--av-fg);
+    font-family: var(--av-hand);
+}
+
+/* The particles stay inside the box the board sketches, a little in from its edge. */
+.box {
+    position: absolute;
+    left: 10px;
+    top: 10px;
+    overflow: hidden;
+}
+
+.particle {
+    position: absolute;
+    width: 14px;
+    height: 14px;
+    border: 1px solid var(--av-fg);
+    border-radius: 50%;
+    background: var(--dot);
+    box-sizing: border-box;
+    transition: left 0.8s ease-in-out, top 0.8s ease-in-out, background 0.3s ease;
+    animation-timing-function: ease-in-out;
+    animation-iteration-count: infinite;
+}
+
+.other {
+    background: var(--other);
+}
+
+/* A molecule is three touching circles drawn in an SVG, so the box around them is bare. */
+.cluster {
+    width: 18px;
+    height: 18px;
+    border: none;
+    border-radius: 0;
+    background: none;
+    line-height: 0;
+}
+
+.cluster circle {
+    fill: var(--dot);
+    stroke: var(--av-fg);
+    stroke-width: 1;
+}
+
+.cluster.other circle {
+    fill: var(--other);
+}
+
+/* The weak pulls between neighbours: faint dashed ticks that fade in once the particles have settled. */
+.forces {
+    position: absolute;
+    left: 0;
+    top: 0;
+    overflow: visible;
+    pointer-events: none;
+    transition: opacity 0.6s ease;
+    animation: settle 0.5s ease 0.8s backwards;
+}
+
+.forces line {
+    stroke: var(--av-muted);
+    stroke-width: 1.2;
+    stroke-dasharray: 2 2;
+    stroke-linecap: round;
+    opacity: 0.8;
+}
+
+@keyframes settle {
+    from {
+        opacity: 0;
+    }
+}
+
+.solid {
+    animation-name: jiggle;
+}
+
+.liquid {
+    animation-name: drift;
+}
+
+.gas {
+    animation-name: fly;
+    animation-timing-function: linear;
+    offset-rotate: 0deg;
+}
+
+.still {
+    animation-play-state: paused;
+}
+
+/* A solid particle shivers about its place; the amplitude comes inline. */
+@keyframes jiggle {
+    0%, 100% {
+        translate: 0 0;
+    }
+
+    25% {
+        translate: var(--ax) var(--ay);
+    }
+
+    50% {
+        translate: calc(-1 * var(--ay)) var(--ax);
+    }
+
+    75% {
+        translate: calc(-1 * var(--ax)) calc(-1 * var(--ay));
+    }
+}
+
+/* A liquid particle wanders slowly round two points near its place. */
+@keyframes drift {
+    0%, 100% {
+        translate: 0 0;
+    }
+
+    33% {
+        translate: var(--ax) var(--ay);
+    }
+
+    66% {
+        translate: var(--bx) var(--by);
+    }
+}
+
+/* A gas particle runs along its bouncing path, which comes inline. */
+@keyframes fly {
+    from {
+        offset-distance: 0%;
+    }
+
+    to {
+        offset-distance: 100%;
+    }
+}
+
+/* The surface a liquid leaves above itself. */
+.surface {
+    position: absolute;
+    left: 0;
+    right: 0;
+    border-top: 1.5px dashed var(--av-muted);
+    opacity: 0;
+    transition: opacity 0.8s ease, top 0.8s ease;
+}
+
+.surface.shown {
+    opacity: 1;
+}
+
+/* The thermometer stands at the right edge while a step heats the box, red at the top, filled to the level. */
+.thermometer {
+    position: absolute;
+    right: 2px;
+    top: 4px;
+    bottom: 4px;
+    width: 8px;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    border: 1.5px solid var(--av-fg);
+    border-top: 4px solid var(--av-palette-red);
+    border-radius: 5px;
+    background: var(--av-surface);
+    box-sizing: border-box;
+    overflow: hidden;
+}
+
+.mercury {
+    background: var(--av-palette-red);
+    transition: height 0.6s ease;
+}
+
+.label {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 6px;
+    text-align: center;
+    color: var(--av-muted);
+    font-size: 14px;
+}
+
+.emphasized .label {
+    color: var(--av-accent);
+}
+
+.typing {
+    position: absolute;
+    left: 10%;
+    right: 10%;
+    bottom: 4px;
+    border: none;
+    border-bottom: 1.5px dashed var(--av-accent);
+    outline: none;
+    background: transparent;
+    color: inherit;
+    font-family: inherit;
+    font-size: 14px;
+    text-align: center;
+}

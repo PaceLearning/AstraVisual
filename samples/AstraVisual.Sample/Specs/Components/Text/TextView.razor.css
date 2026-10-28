@@ -1,0 +1,63 @@
+.text {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    height: 100%;
+    padding: 4px 8px;
+    box-sizing: border-box;
+    color: var(--av-fg);
+    font-family: var(--av-hand);
+    font-size: 18px;
+    line-height: 1.3;
+}
+
+.small {
+    font-size: 14px;
+}
+
+.large {
+    font-size: 26px;
+}
+
+.huge {
+    font-size: 40px;
+    line-height: 1.1;
+}
+
+.centre {
+    text-align: center;
+}
+
+.left {
+    text-align: left;
+}
+
+.right {
+    text-align: right;
+}
+
+.emphasized {
+    color: var(--av-accent);
+}
+
+.words {
+    margin: 0;
+    white-space: pre-wrap;
+    overflow-wrap: break-word;
+}
+
+/* While the text is edited, its words are a text box filling the box, in the same font and size. */
+.typing {
+    display: block;
+    width: 100%;
+    height: 100%;
+    padding: 0;
+    border: none;
+    border-bottom: 1.5px dashed var(--av-accent);
+    outline: none;
+    resize: none;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: inherit;
+}

@@ -1,0 +1,131 @@
+@namespace AstraVisual.Sample
+@using System.Globalization
+@inherits EffectsView<MembraneSpec>
+@implements IReactsToEffect<Pick>
+
+@* Two rows of phospholipids along the wall, heads out and tails in, broken by the proteins set into it, each with its
+   name on the outside face; the board draws no outline. Picked proteins fill in and their gap lights up, open. *@
+<Fx Effects="Effects" Run="Run" At="Spec.At">
+    <div class="membrane @(Emphasized ? "emphasized" : "")" style="--head: var(--av-palette-@(Tint)); --head-fill: var(--av-palette-@(Tint)-fill);">
+        <svg class="drawing" viewBox="0 0 @N(W) @N(H)" aria-hidden="true">
+            <rect class="stripe" x="@N(At(0, T / 2 - 8).X)" y="@N(At(0, T / 2 - 8).Y)" width="@N(Vertical ? 16 : L)" height="@N(Vertical ? L : 16)" />
+            @foreach (var l in Lipids)
+            {
+                foreach (var side in new[] { -1, 1 })
+                {
+                    var head = At(l, side < 0 ? 7 : T - 7);
+                    var from = side < 0 ? 12 : T - 12;
+                    var to = T / 2 + (side < 0 ? -3 : 3);
+
+                    <path class="tail" d="@Wave(l - 2.5, from, l - 2.5, to)" />
+                    <path class="tail" d="@Wave(l + 2.5, from, l + 2.5, to)" />
+                    <circle class="head" cx="@N(head.X)" cy="@N(head.Y)" r="5" />
+                }
+            }
+            @foreach (var (channel, i) in Channels.Select((channel, i) => (channel, i)))
+            {
+                var centre = (i + 1) * L / (Channels.Count + 1);
+                var pore = At(centre - 6, 6);
+                var near = At(centre - 20, 4);
+                var far = At(centre + 6, 4);
+                var tag = At(centre + 4, T + 6);
+                var name = At(centre + 4, -6);
+
+                <g class="protein @(Picking ? (Picked(i + 1) ? "picked" : "unpicked") : "")" style="--protein: var(--av-palette-@(Colour(channel.Kind))); --protein-fill: var(--av-palette-@(Colour(channel.Kind))-fill);">
+                    <rect class="pore" x="@N(pore.X)" y="@N(pore.Y)" width="@N(Vertical ? T - 12 : 12)" height="@N(Vertical ? 12 : T - 12)" rx="3" />
+                    <rect class="slab" x="@N(near.X)" y="@N(near.Y)" width="@N(Vertical ? T - 8 : 14)" height="@N(Vertical ? 14 : T - 8)" rx="5" />
+                    <rect class="slab" x="@N(far.X)" y="@N(far.Y)" width="@N(Vertical ? T - 8 : 14)" height="@N(Vertical ? 14 : T - 8)" rx="5" />
+                    @if (channel.Kind == MembraneChannelKind.Pump)
+                    {
+                        <g><text class="tag" x="@N(Vertical ? tag.X : tag.X - 4)" y="@N(Vertical ? tag.Y : tag.Y + 8)" text-anchor="@(Vertical ? "start" : "middle")">ATP</text></g>
+                    }
+                    @if (channel.Label is not null)
+                    {
+                        <g><text class="name" x="@N(Vertical ? name.X : name.X - 4)" y="@N(Vertical ? name.Y : name.Y - 2)" text-anchor="@(Vertical ? "end" : "middle")">@channel.Label</text></g>
+                    }
+                </g>
+            }
+            @if (Spec.Label is not null)
+            {
+                <g><text class="label" x="@N(Vertical ? T / 2 : -6)" y="@N(Vertical ? -8 : T / 2 + 4)" text-anchor="@(Vertical ? "middle" : "end")">@Spec.Label</text></g>
+            }
+        </svg>
+    </div>
+</Fx>
+
+@code {
+    private double W, H, L, T;
+
+    private bool Vertical => Spec.Direction == MembraneDirection.Vertical;
+    private IReadOnlyList<MembraneChannel> Channels => Spec.Channels ?? [];
+    private bool Picking => ActiveEffect<Pick>() is not null;
+    private string Tint => (Spec.Colour ?? Palette.Yellow).ToString().ToLowerInvariant();
+
+    private bool Picked(int position)
+    {
+        return ActiveEffect<Pick>()?.Positions.Contains(position) == true;
+    }
+
+    private static string N(double value)
+    {
+        return value.ToString("0.#", CultureInfo.InvariantCulture);
+    }
+
+    private static string Colour(MembraneChannelKind kind)
+    {
+        return kind switch
+        {
+            MembraneChannelKind.Pump => "violet",
+            MembraneChannelKind.Carrier => "blue",
+            _ => "teal",
+        };
+    }
+
+    protected override void OnParametersSet()
+    {
+        base.OnParametersSet();
+
+        var size = Spec.Size ?? (Vertical ? MembraneSpec.DefaultSize : new Size(MembraneSpec.DefaultSize.Height, MembraneSpec.DefaultSize.Width));
+
+        W = size.Width;
+        H = size.Height;
+        L = Vertical ? H : W;
+        T = Vertical ? W : H;
+    }
+
+    // A place given along the wall and across it, turned into x and y for the way the wall runs.
+    private (double X, double Y) At(double along, double across)
+    {
+        return Vertical ? (across, along) : (along, across);
+    }
+
+    // Where the phospholipids sit along the wall, leaving each channel its 40 unit gap.
+    private IEnumerable<double> Lipids
+    {
+        get
+        {
+            var n = Channels.Count;
+
+            for (var l = 6.0; l < L - 5; l += 12)
+            {
+                var inGap = Enumerable.Range(1, n).Any(i => Math.Abs(l - i * L / (n + 1)) < 20);
+
+                if (!inGap)
+                    yield return l;
+            }
+        }
+    }
+
+    // A tail: a short wavy line from the head towards the middle, in along and across terms.
+    private string Wave(double along1, double across1, double along2, double across2)
+    {
+        var from = At(along1, across1);
+        var to = At(along2, across2);
+        var midAcross = (across1 + across2) / 2;
+        var quarter = At(along1 + 1.5, (across1 + midAcross) / 2);
+        var middle = At(along1, midAcross);
+        var threeQuarter = At(along1 - 1.5, (midAcross + across2) / 2);
+
+        return $"M {N(from.X)} {N(from.Y)} Q {N(quarter.X)} {N(quarter.Y)} {N(middle.X)} {N(middle.Y)} Q {N(threeQuarter.X)} {N(threeQuarter.Y)} {N(to.X)} {N(to.Y)}";
+    }
+}

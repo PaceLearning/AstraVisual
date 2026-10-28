@@ -1,0 +1,32 @@
+/* The words stay inside the diamond, whose corners are at the middle of each side, so they keep well in from the box. */
+.diamond {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+    padding: 22% 25%;
+    box-sizing: border-box;
+    text-align: center;
+    font-family: var(--av-hand);
+}
+
+.label {
+    font-size: 18px;
+    font-weight: normal;
+    line-height: 1.2;
+}
+
+.typing {
+    width: 100%;
+    border: none;
+    border-bottom: 1.5px dashed var(--av-accent);
+    outline: none;
+    background: transparent;
+    color: inherit;
+    font-family: inherit;
+    text-align: center;
+}
+
+.emphasized .label {
+    color: var(--av-accent);
+}

@@ -1,0 +1,33 @@
+.point {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    height: 100%;
+    padding: 4px;
+    box-sizing: border-box;
+    color: var(--av-accent);
+    font-family: var(--av-hand);
+    font-size: 18px;
+    white-space: nowrap;
+}
+
+.hand {
+    width: 32px;
+    height: 32px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linejoin: round;
+    animation: nod 0.8s ease-in-out infinite;
+}
+
+@keyframes nod {
+    0%, 100% {
+        translate: 0;
+    }
+
+    50% {
+        translate: 8px;
+    }
+}

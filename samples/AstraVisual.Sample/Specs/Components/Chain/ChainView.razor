@@ -1,0 +1,199 @@
+@namespace AstraVisual.Sample
+@using System.Globalization
+@using Microsoft.AspNetCore.Components.Web
+@inherits EffectsView<ChainSpec>
+@implements IReactsToEffect<Pick>
+@implements IReactsToEffect<SetValues>
+@implements IReactsToEffect<PointAt>
+@implements IReactsToEffect<Revealed>
+@implements IReactsToEffect<Tinted>
+@implements IReactsToEffect<Badged>
+
+@* The nodes as sketched boxes in one SVG, each split into a value cell and a pointer cell with an arrow to the next
+   shown node, the last shown with a slash and a null tag, the index under each, and a band above for pointers; the
+   board draws no outline. Nodes keep their slots: one not revealed is left out and the arrow before it runs across the
+   gap (over a ghost, it arcs above). Picked nodes fill in the chain's colour, a tint takes the place of that fill, a
+   badge sits under the value, and a value a step sets flashes. Double-clicking edits the values, with a comma between
+   them. *@
+<Fx Effects="Effects" Run="Run" At="Spec.At">
+    <div class="chain @(Emphasized ? "emphasized" : "")" style="--node: var(--av-palette-@(Tint)); --node-fill: var(--av-palette-@(Tint)-fill);">
+        @if (Spec.Label is not null)
+        {
+            <span class="label">@Spec.Label</span>
+        }
+        @if (Editing)
+        {
+            <input class="typing" @ref="Input" @bind="Draft" @bind:event="oninput" @onkeydown="KeyDown" @onblur="Keep" />
+        }
+        @if (!Editing)
+        {
+            <svg class="nodes" viewBox="0 0 @N(Width) @N(Height)" preserveAspectRatio="xMidYMid meet">
+                @foreach (var (from, to) in Links())
+                {
+                    var drawing = revealed.Arriving(from + 1) || revealed.Arriving(to + 1);
+                    var arcs = Enumerable.Range(from + 1, to - from - 1).Any(i => revealed.Ghosted(i + 1));
+                    <g @key="@($"{from}>{to}")" class="arrow @(drawing ? "drawing" : "")">
+                        <path class="link" pathLength="@(drawing ? "1" : null)" d="@LinkPath(from, to, arcs)" />
+                        <path class="head" d="M @N(Left(to)) @N(Middle) l -7 -4 v 8 z" transform="@HeadTurn(from, to, arcs)" />
+                    </g>
+                }
+                @foreach (var i in Enumerable.Range(0, Spec.Items.Count).Where(i => revealed.Draws(i + 1)))
+                {
+                    var key = i.ToString(CultureInfo.InvariantCulture);
+                    var value = shown[key];
+                    var x = Left(i);
+                    var ghost = revealed.Ghosted(i + 1);
+                    var last = !ghost && Next(i) < 0;
+                    var tint = ghost ? null : tints.GetValueOrDefault(i + 1);
+                    var badge = ghost ? null : badges[i + 1];
+                    <g @key="shown.Key(key)" class="node @(!ghost && Picked(i + 1) ? "picked" : "") @(shown.Flashing(key) ? "flash" : "") @(ghost ? "ghost" : "") @(revealed.Arriving(i + 1) ? "arriving" : "") @tint?.Class" style="@tint?.Style" transform="translate(@N(x) @N(Top))">
+                        <path class="box" d="@Sketch.Rectangle(0, 0, NodeWidth, NodeHeight, i)" />
+                        <path class="box second" d="@Sketch.Rectangle(0, 0, NodeWidth, NodeHeight, i + 11)" />
+                        <line class="split" x1="@N(ValueWidth)" y1="1.5" x2="@N(ValueWidth)" y2="@N(NodeHeight - 1.5)" />
+                        <text class="value" x="@N(ValueWidth / 2)" y="@N(badge is null ? NodeHeight / 2 + 4.5 : NodeHeight / 2 - 1)" text-anchor="middle" style="font-size: @(SizeOf(value, badge is not null))px">@value</text>
+                        @if (!ghost && !last)
+                        {
+                            <circle class="dot" cx="@N(DotX)" cy="@N(NodeHeight / 2)" r="2.6" />
+                        }
+                        @if (last)
+                        {
+                            <path class="slash" d="M @N(ValueWidth + 2) @N(NodeHeight - 4) L @N(NodeWidth - 2) 4" />
+                        }
+                        @if (badge is not null)
+                        {
+                            <g @key="badge.Key" class="tag @badge.Class" style="@badge.Style">
+                                <rect x="2" y="@N(NodeHeight - 11)" width="@N(ValueWidth - 4)" height="9" rx="3" />
+                                <text x="@N(ValueWidth / 2)" y="@N(NodeHeight - 4.3)" text-anchor="middle" style="font-size: @(badge.Text.Length <= 4 ? 7 : 5.6)px">@badge.Text</text>
+                            </g>
+                        }
+                    </g>
+                    <g class="@(ghost ? "ghost" : "")"><text class="index" x="@N(x + ValueWidth / 2)" y="@N(Top + NodeHeight + 14)" text-anchor="middle">@i</text></g>
+                    @if (last && Spec.End == ChainEnd.Null)
+                    {
+                        <g><text class="null" x="@N(x + NodeWidth + 7)" y="@N(Top + NodeHeight / 2 + 4)">null</text></g>
+                    }
+                }
+                <PointerMarks Effects="Effects" Place="Place" />
+            </svg>
+        }
+    </div>
+</Fx>
+
+@code {
+    // The drawing, in viewBox units: a band for pointers, then the nodes, then their indexes.
+    private const double Band = 24;
+    private const double Top = Band;
+    private const double NodeWidth = 42;
+    private const double NodeHeight = 32;
+    private const double ValueWidth = 30;
+    private const double DotX = 36;
+    private const double Pitch = 60;
+    private const double Middle = Top + NodeHeight / 2;
+    private const double Height = Top + NodeHeight + 20;
+    private const double ArcControl = -12;
+
+    private readonly ShownValues shown = new();
+    private readonly RevealedParts revealed = new();
+    private readonly ShownBadges badges = new();
+    private IReadOnlyDictionary<int, PartTint> tints = new Dictionary<int, PartTint>();
+
+    private double Width => 4 + Spec.Items.Count * Pitch - (Pitch - NodeWidth) + (Spec.End == ChainEnd.Null ? 30 : 4);
+
+    private string Tint => Spec.Colour is null or Palette.Ink ? "gray" : Spec.Colour.Value.ToString().ToLowerInvariant();
+
+    private static double Left(int i)
+    {
+        return 4 + i * Pitch;
+    }
+
+    private static double SizeOf(string value, bool badged)
+    {
+        var size = value.Length <= 3 ? 13 : value.Length <= 5 ? 10.5 : value.Length <= 8 ? 8 : 6;
+
+        return badged ? Math.Min(size, 11) : size;
+    }
+
+    private static string N(double value)
+    {
+        return value.ToString("0.#", CultureInfo.InvariantCulture);
+    }
+
+    private bool Picked(int position)
+    {
+        return ActiveEffect<Pick>()?.Positions.Contains(position) == true;
+    }
+
+    // The next revealed node after the one at index i, or -1 when it is the last one shown.
+    private int Next(int i)
+    {
+        return Enumerable.Range(i + 1, Math.Max(Spec.Items.Count - i - 1, 0)).Where(j => revealed.Shows(j + 1)).DefaultIfEmpty(-1).First();
+    }
+
+    // Each revealed node's arrow to the next revealed one, by index from 0.
+    private IEnumerable<(int From, int To)> Links()
+    {
+        return Enumerable.Range(0, Spec.Items.Count).Where(i => revealed.Shows(i + 1)).Select(i => (i, Next(i))).Where(link => link.Item2 >= 0);
+    }
+
+    // A straight arrow to the next node, or an arc above the ghosts it passes.
+    private static string LinkPath(int from, int to, bool arcs)
+    {
+        var start = Left(from) + DotX;
+        var end = Left(to) - 2;
+
+        if (!arcs)
+            return Sketch.Line(start, Middle, end, Middle, from);
+
+        return $"M {N(start)} {N(Middle)} Q {N((start + end) / 2)} {N(ArcControl)} {N(end)} {N(Middle)}";
+    }
+
+    // The arrowhead points right; one at the end of an arc turns to come down along it.
+    private static string? HeadTurn(int from, int to, bool arcs)
+    {
+        if (!arcs)
+            return null;
+
+        var start = Left(from) + DotX;
+        var end = Left(to);
+        var angle = Math.Atan2(Middle - ArcControl, (end - start) / 2) * 180 / Math.PI;
+
+        return string.Create(CultureInfo.InvariantCulture, $"rotate({angle:0.#} {end:0.#} {Middle:0.#})");
+    }
+
+    // A pointer points at the top of its node's value cell; one just outside either end sits half a node out, faint;
+    // a node not drawn has no spot.
+    private PointerSpot? Place(int index)
+    {
+        var count = Spec.Items.Count;
+
+        if (index < -1 || index > count)
+            return null;
+
+        if (index == -1)
+            return new PointerSpot(Left(0) - NodeWidth / 2, Top, true);
+
+        if (index == count)
+            return new PointerSpot(Left(count - 1) + NodeWidth * 1.5, Top, true);
+
+        if (!revealed.Draws(index + 1))
+            return null;
+
+        return new PointerSpot(Left(index) + ValueWidth / 2, Top);
+    }
+
+    protected override string? Written => string.Join(", ", Spec.Items);
+
+    protected override ChainSpec Rewritten(string? text)
+    {
+        return Spec with { Items = [.. (text ?? "").Split(',', StringSplitOptions.TrimEntries)] };
+    }
+
+    protected override void OnParametersSet()
+    {
+        base.OnParametersSet();
+        shown.Show(ShownValues.Indexed(Spec.Items), Effects);
+        revealed.Show(Effects, Spec.Items.Count, Step);
+        badges.Show(Effects, Step);
+        tints = PartTint.Of(Effects);
+    }
+}

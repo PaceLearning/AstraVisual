@@ -1,0 +1,33 @@
+@namespace AstraVisual.Sample
+@using Microsoft.AspNetCore.Components.Web
+@inherits EffectsView<KeySpec>
+
+@* Each key as a keycap, with a plus between them; the board draws no outline. *@
+<Fx Effects="Effects" Run="Run" At="Spec.At">
+    <div class="keys @(Emphasized ? "emphasized" : "")">
+        @if (Editing)
+        {
+            <input class="typing" @ref="Input" @bind="Draft" @bind:event="oninput" @onkeydown="KeyDown" @onblur="Keep" maxlength="40" />
+        }
+        @if (!Editing)
+        {
+            @foreach (var (key, i) in Spec.Keys.Split('+', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Select((key, i) => (key, i)))
+            {
+                @if (i > 0)
+                {
+                    <span class="plus">+</span>
+                }
+                <kbd class="cap">@key</kbd>
+            }
+        }
+    </div>
+</Fx>
+
+@code {
+    protected override string? Written => Spec.Keys;
+
+    protected override KeySpec Rewritten(string? text)
+    {
+        return Spec with { Keys = text ?? Spec.Keys };
+    }
+}

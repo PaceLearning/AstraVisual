@@ -1,0 +1,287 @@
+@namespace AstraVisual.Sample
+@using System.Globalization
+@using Microsoft.AspNetCore.Components.Web
+@inherits EffectsView<DotcrossSpec>
+@implements IReactsToEffect<Pick>
+@implements IReactsToEffect<Join>
+
+@* Each atom's outer shell as a circle with its symbol, the shared pairs in the overlaps, one mark from each atom, and
+   the other outer electrons in pairs on the circle away from the bonds; the board draws no outline. A picked atom's
+   circle and every electron inside it go accent, with a badge counting them. A join starts the atoms apart with every
+   shared electron on its own circle, then slides them together. Double-clicking edits the label. *@
+<Fx Effects="Effects" Run="Run" At="Spec.At">
+    <div class="dotcross @(Emphasized ? "emphasized" : "") @(Joining ? "joining" : "")" style="--own: var(--av-palette-@(Tint)); --join: @F(JoinSeconds)s; --hold: @F(Hold)s;">
+        <svg @key="joins" class="drawing" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+            @foreach (var (atom, i) in Spec.Atoms.Select((atom, i) => (atom, i)))
+            {
+                var (jx, jy) = Apart(i);
+
+                <g class="atom @(Picked(i + 1) ? "picked" : "")" style="--jx: @F(jx)px; --jy: @F(jy)px;">
+                    <circle class="shell" cx="@F(atom.X)" cy="@F(atom.Y)" r="@F(Radius)" />
+                    @SvgText.At(atom.X, atom.Y, atom.Element, "symbol", atom.Element.Length > 1 ? "font-size: 8px;" : "font-size: 9.5px;")
+                    @foreach (var (x, y) in Lone(i))
+                    {
+                        @Electron(x, y, atom.Cross, Picked(i + 1))
+                    }
+                    @if (Picked(i + 1))
+                    {
+                        var (bx, by) = BadgeAt(i);
+
+                        <g class="badge">
+                            <circle cx="@F(bx)" cy="@F(by)" r="4.6" />
+                            @SvgText.At(bx, by, Inside(i).ToString(CultureInfo.InvariantCulture))
+                        </g>
+                    }
+                </g>
+            }
+            @foreach (var mark in Shared())
+            {
+                <g class="shared" style="--jx: @F(mark.Jx)px; --jy: @F(mark.Jy)px;">
+                    @Electron(mark.X, mark.Y, mark.Cross, mark.Picked)
+                </g>
+            }
+        </svg>
+        @if (Editing)
+        {
+            <input class="label typing" @ref="Input" @bind="Draft" @bind:event="oninput" @onkeydown="KeyDown" @onblur="Keep" maxlength="40" />
+        }
+        @if (!Editing && Spec.Label is not null)
+        {
+            <span class="label">@Spec.Label</span>
+        }
+    </div>
+</Fx>
+
+@code {
+    private const double MarkGap = 1.15;
+    private const double Hold = 0.3;
+
+    private sealed record SharedMark(double X, double Y, bool Cross, bool Picked, double Jx, double Jy);
+
+    // Changes each time a join starts, so the drawing is made again and its animation runs again.
+    private int joins;
+
+    private static string F(double value)
+    {
+        return value.ToString("0.##", CultureInfo.InvariantCulture);
+    }
+
+    private RenderFragment Electron(double x, double y, bool cross, bool picked) => __builder =>
+    {
+        if (cross)
+        {
+            <path class="mark cross @(picked ? "picked" : "")" d="@($"M{F(x - 1.5)} {F(y - 1.5)} L{F(x + 1.5)} {F(y + 1.5)} M{F(x + 1.5)} {F(y - 1.5)} L{F(x - 1.5)} {F(y + 1.5)}")" />
+            return;
+        }
+
+        <circle class="mark dot @(picked ? "picked" : "")" cx="@F(x)" cy="@F(y)" r="1.6" />
+    };
+
+    private string Tint => Spec.Colour is null ? "ink" : Spec.Colour.Value.ToString().ToLowerInvariant();
+
+    private bool Joining => IsEffectActive<Join>();
+
+    private double JoinSeconds => Math.Clamp(ActiveEffect<Join>()?.Seconds ?? 1.2, 0.5, 5);
+
+    private bool Picked(int position)
+    {
+        return ActiveEffect<Pick>()?.Positions.Contains(position) == true;
+    }
+
+    private bool Valid(DotcrossBond bond)
+    {
+        return bond.From >= 1 && bond.From <= Spec.Atoms.Count && bond.To >= 1 && bond.To <= Spec.Atoms.Count && bond.From != bond.To;
+    }
+
+    private IEnumerable<DotcrossBond> Bonds => (Spec.Bonds ?? []).Where(Valid);
+
+    private static int Order(DotcrossBond bond)
+    {
+        return Math.Clamp(bond.Order ?? 1, 1, 3);
+    }
+
+    private static double Distance(double x1, double y1, double x2, double y2)
+    {
+        return Math.Sqrt((x2 - x1) * (x2 - x1) + (y2 - y1) * (y2 - y1));
+    }
+
+    private double Length(DotcrossBond bond)
+    {
+        var (a, b) = (Spec.Atoms[bond.From - 1], Spec.Atoms[bond.To - 1]);
+
+        return Distance(a.X, a.Y, b.X, b.Y);
+    }
+
+    // The circle radius: 16, grown up to 22 so the longest bond's circles still overlap by a little.
+    private double Radius => Math.Clamp(Bonds.Select(bond => (Length(bond) + 4) / 2).DefaultIfEmpty(16).Max(), 16, 22);
+
+    // The electrons an atom shares: one per bond order.
+    private int SharedBy(int index)
+    {
+        return Bonds.Where(bond => bond.From - 1 == index || bond.To - 1 == index).Sum(Order);
+    }
+
+    // How many electrons sit inside an atom's circle: its unshared ones and both of every shared pair it is in.
+    private int Inside(int index)
+    {
+        return Math.Max(0, Spec.Atoms[index].Outer - SharedBy(index)) + 2 * SharedBy(index);
+    }
+
+    // The directions from an atom to the atoms it bonds with.
+    private List<double> BondAngles(int index)
+    {
+        var atom = Spec.Atoms[index];
+
+        return [.. Bonds.Where(bond => bond.From - 1 == index || bond.To - 1 == index).Select(bond => Spec.Atoms[bond.From - 1 == index ? bond.To - 1 : bond.From - 1]).Select(other => Math.Atan2(other.Y - atom.Y, other.X - atom.X))];
+    }
+
+    // The direction among twelve that is furthest from every direction already taken.
+    private static double Freest(List<double> taken)
+    {
+        return Enumerable.Range(0, 12).Select(k => -Math.PI / 2 + k * Math.PI / 6).MaxBy(candidate => taken.Count == 0 ? 0 : taken.Min(other => Math.Abs(Math.IEEERemainder(candidate - other, 2 * Math.PI))));
+    }
+
+    // The directions of an atom's unshared electrons, a pair or a single one at each, on the side away from its bonds.
+    private List<(double Angle, int Count)> LoneSpots(int index)
+    {
+        var unshared = Math.Max(0, Spec.Atoms[index].Outer - SharedBy(index));
+        var taken = BondAngles(index);
+        var spots = new List<(double Angle, int Count)>();
+
+        for (var left = unshared; left > 0; left -= 2)
+        {
+            var angle = Freest(taken);
+
+            taken.Add(angle);
+            spots.Add((angle, Math.Min(2, left)));
+        }
+
+        return spots;
+    }
+
+    // Each unshared electron on the atom's circle, the two of a pair side by side.
+    private IEnumerable<(double X, double Y)> Lone(int index)
+    {
+        var atom = Spec.Atoms[index];
+        var spread = 1.8 / Radius;
+
+        foreach (var (angle, count) in LoneSpots(index))
+        {
+            double[] angles = count == 2 ? [angle - spread, angle + spread] : [angle];
+
+            foreach (var a in angles)
+                yield return (atom.X + Radius * Math.Cos(a), atom.Y + Radius * Math.Sin(a));
+        }
+    }
+
+    // Where the count badge goes: just outside the circle in the freest direction that stays in the drawing and off
+    // the other circles, or else inside the circle beside the symbol.
+    private (double X, double Y) BadgeAt(int index)
+    {
+        var atom = Spec.Atoms[index];
+        var taken = BondAngles(index).Concat(LoneSpots(index).Select(spot => spot.Angle)).ToList();
+        var outside = Enumerable.Range(0, 12)
+            .Select(k => -Math.PI / 4 + k * Math.PI / 6)
+            .OrderByDescending(angle => taken.Count == 0 ? 0 : taken.Min(other => Math.Abs(Math.IEEERemainder(angle - other, 2 * Math.PI))))
+            .Select(angle => (X: atom.X + (Radius + 5) * Math.Cos(angle), Y: atom.Y + (Radius + 5) * Math.Sin(angle)))
+            .Where(spot => spot.X >= 4 && spot.X <= 96 && spot.Y >= 4 && spot.Y <= 96)
+            .Where(spot => Spec.Atoms.Where((_, j) => j != index).All(other => Distance(spot.X, spot.Y, other.X, other.Y) >= Radius + 4.6))
+            .Select(spot => ((double X, double Y)?)spot)
+            .FirstOrDefault();
+
+        if (outside is { } found)
+            return found;
+
+        var inside = Freest(taken) + Math.PI / 12;
+
+        return (atom.X + Radius * 0.55 * Math.Cos(inside), atom.Y + Radius * 0.55 * Math.Sin(inside));
+    }
+
+    // How far apart the atoms stand before a join: pushed out from the drawing's centre until no circles touch.
+    private double Spread()
+    {
+        var atoms = Spec.Atoms;
+        var clear = 2 * Radius + 8;
+
+        for (var scale = 1.0; scale < 3; scale += 0.05)
+        {
+            var apart = true;
+
+            for (var i = 0; i < atoms.Count && apart; i++)
+                for (var j = i + 1; j < atoms.Count && apart; j++)
+                    apart = Distance(atoms[i].X, atoms[i].Y, atoms[j].X, atoms[j].Y) * scale >= clear;
+
+            if (apart)
+                return scale;
+        }
+
+        return 3;
+    }
+
+    // Where an atom stands before a join.
+    private (double X, double Y) ApartPlace(int index)
+    {
+        var atoms = Spec.Atoms;
+        var (cx, cy) = (atoms.Average(atom => atom.X), atoms.Average(atom => atom.Y));
+        var scale = Spread();
+
+        return (cx + (atoms[index].X - cx) * scale, cy + (atoms[index].Y - cy) * scale);
+    }
+
+    // How far an atom is from its place before a join.
+    private (double X, double Y) Apart(int index)
+    {
+        var (x, y) = ApartPlace(index);
+
+        return (x - Spec.Atoms[index].X, y - Spec.Atoms[index].Y);
+    }
+
+    // Every shared electron in the overlap of its bond, the pairs stacked across the bond, with how far it is from its
+    // own atom's circle before a join, where it waits facing its partner.
+    private IEnumerable<SharedMark> Shared()
+    {
+        foreach (var bond in Bonds)
+        {
+            var (ia, ib) = (bond.From - 1, bond.To - 1);
+            var (a, b) = (Spec.Atoms[ia], Spec.Atoms[ib]);
+            var length = Length(bond);
+
+            if (length < 0.01)
+                continue;
+
+            var (ux, uy) = ((b.X - a.X) / length, (b.Y - a.Y) / length);
+            var (px, py) = (-uy, ux);
+            var (mx, my) = ((a.X + b.X) / 2, (a.Y + b.Y) / 2);
+            double[] offsets = Order(bond) switch { 2 => [-2.6, 2.6], 3 => [-4.6, 0, 4.6], _ => [0] };
+            var (aax, aay) = ApartPlace(ia);
+            var (abx, aby) = ApartPlace(ib);
+            var toward = Math.Atan2(aby - aay, abx - aax);
+
+            foreach (var offset in offsets)
+            {
+                var (xa, ya) = (mx - ux * MarkGap + px * offset, my - uy * MarkGap + py * offset);
+                var (xb, yb) = (mx + ux * MarkGap + px * offset, my + uy * MarkGap + py * offset);
+                var turn = offset / Radius;
+                var (sax, say) = (aax + Radius * Math.Cos(toward + turn), aay + Radius * Math.Sin(toward + turn));
+                var (sbx, sby) = (abx + Radius * Math.Cos(toward + Math.PI - turn), aby + Radius * Math.Sin(toward + Math.PI - turn));
+                var picked = Picked(ia + 1) || Picked(ib + 1);
+
+                yield return new SharedMark(xa, ya, a.Cross, picked, sax - xa, say - ya);
+                yield return new SharedMark(xb, yb, b.Cross, picked, sbx - xb, sby - yb);
+            }
+        }
+    }
+
+    public void OnEffect(Join effect)
+    {
+        joins++;
+    }
+
+    protected override string? Written => Spec.Label;
+    protected override bool Optional => true;
+
+    protected override DotcrossSpec Rewritten(string? text)
+    {
+        return Spec with { Label = text };
+    }
+}

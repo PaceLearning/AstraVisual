@@ -1,0 +1,85 @@
+@namespace AstraVisual.Sample
+@using System.Globalization
+@using Microsoft.AspNetCore.Components.Web
+@inherits EffectsView<ArraySpec>
+@implements IReactsToEffect<Pick>
+@implements IReactsToEffect<SetValues>
+@implements IReactsToEffect<PointAt>
+@implements IReactsToEffect<Revealed>
+@implements IReactsToEffect<Tinted>
+@implements IReactsToEffect<Badged>
+
+@* The cells with their indexes, a band for pointers before them, and the label; the board draws no outline. Picked
+   cells fill in the array's colour and a tint takes the place of that fill; a badge sits under a cell's value; a
+   value a step sets swaps at once and flashes. A cell a reveal leaves out is an empty dashed slot, or a faint one with
+   its value as a ghost. Double-clicking edits the values, with a comma between them. *@
+<Fx Effects="Effects" Run="Run" At="Spec.At">
+    <div class="array @Spec.Direction.ToString().ToLowerInvariant() @(Emphasized ? "emphasized" : "")" style="--cell: var(--av-palette-@(Tint)); --cell-fill: var(--av-palette-@(Tint)-fill);">
+        @if (Spec.Label is not null)
+        {
+            <span class="label">@Spec.Label</span>
+        }
+        @if (Editing)
+        {
+            <input class="typing" @ref="Input" @bind="Draft" @bind:event="oninput" @onkeydown="KeyDown" @onblur="Keep" />
+        }
+        @if (!Editing)
+        {
+            <div class="body">
+                <PointerBand Effects="Effects" Count="Spec.Items.Count" Direction="Spec.Direction" />
+                <div class="cells">
+                    @foreach (var i in Enumerable.Range(0, Spec.Items.Count))
+                    {
+                        var key = i.ToString(CultureInfo.InvariantCulture);
+                        var there = revealed.Shows(i + 1);
+                        var tint = there ? tints.GetValueOrDefault(i + 1) : null;
+                        var badge = there ? badges[i + 1] : null;
+                        <div class="slot">
+                            <div @key="shown.Key(key)" class="cell @(there && Picked(i + 1) ? "picked" : "") @(shown.Flashing(key) ? "flash" : "") @(there ? "" : "unrevealed") @(revealed.Ghosted(i + 1) ? "ghost" : "") @(revealed.Arriving(i + 1) ? "arriving" : "") @tint?.Class" style="@tint?.Style">
+                                @if (revealed.Draws(i + 1))
+                                {
+                                    <span class="value">@shown[key]</span>
+                                }
+                                @if (badge is not null)
+                                {
+                                    <span @key="badge.Key" class="tag @badge.Class" style="@badge.Style">@badge.Text</span>
+                                }
+                            </div>
+                            <span class="index">@i</span>
+                        </div>
+                    }
+                </div>
+            </div>
+        }
+    </div>
+</Fx>
+
+@code {
+    private readonly ShownValues shown = new();
+    private readonly RevealedParts revealed = new();
+    private readonly ShownBadges badges = new();
+    private IReadOnlyDictionary<int, PartTint> tints = new Dictionary<int, PartTint>();
+
+    private bool Picked(int position)
+    {
+        return ActiveEffect<Pick>()?.Positions.Contains(position) == true;
+    }
+
+    private string Tint => Spec.Colour is null or Palette.Ink ? "gray" : Spec.Colour.Value.ToString().ToLowerInvariant();
+
+    protected override void OnParametersSet()
+    {
+        base.OnParametersSet();
+        shown.Show(ShownValues.Indexed(Spec.Items), Effects);
+        revealed.Show(Effects, Spec.Items.Count, Step);
+        badges.Show(Effects, Step);
+        tints = PartTint.Of(Effects);
+    }
+
+    protected override string? Written => string.Join(", ", Spec.Items);
+
+    protected override ArraySpec Rewritten(string? text)
+    {
+        return Spec with { Items = [.. (text ?? "").Split(',', StringSplitOptions.TrimEntries)] };
+    }
+}

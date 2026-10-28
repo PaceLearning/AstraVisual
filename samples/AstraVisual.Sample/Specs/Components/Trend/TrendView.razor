@@ -1,0 +1,143 @@
+@namespace AstraVisual.Sample
+@using System.Globalization
+@inherits EffectsView<TrendSpec>
+@implements IReactsToEffect<Pick>
+
+@* Hand drawn axes with gridlines and labels, and the line over the shown points in the trend's colour, each newly
+   shown point drawing in from the left; the board draws no outline. *@
+<Fx Effects="Effects" Run="Run" At="Spec.At">
+    <div class="trend @(Emphasized ? "emphasized" : "")" style="--line: var(--av-palette-@(Tint));">
+        <svg class="drawing" viewBox="0 0 @N(W) @N(H)" aria-hidden="true">
+            @if (Spec.Title is not null)
+            {
+                <g><text class="title" x="@N(W / 2)" y="15">@Spec.Title</text></g>
+            }
+            @foreach (var quarter in Quarters)
+            {
+                <line class="grid" x1="@N(Left)" y1="@N(Y(Top * quarter))" x2="@N(Right)" y2="@N(Y(Top * quarter))" />
+            }
+            @foreach (var quarter in Quarters.Append(1.0))
+            {
+                <g><text class="tick" x="@N(Left - 6)" y="@N(Y(Top * quarter) + 4)">@Amount(Top * quarter)</text></g>
+            }
+            <path class="axis" d="M @N(Left) @N(PlotTop - 8) Q @N(Left - 1.6) @N((PlotTop + Bottom) / 2) @N(Left + 0.8) @N(Bottom + 1)" />
+            <path class="axis" d="M @N(Left - 3) @N(Bottom) Q @N((Left + Right) / 2) @N(Bottom + 1.5) @N(Right) @N(Bottom - 0.8)" />
+            @foreach (var (label, i) in Spec.Labels.Select((label, i) => (label, i)))
+            {
+                <g><text class="label" x="@N(X(i))" y="@N(Bottom + 17)">@label</text></g>
+            }
+            @foreach (var mark in Marks)
+            {
+                <g @key="mark" class="event" style="animation-delay: @Delay(mark.At);">
+                    <line x1="@N(X(mark.At - 1))" y1="@N(PlotTop - 12)" x2="@N(X(mark.At - 1))" y2="@N(Bottom)" />
+                    <text class="@(Leans(mark) ? "lean" : "")" x="@N(X(mark.At - 1) + (Leans(mark) ? -5 : 5))" y="@N(PlotTop - 16)">@mark.Text</text>
+                </g>
+            }
+            @foreach (var (from, to) in Segments)
+            {
+                <path @key="(from, to)" class="segment @(Dimmed(from) || Dimmed(to) ? "dimmed" : "")" pathLength="1" style="animation-delay: @Delay(to);" d="M @N(X(from - 1)) @N(Y(Value(from))) L @N(X(to - 1)) @N(Y(Value(to)))" />
+            }
+            @foreach (var position in shown)
+            {
+                <circle @key="position" class="point @(Dimmed(position) ? "dimmed" : "")" style="animation-delay: @Delay(position);" cx="@N(X(position - 1))" cy="@N(Y(Value(position)))" r="5" />
+            }
+            @if (shown.Count > 0)
+            {
+                var last = shown[^1];
+
+                <g @key="@("reading" + last)" class="reading" style="animation-delay: @Delay(last);"><text x="@N(Math.Clamp(X(last - 1), 20, W - 20))" y="@N(Y(Value(last)) - 11)">@Amount(Value(last))</text></g>
+            }
+        </svg>
+    </div>
+</Fx>
+
+@code {
+    private static readonly double[] Quarters = [0.25, 0.5, 0.75];
+
+    private IReadOnlyList<int> shown = [];
+    private Dictionary<int, double> delays = [];
+
+    private double W, H, Left, Right, PlotTop, Bottom;
+
+    private string Tint => (Spec.Colour ?? Palette.Ink).ToString().ToLowerInvariant();
+    private bool Picking => ActiveEffect<Pick>() is not null;
+
+    // The value at the top of the axis: the max, or the largest value, never zero.
+    private double Top => Spec.Max ?? Math.Max(Spec.Values.Count == 0 ? 1 : Spec.Values.Max(), 1e-9);
+
+    private IEnumerable<(int From, int To)> Segments => shown.Zip(shown.Skip(1));
+
+    private IEnumerable<TrendEvent> Marks => (Spec.Events ?? []).Where(mark => shown.Contains(mark.At));
+
+    private bool Picked(int position)
+    {
+        return ActiveEffect<Pick>()?.Positions.Contains(position) == true;
+    }
+
+    private bool Dimmed(int position)
+    {
+        return Spec.Filled && Picking && !Picked(position);
+    }
+
+    private double Value(int position)
+    {
+        return Math.Clamp(position <= Spec.Values.Count ? Spec.Values[position - 1] : 0, 0, Top);
+    }
+
+    private double X(int index)
+    {
+        var count = Math.Max(2, Spec.Labels.Count);
+
+        return Left + 14 + index * (Right - Left - 28) / (count - 1);
+    }
+
+    private double Y(double value)
+    {
+        return Bottom - value / Top * (Bottom - PlotTop);
+    }
+
+    // Whether an event's text would run past the right edge, so it sits to the left of its mark instead.
+    private bool Leans(TrendEvent mark)
+    {
+        return X(mark.At - 1) + 5 + mark.Text.Length * 6.5 > W;
+    }
+
+    private string Amount(double value)
+    {
+        return value.ToString("0.#", CultureInfo.InvariantCulture) + (Spec.Unit ?? "");
+    }
+
+    private string Delay(int position)
+    {
+        return delays.GetValueOrDefault(position).ToString("0.##", CultureInfo.InvariantCulture) + "s";
+    }
+
+    private static string N(double value)
+    {
+        return value.ToString("0.#", CultureInfo.InvariantCulture);
+    }
+
+    protected override void OnParametersSet()
+    {
+        base.OnParametersSet();
+
+        var size = Spec.Size ?? TrendSpec.DefaultSize;
+
+        W = size.Width;
+        H = size.Height;
+        Left = 44;
+        Right = W - 12;
+        PlotTop = (Spec.Title is null ? 0 : 24) + 34;
+        Bottom = H - 26;
+
+        var positions = Enumerable.Range(1, Spec.Labels.Count);
+        var showing = Spec.Filled ? positions.ToList() : positions.Where(Picked).ToList();
+
+        // The delays change only with the points, so a redraw for anything else leaves running animations alone.
+        if (showing.SequenceEqual(shown))
+            return;
+
+        delays = showing.Except(shown).Select((position, rank) => (position, rank)).ToDictionary(pair => pair.position, pair => pair.rank * 0.18);
+        shown = showing;
+    }
+}

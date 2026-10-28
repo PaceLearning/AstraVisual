@@ -1,0 +1,161 @@
+@page "/lessons/biology-2"
+
+<Lesson Json="@Json" Subject="Biology" />
+
+@code {
+    // Natural selection on the peppered moth: variation and a dominant dark allele, the bark going black, birds culling
+    // the moths they can see, the mix turning over across generations, the hidden carriers, and clean air turning it back.
+    private const string Json = """
+        {
+          "title": "Why the peppered moth turned black",
+          "canvas": { "width": 1300, "height": 750 },
+          "components": [
+            { "type": "text", "id": "title", "at": { "x": 40, "y": 20 }, "size": { "width": 760, "height": 50 }, "text": "Why the peppered moth turned black", "scale": "large", "align": "left" },
+            { "type": "population", "id": "moths", "at": { "x": 40, "y": 90 }, "size": { "width": 400, "height": 290 }, "traits": [ { "name": "pale", "colour": "yellow" }, { "name": "dark", "colour": "ink" } ], "counts": [ 36, 4 ], "label": "one wood, 40 moths", "ground": "bark", "tone": 15 },
+            { "type": "sticker", "id": "bird", "at": { "x": 490, "y": 100 }, "size": { "width": 80, "height": 80 }, "emoji": "🐦" },
+            { "type": "counter", "id": "gen", "at": { "x": 500, "y": 610 }, "size": { "width": 160, "height": 100 }, "value": 1, "label": "generation", "colour": "gray" },
+            { "type": "punnett", "id": "cross", "at": { "x": 740, "y": 100 }, "size": { "width": 280, "height": 280 }, "top": [ "C", "c" ], "side": [ "C", "c" ], "topLabel": "dark moth Cc", "sideLabel": "dark moth Cc", "colour": "ink", "recessive": "yellow" },
+            { "type": "list", "id": "ways", "at": { "x": 1060, "y": 100 }, "size": { "width": 200, "height": 220 }, "title": "Selection needs", "items": [ "Variation", "Inheritance", "Uneven survival", "Many generations" ], "numbered": true, "colour": "teal" },
+            { "type": "population", "id": "genes", "at": { "x": 40, "y": 470 }, "size": { "width": 400, "height": 240 }, "traits": [ { "name": "dark CC", "colour": "ink" }, { "name": "dark Cc", "colour": "ink", "inner": "yellow" }, { "name": "pale cc", "colour": "yellow" } ], "counts": [ 19, 17, 4 ], "label": "the same 40, by genes" },
+            { "type": "trend", "id": "share", "at": { "x": 740, "y": 440 }, "size": { "width": 520, "height": 270 }, "title": "dark moths in the model wood", "labels": [ "1", "2", "3", "4", "5", "6", "7", "8", "9", "10" ], "values": [ 10, 15, 30, 55, 80, 90, 90, 75, 55, 35 ], "max": 100, "unit": "%", "events": [ { "at": 7, "text": "clean air" } ], "colour": "violet" }
+          ],
+          "steps": [
+            {
+              "title": "One species, two looks",
+              "notes": "I want you to look at these forty moths before anything happens to them. Most are pale and speckled and a few are almost black, yet they are all one species. Selection needs this variation first, because it can only choose between differences that are already there.",
+              "camera": [ "title", "moths", "ways" ],
+              "actions": [
+                { "do": "hide", "components": [ "genes" ] },
+                { "do": "highlight", "components": [ "moths" ] },
+                { "do": "pick", "component": "ways", "positions": [ 1 ] },
+                { "do": "popup", "at": { "x": 470, "y": 200 }, "text": "Peppered moths, England, 1840s. Most are pale and speckled, a few almost black. One species, two looks." }
+              ]
+            },
+            {
+              "title": "Dark is one gene",
+              "notes": "The dark colour comes from a single gene with two versions, which I write as C and c. C is dominant, so one copy is enough to make a dark moth. That is why three of these four cells fill in dark.",
+              "camera": [ "cross", "ways" ],
+              "actions": [
+                { "do": "hide", "components": [ "genes" ] },
+                { "do": "pick", "component": "cross", "positions": [ 1, 2, 3 ] },
+                { "do": "pick", "component": "ways", "positions": [ 2 ] },
+                { "do": "caption", "at": "cross", "text": "C makes a dark moth, c a pale one. One C is enough, so CC and Cc moths both look dark." }
+              ]
+            },
+            {
+              "title": "Pale hides inside dark",
+              "notes": "Now I cross two dark moths that each carry one c. One child in four gets c from both parents and comes out pale. So a dark moth can carry the pale allele without showing it, and I will need that fact at the end.",
+              "camera": [ "cross" ],
+              "actions": [
+                { "do": "hide", "components": [ "genes" ] },
+                { "do": "pick", "component": "cross", "positions": [ 1, 2, 3, 4 ] },
+                { "do": "caption", "at": "cross", "text": "Two dark Cc parents, one pale cc child in four. The c allele rides along unseen in dark carriers." }
+              ]
+            },
+            {
+              "title": "The trees go black",
+              "notes": "Then the factories arrive and coal smoke blackens the trees. Watch the bark darken while every moth stays exactly as it was. The dark moths melt into the background and the pale ones now stand out.",
+              "camera": [ "moths", "gen" ],
+              "actions": [
+                { "do": "hide", "components": [ "genes" ] },
+                { "do": "tone", "component": "moths", "value": 85 },
+                { "do": "count", "component": "gen", "value": 1 },
+                { "do": "popup", "at": { "x": 470, "y": 200 }, "text": "Coal smoke kills the pale lichen and blackens the bark. The moths did not change; their background did." }
+              ]
+            },
+            {
+              "title": "The birds choose",
+              "notes": "Birds hunt moths by sight, and on black bark the pale ones are easy to find. They eat half the pale moths before those can lay eggs, but only one dark one. Selection is just this: particular moths dying before they breed.",
+              "camera": [ "moths", "bird", "ways" ],
+              "actions": [
+                { "do": "hide", "components": [ "genes" ] },
+                { "do": "tone", "component": "moths", "value": 85 },
+                { "do": "move", "component": "bird", "to": { "x": 300, "y": 200 }, "via": [ { "x": 380, "y": 120 } ], "seconds": 2, "repeat": true },
+                { "do": "cull", "component": "moths", "counts": [ 18, 1 ] },
+                { "do": "pick", "component": "ways", "positions": [ 3 ] },
+                { "do": "popup", "at": { "x": 470, "y": 200 }, "text": "Birds hunt by sight. On black bark they find half the pale moths before they lay eggs, and one dark one." }
+              ]
+            },
+            {
+              "title": "The survivors breed",
+              "notes": "Only the moths the birds missed get to breed, so their alleles make the next forty. The gaps fill with new moths, and now six of them are dark instead of four. That is inheritance carrying the survival difference forward.",
+              "camera": [ "moths", "gen", "share" ],
+              "actions": [
+                { "do": "hide", "components": [ "genes" ] },
+                { "do": "tone", "component": "moths", "value": 85 },
+                { "do": "shift", "component": "moths", "counts": [ 34, 6 ] },
+                { "do": "count", "component": "gen", "value": 2 },
+                { "do": "pick", "component": "share", "positions": [ 1, 2 ] },
+                { "do": "popup", "at": { "x": 470, "y": 200 }, "text": "Only the survivors breed, so their alleles make the next 40: now 6 dark instead of 4." }
+              ]
+            },
+            {
+              "title": "Generation after generation",
+              "notes": "I repeat the same hunt and the same breeding every year. A small edge each generation adds up, and by the sixth generation almost every moth is dark. The trend draws the S shape you get whenever a small advantage compounds.",
+              "camera": [ "moths", "gen", "share", "ways" ],
+              "actions": [
+                { "do": "hide", "components": [ "genes" ] },
+                { "do": "tone", "component": "moths", "value": 85 },
+                { "do": "shift", "component": "moths", "counts": [ 4, 36 ] },
+                { "do": "count", "component": "gen", "value": 6 },
+                { "do": "pick", "component": "share", "positions": [ 1, 2, 3, 4, 5, 6 ] },
+                { "do": "pick", "component": "ways", "positions": [ 4 ] },
+                { "do": "popup", "at": { "x": 470, "y": 200 }, "text": "Repeat each year. Near Manchester the dark form went from a rarity in 1848 to about 98 in 100 by 1895." }
+              ]
+            },
+            {
+              "title": "No moth changed",
+              "notes": "People often say the moths turned black to hide, but no single moth ever changed colour. The birds decided which moths bred, and the mix of the population changed. All four things on the list had to be there for that to happen.",
+              "camera": [ "moths", "ways" ],
+              "actions": [
+                { "do": "hide", "components": [ "genes" ] },
+                { "do": "tone", "component": "moths", "value": 85 },
+                { "do": "shift", "component": "moths", "counts": [ 4, 36 ] },
+                { "do": "count", "component": "gen", "value": 6 },
+                { "do": "pick", "component": "ways", "positions": [ 1, 2, 3, 4 ] },
+                { "do": "banner", "at": { "x": 40, "y": 390 }, "text": "No moth turned black. Birds chose who bred." }
+              ]
+            },
+            {
+              "title": "What the birds cannot see",
+              "notes": "Here are the same forty moths sorted by their genes instead of their looks. Seventeen of the dark ones are Cc, so they still carry the pale allele. The birds only see colour, so that hidden c survives in the carriers.",
+              "camera": [ "moths", "genes" ],
+              "actions": [
+                { "do": "tone", "component": "moths", "value": 85 },
+                { "do": "shift", "component": "moths", "counts": [ 4, 36 ] },
+                { "do": "count", "component": "gen", "value": 6 },
+                { "do": "appear", "components": [ "genes" ] },
+                { "do": "highlight", "components": [ "genes" ] },
+                { "do": "popup", "at": { "x": 470, "y": 470 }, "text": "The same 40 by genes. 17 of the 36 dark moths are Cc: they still carry the pale allele, out of the birds' sight." }
+              ]
+            },
+            {
+              "title": "Clean air",
+              "notes": "After the clean air laws of 1956 the smoke cleared and the bark grew pale again. Now the dark moths stand out and the pale ones come back, from the c alleles that were waiting in carriers. Selection runs both ways and works with what is already there.",
+              "camera": [ "moths", "gen", "share" ],
+              "actions": [
+                { "do": "tone", "component": "moths", "value": 15 },
+                { "do": "shift", "component": "moths", "counts": [ 26, 14 ] },
+                { "do": "count", "component": "gen", "value": 10 },
+                { "do": "pick", "component": "share", "positions": [ 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 ] },
+                { "do": "popup", "at": { "x": 470, "y": 200 }, "text": "Clean air came back after 1956 and the bark paled. The pale allele was waiting in carriers; no new mutation needed." }
+              ]
+            },
+            {
+              "title": "One rule",
+              "notes": "That is natural selection in one line: variation, inheritance, uneven survival and time. Each word points at something you watched work on this board. When you meet any other case of evolution, look for those four.",
+              "camera": [ "moths", "cross", "share", "ways" ],
+              "actions": [
+                { "do": "tone", "component": "moths", "value": 15 },
+                { "do": "shift", "component": "moths", "counts": [ 26, 14 ] },
+                { "do": "count", "component": "gen", "value": 10 },
+                { "do": "pick", "component": "cross", "positions": [ 1, 2, 3, 4 ] },
+                { "do": "pick", "component": "share", "positions": [ 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 ] },
+                { "do": "pick", "component": "ways", "positions": [ 1, 2, 3, 4 ] },
+                { "do": "banner", "at": { "x": 40, "y": 390 }, "text": "Variation, inheritance, uneven survival, time." }
+              ]
+            }
+          ]
+        }
+        """;
+}

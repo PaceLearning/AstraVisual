@@ -1,0 +1,61 @@
+.stack {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    height: 100%;
+    padding: 4px;
+    box-sizing: border-box;
+    color: var(--av-fg);
+    font-family: var(--av-hand);
+}
+
+.layers {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 4px;
+    min-height: 0;
+}
+
+/* Each slab takes an equal share of the pile. */
+.layer {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    justify-content: center;
+    min-height: 0;
+    border: 2px solid var(--slab);
+    border-radius: 8px;
+    background: var(--slab-fill);
+    font-size: 16px;
+    text-align: center;
+    overflow: hidden;
+}
+
+.picked {
+    background: var(--slab);
+    color: var(--av-paper);
+}
+
+.label {
+    color: var(--av-muted);
+    font-size: 14px;
+    text-align: center;
+}
+
+.emphasized .layer {
+    border-color: var(--av-accent);
+}
+
+.typing {
+    flex: 1;
+    width: 100%;
+    padding: 4px;
+    border: none;
+    outline: none;
+    resize: none;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    box-sizing: border-box;
+}

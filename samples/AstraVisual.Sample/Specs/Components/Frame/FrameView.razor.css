@@ -1,0 +1,27 @@
+.frame {
+    height: 100%;
+    padding: 10px 16px;
+    box-sizing: border-box;
+    color: var(--av-muted);
+    font-family: var(--av-hand);
+}
+
+.label {
+    font-size: 16px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+}
+
+.emphasized .label {
+    color: var(--av-accent);
+}
+
+.typing {
+    width: 50%;
+    border: none;
+    border-bottom: 1.5px dashed var(--av-accent);
+    outline: none;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+}

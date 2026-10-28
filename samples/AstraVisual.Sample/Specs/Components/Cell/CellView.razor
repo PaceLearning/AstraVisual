@@ -1,0 +1,345 @@
+@namespace AstraVisual.Sample
+@inherits EffectsView<CellSpec>
+@implements IReactsToEffect<Pick>
+
+@* The cell's edge in its colour, its organelles in their textbook tints, and a name beside each part that is picked or
+   always when named; the board draws no outline. Picked parts fill in and the rest fade. *@
+<Fx Effects="Effects" Run="Run" At="Spec.At">
+    <div class="cell @(Emphasized ? "emphasized" : "")" style="--cell: var(--av-palette-@(Tint)); --cell-fill: var(--av-palette-@(Tint)-fill);">
+        <svg class="drawing" viewBox="0 0 @CellShapes.N(W) @CellShapes.N(H)" aria-hidden="true">
+            <path class="body @BodyState" d="@BodyPath" />
+            @foreach (var drawn in Drawings.OrderBy(drawn => drawn.Layer))
+            {
+                <g class="part @State(drawn)" style="--tint: var(--av-palette-@(drawn.Tint)); --tint-fill: var(--av-palette-@(drawn.Tint)-fill);">
+                    @foreach (var shape in drawn.Shapes)
+                    {
+                        <path class="@shape.Class" d="@shape.Path" transform="@shape.Transform" />
+                    }
+                </g>
+            }
+            <g class="chromosomes">
+                @foreach (var path in Chromosomes)
+                {
+                    <path d="@path" />
+                }
+            </g>
+            @foreach (var drawn in Drawings.Where(Labelled))
+            {
+                var label = Place(drawn);
+
+                <g class="name @(Picked(drawn) ? "picked" : "")">
+                    <path class="leader" d="@label.Leader" />
+                    <text x="@CellShapes.N(label.X)" y="@CellShapes.N(label.Y)">@label.Name</text>
+                </g>
+            }
+        </svg>
+        @if (Spec.Label is not null)
+        {
+            <span class="label">@Spec.Label</span>
+        }
+    </div>
+</Fx>
+
+@code {
+    private sealed record Shape(string Path, string Class, string? Transform = null);
+    private sealed record Drawn(CellPart Part, int Position, string Tint, int Layer, IReadOnlyList<Shape> Shapes, double X, double Y, double R);
+    private sealed record Label(string Name, double X, double Y, string Leader);
+
+    private double W, H, bx, by, bw, bh, cx, cy, s;
+    private string BodyPath = "";
+    private IReadOnlyList<Drawn> Drawings = [];
+    private IReadOnlyList<string> Chromosomes = [];
+
+    private string Tint => (Spec.Colour ?? Palette.Ink).ToString().ToLowerInvariant();
+    private bool Picking => ActiveEffect<Pick>() is not null;
+    private bool Plant => Spec.Kind == CellKind.Plant;
+    private bool Bacterium => Spec.Kind == CellKind.Bacterium;
+
+    private string BodyState => Picking ? $"{(PickedPart(CellPart.Membrane) ? "membrane-picked" : "")} {(PickedPart(CellPart.Cytoplasm) ? "cytoplasm-picked" : "")} {(PickedPart(CellPart.Membrane) || PickedPart(CellPart.Cytoplasm) ? "" : "dim")}" : "";
+
+    private bool PickedPart(CellPart part)
+    {
+        return Drawings.Any(drawn => drawn.Part == part && Picked(drawn));
+    }
+
+    private bool Picked(int position)
+    {
+        return position > 0 && ActiveEffect<Pick>()?.Positions.Contains(position) == true;
+    }
+
+    private bool Picked(Drawn drawn)
+    {
+        return Picked(drawn.Position);
+    }
+
+    private bool Labelled(Drawn drawn)
+    {
+        return Spec.Named || Picked(drawn);
+    }
+
+    private string State(Drawn drawn)
+    {
+        return !Picking ? "" : Picked(drawn) ? "picked" : "dim";
+    }
+
+    protected override void OnParametersSet()
+    {
+        base.OnParametersSet();
+
+        var size = Spec.Size ?? CellSpec.DefaultSize;
+        var labelHeight = Spec.Label is null ? 0 : 22;
+        var tail = Bacterium && Spec.Parts.Contains(CellPart.Flagellum) ? 0.2 * size.Width : 0;
+
+        W = size.Width;
+        H = size.Height;
+        bx = 0.08 * W;
+        by = 0.07 * (H - labelHeight);
+        bw = W - 2 * bx - tail;
+        bh = H - labelHeight - 2 * by;
+        cx = bx + bw / 2;
+        cy = by + bh / 2;
+        s = Math.Min(bw, bh);
+        BodyPath = Body();
+        Drawings = Spec.Parts.Select((part, i) => Draw(part, i + 1)).ToList();
+        Chromosomes = Phase();
+    }
+
+    private (double X, double Y) P(double u, double v)
+    {
+        return (bx + u * bw, by + v * bh);
+    }
+
+    private string Body()
+    {
+        var pinched = Spec.Phase == CellPhase.Telophase;
+
+        if (pinched && !Plant)
+            return CellShapes.Pinched(cx, cy, bw / 2, bh / 2);
+
+        return Spec.Kind switch
+        {
+            CellKind.Plant => CellShapes.Box(bx, by, bw, bh, 0.12 * s, 1.5),
+            CellKind.Bacterium => CellShapes.Box(bx, by, bw, bh, bh / 2, 0),
+            _ => CellShapes.Blob(cx, cy, bw / 2, bh / 2, 0),
+        };
+    }
+
+    // Where the nucleus sits and how big it is, which the nucleolus, the DNA and the chromosomes all take from.
+    private (double X, double Y, double R) Nucleus()
+    {
+        var (x, y) = Plant ? P(0.22, 0.28) : P(0.40, 0.42);
+
+        return (x, y, (Plant ? 0.15 : 0.20) * s);
+    }
+
+    private bool Envelope => Spec.Phase is null or CellPhase.Interphase or CellPhase.Prophase;
+
+    private Drawn Draw(CellPart part, int position)
+    {
+        var nucleus = Nucleus();
+        var hw = 0.11 * s;
+        var hh = 0.055 * s;
+
+        switch (part)
+        {
+            case CellPart.Membrane:
+            {
+                var angle = -40 * Math.PI / 180;
+
+                return new Drawn(part, position, Tint, 1, [], cx + bw / 2 * Math.Cos(angle), cy + bh / 2 * Math.Sin(angle), 2);
+            }
+            case CellPart.Wall:
+            {
+                var (x, y) = P(0.15, 0);
+
+                return new Drawn(part, position, Tint, 0, [new Shape(CellShapes.Box(bx - 7, by - 7, bw + 14, bh + 14, 0.12 * s + 7, 1.5), "wall")], x, y - 7, 2);
+            }
+            case CellPart.Cytoplasm:
+            {
+                var (x, y) = Plant ? P(0.50, 0.20) : Bacterium ? P(0.70, 0.30) : P(0.52, 0.66);
+
+                return new Drawn(part, position, Tint, 1, [], x, y, 0);
+            }
+            case CellPart.Nucleus:
+            {
+                var shapes = Spec.Phase == CellPhase.Telophase
+                    ? new[] { P(0.26, 0.5), P(0.74, 0.5) }.Select(point => new Shape(CellShapes.Blob(point.X, point.Y, 0.12 * s, 0.12 * s, 1), "pale")).ToList()
+                    : Envelope ? [new Shape(CellShapes.Blob(nucleus.X, nucleus.Y, nucleus.R, nucleus.R, 1), "pale")] : [];
+
+                return new Drawn(part, position, "violet", 1, shapes, nucleus.X, nucleus.Y, nucleus.R);
+            }
+            case CellPart.Nucleolus:
+            {
+                var x = nucleus.X + 0.35 * nucleus.R;
+                var y = nucleus.Y - 0.25 * nucleus.R;
+                var r = 0.28 * nucleus.R;
+                var shapes = Envelope ? new[] { new Shape(CellShapes.Blob(x, y, r, r, 2), "solid") } : [];
+
+                return new Drawn(part, position, "violet", 2, shapes, x, y, r);
+            }
+            case CellPart.Dna:
+            {
+                if (Bacterium)
+                {
+                    var (x, y) = P(0.42, 0.5);
+
+                    return new Drawn(part, position, "violet", 1, [new Shape(CellShapes.Blob(x, y, 0.2 * bw, 0.28 * bh, 2), "line")], x, y, 0.28 * bh);
+                }
+
+                var shapes = Spec.Phase is null ? new[] { new Shape(CellShapes.Tangle(nucleus.X, nucleus.Y, 0.8 * nucleus.R), "line") } : [];
+
+                return new Drawn(part, position, "violet", 2, shapes, nucleus.X - 0.5 * nucleus.R, nucleus.Y + 0.4 * nucleus.R, 0.2 * nucleus.R);
+            }
+            case CellPart.Mitochondrion:
+            {
+                var beans = Plant ? new[] { (P(0.84, 0.22), 70), (P(0.30, 0.86), -10) } : [(P(0.80, 0.24), -25), (P(0.70, 0.80), 20)];
+                var shapes = beans.SelectMany(bean => Bean(bean.Item1.X, bean.Item1.Y, hw, hh, bean.Item2, CellShapes.Folds(hw, hh), 3)).ToList();
+
+                return new Drawn(part, position, "orange", 1, shapes, beans[0].Item1.X, beans[0].Item1.Y, hw * 0.8);
+            }
+            case CellPart.Chloroplast:
+            {
+                var ovals = new[] { (P(0.10, 0.58), 85), (P(0.88, 0.62), 95), (P(0.56, 0.10), -5) };
+                var shapes = ovals.SelectMany(oval => Bean(oval.Item1.X, oval.Item1.Y, hw, hh, oval.Item2, CellShapes.Discs(hw * 0.5), 5)).ToList();
+
+                return new Drawn(part, position, "green", 1, shapes, ovals[2].Item1.X, ovals[2].Item1.Y, hh);
+            }
+            case CellPart.Ribosome:
+            {
+                var spots = Plant
+                    ? new[] { (0.08, 0.40), (0.40, 0.10), (0.74, 0.08), (0.93, 0.40), (0.93, 0.80), (0.70, 0.95), (0.14, 0.92), (0.45, 0.22), (0.78, 0.30), (0.20, 0.74) }
+                    : Bacterium
+                        ? [(0.12, 0.35), (0.15, 0.68), (0.25, 0.22), (0.30, 0.80), (0.60, 0.18), (0.68, 0.82), (0.80, 0.40), (0.84, 0.66), (0.72, 0.55), (0.50, 0.85)]
+                        : [(0.15, 0.30), (0.22, 0.62), (0.30, 0.20), (0.48, 0.15), (0.60, 0.22), (0.88, 0.48), (0.84, 0.62), (0.56, 0.62), (0.44, 0.76), (0.62, 0.92), (0.82, 0.88), (0.20, 0.82), (0.33, 0.92), (0.90, 0.30)];
+                var shapes = spots.Select((spot, i) => new Shape(CellShapes.Blob(P(spot.Item1, spot.Item2).X, P(spot.Item1, spot.Item2).Y, 2.2, 2.2, i), "solid")).ToList();
+                var first = P(spots[0].Item1, spots[0].Item2);
+
+                return new Drawn(part, position, "ink", 1, shapes, first.X, first.Y, 3);
+            }
+            case CellPart.Er:
+            {
+                var ribbons = Plant
+                    ? new[] { (P(0.36, 0.12), P(0.38, 0.42)), (P(0.41, 0.10), P(0.43, 0.40)), (P(0.46, 0.14), P(0.48, 0.38)) }
+                    : [(P(0.58, 0.26), P(0.60, 0.58)), (P(0.63, 0.24), P(0.65, 0.56)), (P(0.68, 0.28), P(0.70, 0.55))];
+                var shapes = ribbons.Select(ribbon => new Shape(CellShapes.Wave(ribbon.Item1.X, ribbon.Item1.Y, ribbon.Item2.X, ribbon.Item2.Y, 0.02 * s, 3), "line")).ToList();
+                var middle = ribbons[1];
+
+                return new Drawn(part, position, "teal", 1, shapes, (middle.Item1.X + middle.Item2.X) / 2, (middle.Item1.Y + middle.Item2.Y) / 2, 0.04 * s);
+            }
+            case CellPart.Golgi:
+            {
+                var (x, y) = Plant ? P(0.76, 0.92) : P(0.28, 0.76);
+                var widths = new[] { 0.05, 0.065, 0.08, 0.065 };
+                var shapes = widths.Select((width, i) => new Shape(CellShapes.Slab(x, y - 11 + i * 6, width * s, 4), "pale")).ToList();
+
+                return new Drawn(part, position, "pink", 1, shapes, x, y, 0.08 * s);
+            }
+            case CellPart.Vacuole:
+            {
+                var (x, y) = Plant ? P(0.56, 0.56) : P(0.18, 0.30);
+                var rx = Plant ? 0.28 * bw : 0.055 * s;
+                var ry = Plant ? 0.26 * bh : 0.05 * s;
+
+                return new Drawn(part, position, "blue", 0, [new Shape(CellShapes.Blob(x, y, rx, ry, 4), "pale")], x, y, ry);
+            }
+            case CellPart.Lysosome:
+            {
+                var circles = Plant ? new[] { (P(0.08, 0.76), 0.04 * s), (P(0.42, 0.94), 0.035 * s) } : [(P(0.20, 0.58), 0.045 * s), (P(0.52, 0.86), 0.04 * s)];
+                var shapes = circles.Select((circle, i) => new Shape(CellShapes.Blob(circle.Item1.X, circle.Item1.Y, circle.Item2, circle.Item2, 5 + i), "pale")).ToList();
+
+                return new Drawn(part, position, "red", 1, shapes, circles[0].Item1.X, circles[0].Item1.Y, circles[0].Item2);
+            }
+            case CellPart.Flagellum:
+            {
+                var endX = W - 4;
+                var endY = cy + 0.1 * bh;
+
+                return new Drawn(part, position, Tint, 1, [new Shape(CellShapes.Wave(bx + bw, cy, endX, endY, 7, 3), "line")], (bx + bw + endX) / 2, (cy + endY) / 2, 8);
+            }
+            default:
+                return new Drawn(part, position, Tint, 1, [], cx, cy, 0);
+        }
+    }
+
+    // A tilted oval with something drawn inside it, such as a mitochondrion with its folds.
+    private static IEnumerable<Shape> Bean(double x, double y, double hw, double hh, int angle, string inside, int seed)
+    {
+        var transform = $"translate({CellShapes.N(x)} {CellShapes.N(y)}) rotate({angle})";
+
+        yield return new Shape(CellShapes.Blob(0, 0, hw, hh, seed), "pale", transform);
+        yield return new Shape(inside, "thin", transform);
+    }
+
+    // The chromosomes in the state of mitosis the cell shows, drawn over everything in violet.
+    private IReadOnlyList<string> Phase()
+    {
+        var nucleus = Nucleus();
+
+        switch (Spec.Phase)
+        {
+            case CellPhase.Interphase:
+                return [CellShapes.Tangle(nucleus.X, nucleus.Y, 0.8 * nucleus.R)];
+            case CellPhase.Prophase:
+            {
+                var offsets = new[] { (-0.45, -0.4), (0.45, -0.35), (-0.4, 0.45), (0.42, 0.42) };
+
+                return offsets.Select(offset => CellShapes.Cross(nucleus.X + offset.Item1 * nucleus.R, nucleus.Y + offset.Item2 * nucleus.R, 0.17 * nucleus.R)).ToList();
+            }
+            case CellPhase.Metaphase:
+                return Enumerable.Range(0, 4).Select(i => CellShapes.Cross(cx, cy + (i - 1.5) * 0.2 * bh, 0.04 * s)).ToList();
+            case CellPhase.Anaphase:
+                return Enumerable.Range(0, 4).SelectMany(i => new[]
+                {
+                    CellShapes.Vee(bx + 0.25 * bw, cy + (i - 1.5) * 0.18 * bh, 0.035 * s, -1),
+                    CellShapes.Vee(bx + 0.75 * bw, cy + (i - 1.5) * 0.18 * bh, 0.035 * s, 1),
+                }).ToList();
+            case CellPhase.Telophase:
+            {
+                var left = P(0.26, 0.5);
+                var right = P(0.74, 0.5);
+                var tangles = new List<string> { CellShapes.Tangle(left.X, left.Y, 0.1 * s), CellShapes.Tangle(right.X, right.Y, 0.1 * s) };
+
+                if (Plant)
+                    tangles.Add($"M {CellShapes.N(cx)} {CellShapes.N(by + 4)} L {CellShapes.N(cx)} {CellShapes.N(by + bh - 4)}");
+
+                return tangles;
+            }
+            default:
+                return [];
+        }
+    }
+
+    // A part's name beside it with a short leader, placed outward from the cell's centre and kept inside the box.
+    private Label Place(Drawn drawn)
+    {
+        var name = Name(drawn.Part);
+        var dx = drawn.X - cx;
+        var dy = drawn.Y - cy;
+        var length = Math.Max(Math.Sqrt(dx * dx + dy * dy), 1);
+        var ux = dx / length;
+        var uy = dy / length;
+        var fromX = drawn.X + ux * drawn.R;
+        var fromY = drawn.Y + uy * drawn.R;
+        var toX = drawn.X + ux * (drawn.R + 10);
+        var toY = drawn.Y + uy * (drawn.R + 10);
+        var width = name.Length * 6.3;
+        var x = Math.Clamp(ux >= 0 ? toX : toX - width, 2, Math.Max(2, W - width - 2));
+        var y = Math.Clamp(toY + 4, 12, H - 4);
+        var leader = $"M {CellShapes.N(fromX)} {CellShapes.N(fromY)} L {CellShapes.N(ux >= 0 ? x - 2 : x + width + 2)} {CellShapes.N(y - 4)}";
+
+        return new Label(name, x, y, leader);
+    }
+
+    private static string Name(CellPart part)
+    {
+        return part switch
+        {
+            CellPart.Wall => "cell wall",
+            CellPart.Dna => "DNA",
+            CellPart.Er => "endoplasmic reticulum",
+            CellPart.Golgi => "golgi body",
+            CellPart.Ribosome => "ribosomes",
+            _ => part.ToString().ToLowerInvariant(),
+        };
+    }
+}

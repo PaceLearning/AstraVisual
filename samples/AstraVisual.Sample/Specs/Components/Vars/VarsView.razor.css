@@ -1,0 +1,131 @@
+.vars {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    height: 100%;
+    padding: 8px 12px;
+    box-sizing: border-box;
+    color: var(--av-fg);
+    font-family: var(--av-hand);
+    overflow: hidden;
+}
+
+.label {
+    color: var(--av-muted);
+    font-family: var(--av-sans);
+    font-size: 13px;
+}
+
+.grid {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+th {
+    padding: 2px 8px 3px;
+    border-bottom: 1px solid var(--av-dot);
+    font-weight: normal;
+    text-align: left;
+    color: var(--av-muted);
+    font-family: var(--av-sans);
+    font-size: 11px;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+
+td {
+    height: 22px;
+    padding: 3px 8px;
+    font-size: 15px;
+    line-height: 1.2;
+    white-space: nowrap;
+}
+
+/* The value is in the mono font and the table's colour, and an unassigned one shows a faint dash. */
+.value {
+    color: var(--value);
+    font-family: var(--av-mono);
+    font-size: 13px;
+}
+
+.empty::before {
+    content: "-";
+    color: var(--av-ink-soft);
+    opacity: 0.6;
+}
+
+.type {
+    color: var(--av-muted);
+    font-family: var(--av-sans);
+    font-size: 12px;
+}
+
+/* A value that just changed flashes in the accent and fades; the element is made again for each flash. */
+.flash {
+    animation: flash 600ms ease-out;
+}
+
+@keyframes flash {
+    0%, 35% {
+        background: var(--av-accent-soft);
+    }
+}
+
+.picked td {
+    background: var(--av-accent-soft);
+}
+
+.picked .name {
+    color: var(--av-accent);
+}
+
+/* A step's tint colours a row by state, in place of the pick's tint, and cross fades between steps. */
+tr,
+td {
+    transition: background-color 300ms ease, box-shadow 300ms ease, color 300ms ease, opacity 300ms ease;
+}
+
+.tint-fill td {
+    background: var(--tint-fill);
+}
+
+.tint-fill .name {
+    color: var(--tint);
+}
+
+.tint-ring .name {
+    box-shadow: inset 4px 0 var(--tint);
+    color: var(--tint);
+}
+
+.tint-ring td {
+    background: transparent;
+}
+
+.tint-faint {
+    opacity: 0.35;
+}
+
+.tint-faint td {
+    background: transparent;
+    color: var(--tint);
+}
+
+.emphasized th {
+    border-bottom-color: var(--av-accent);
+    color: var(--av-accent);
+}
+
+.typing {
+    flex: 1;
+    width: 100%;
+    padding: 0;
+    border: none;
+    outline: none;
+    resize: none;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-size: 14px;
+    box-sizing: border-box;
+}
