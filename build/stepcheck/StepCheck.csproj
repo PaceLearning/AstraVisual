@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Plays every step of a lesson page through Blazor's own renderer, with no browser, so a render exception that only
+       shows when a step changes (such as a bad @key) is caught here. Run from the repository root with
+       dotnet run and the page names after the project, such as Biology2; without names it plays every lesson. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\samples\AstraVisual.Sample\AstraVisual.Sample.csproj" />
+  </ItemGroup>
+
+</Project>
