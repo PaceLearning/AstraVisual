@@ -8,6 +8,12 @@ namespace AstraVisual;
 public sealed record StateSpec
 {
     /// <summary>
+    /// How many states deep states may nest on a board, counting a state in the board's own list as 1, so a board stays
+    /// readable and the guide can say how deep to go.
+    /// </summary>
+    public const int MostDepth = 4;
+
+    /// <summary>
     /// The state's id, unique across the whole board including nested states, which handlers name to go there; without
     /// one, the state is named by its path, such as <c>states[2]</c>.
     /// </summary>
