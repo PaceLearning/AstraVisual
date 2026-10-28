@@ -3,18 +3,18 @@ using System.Text.Json;
 namespace AstraVisual;
 
 /// <summary>
-/// Reads a whole board, with its components looked up in the <see cref="ComponentCatalog"/> and its steps read by the
-/// <see cref="StepReader"/>.
+/// Reads a whole board, with its components looked up in the <see cref="ComponentCatalog"/> and its states and handlers
+/// read by the <see cref="StateReader"/>.
 /// </summary>
-/// <remarks>Builds the reader, which reads components with <paramref name="components"/> and steps with <paramref name="steps"/>.</remarks>
-public sealed class BoardReader(ComponentCatalog components, StepReader steps)
+/// <remarks>Builds the reader, which reads components with <paramref name="components"/> and states and handlers with <paramref name="states"/>.</remarks>
+public sealed class BoardReader(ComponentCatalog components, StateReader states)
 {
     private readonly ComponentCatalog _components = components;
-    private readonly StepReader _steps = steps;
+    private readonly StateReader _states = states;
 
     /// <summary>
-    /// Reads a board, with its title, canvas, components and steps, or gives back what is wrong. The board is the
-    /// outermost value, so problems are at paths such as <c>components[3].type</c>.
+    /// Reads a board, with its title, canvas, components, states and handlers, or gives back what is wrong. The board is
+    /// the outermost value, so problems are at paths such as <c>components[3].type</c>.
     /// </summary>
     public ReadResult<BoardSpec> Read(JsonElement json)
     {
@@ -69,25 +69,49 @@ public sealed class BoardReader(ComponentCatalog components, StepReader steps)
             }
         }
 
-        var hasSteps = json.TryGetProperty("steps", out var stepsJson);
-        List<StepSpec>? steps = stepsJson.ValueKind == JsonValueKind.Array ? [] : null;
+        var hasStates = json.TryGetProperty("states", out var statesJson);
+        List<StateSpec>? states = statesJson.ValueKind == JsonValueKind.Array ? [] : null;
 
-        if (hasSteps && stepsJson.ValueKind is not (JsonValueKind.Null or JsonValueKind.Array))
-            problems.Add(new Problem("steps", "A board's steps must be a list of steps."));
+        if (hasStates && statesJson.ValueKind is not (JsonValueKind.Null or JsonValueKind.Array))
+            problems.Add(new Problem("states", "A board's states must be a list of states."));
 
-        if (steps is not null)
+        if (states is not null)
         {
             var i = 0;
 
-            foreach (var entry in stepsJson.EnumerateArray())
+            foreach (var entry in statesJson.EnumerateArray())
             {
-                var read = _steps.Read(entry, $"steps[{i}]");
+                var read = _states.Read(entry, $"states[{i}]");
 
-                if (read is ReadResult<StepSpec>.Failed failed)
+                if (read is ReadResult<StateSpec>.Failed failed)
                     problems.AddRange(failed.Problems);
 
-                if (read is ReadResult<StepSpec>.Read { Spec: var step })
-                    steps.Add(step);
+                if (read is ReadResult<StateSpec>.Read { Spec: var state })
+                    states.Add(state);
+
+                i++;
+            }
+        }
+
+        var hasOn = json.TryGetProperty("on", out var onJson);
+        List<HandlerSpec>? on = onJson.ValueKind == JsonValueKind.Array ? [] : null;
+
+        if (hasOn && onJson.ValueKind is not (JsonValueKind.Null or JsonValueKind.Array))
+            problems.Add(new Problem("on", "A board's on must be a list of handlers heard in every state, such as [{ \"event\": \"clicked\", \"from\": \"database\", \"go\": \"about-disks\" }]."));
+
+        if (on is not null)
+        {
+            var i = 0;
+
+            foreach (var entry in onJson.EnumerateArray())
+            {
+                var read = _states.ReadHandler(entry, $"on[{i}]");
+
+                if (read is ReadResult<HandlerSpec>.Failed failed)
+                    problems.AddRange(failed.Problems);
+
+                if (read is ReadResult<HandlerSpec>.Read { Spec: var handler })
+                    on.Add(handler);
 
                 i++;
             }
@@ -96,6 +120,6 @@ public sealed class BoardReader(ComponentCatalog components, StepReader steps)
         if (problems.Count > 0)
             return ReadResult<BoardSpec>.Fail(problems);
 
-        return new BoardSpec { Title = title, Canvas = canvas, Components = components, Steps = steps };
+        return new BoardSpec { Title = title, Canvas = canvas, Components = components, States = states, On = on };
     }
 }

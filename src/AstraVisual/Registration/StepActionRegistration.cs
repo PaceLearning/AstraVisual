@@ -37,6 +37,19 @@ public abstract record StepActionRegistration
     /// </summary>
     public virtual Side? DefaultSide => null;
 
+    /// <summary>
+    /// The events the action's view raises, such as an app's answered event from a question, so the guide can list them
+    /// under the action and the board check can refuse a handler that listens to the action for an event it never raises.
+    /// </summary>
+    public IReadOnlyList<Type> Raises { get; init; } = [];
+
+    /// <summary>
+    /// Whether the action's view tells the board when it has finished, such as when its animation ends or its question is
+    /// answered, so the board raises <see cref="Done"/> then; without it, the board raises <see cref="Done"/> as soon as the
+    /// action starts, so a chain of actions never hangs.
+    /// </summary>
+    public bool ReportsDone { get; init; }
+
     /// <summary>Reads <paramref name="json"/> into this type's record, or gives back what is wrong at <paramref name="path"/>.</summary>
     public abstract ReadResult<StepActionSpec> Read(JsonElement json, string path);
 

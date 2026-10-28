@@ -24,19 +24,19 @@ public sealed class BoardGuide(ComponentCatalog components, StepActionCatalog st
             # Writing an AstraVisual board
 
             A board is one JSON object:
-            { "title": "...", "canvas": { "width": 1200, "height": 600 }, "components": [ ... ], "steps": [ ... ] }
+            { "title": "...", "canvas": { "width": 1200, "height": 600 }, "components": [ ... ], "states": [ ... ] }
 
             - "title" (text, optional): the board's title.
             - "canvas" (a size, optional): how big the board is, in board units; without one, it grows to fit what is on it.
             - "components" (a list, required): everything drawn on the board.
-            - "steps" (a list, optional): the steps that play the board one after another, like slides.
+            - "states" (a list, optional): the states the board plays one after another when the person presses Next, like slides.
 
             Places and sizes are in board units, with x across and y down from the top left of the board.
 
             ## Every component
 
             A component is a JSON object named by "type", with these fields besides its own:
-            - "id" (text, required): its id, unique on the board, which lines and steps use to point at it.
+            - "id" (text, required): its id, unique on the board, which lines and states use to point at it.
             - "at" (a place, optional): where its top left corner sits; without one, the board lays it out.
             - "size" (a size, optional): how big it is; without one, its type's default size.
             """);
@@ -77,23 +77,25 @@ public sealed class BoardGuide(ComponentCatalog components, StepActionCatalog st
 
         guide.AppendLine("""
 
-            ## Steps
+            ## States
 
-            A step is a JSON object:
+            A state is a JSON object:
+            - "id" (text, optional): its id, unique on the board, such as "ask"; without one, it is named by its place, such as states[2].
             - "title" (text, optional): its title, shown in the presentation's outline.
             - "notes" (text, optional): notes for whoever presents it, never shown on the board.
-            - "camera" (a list, optional): what the step is about, which the camera frames; without one, the whole board. Each entry is a component id, such as "heart", a part of a component, such as "heart#2" or "heart#valve", or a rectangle of the board in board units, such as { "x": 100, "y": 80, "width": 300, "height": 200 }, with a width and height above 0. The camera fits them all together, with a small margin, and fades back the components outside them: a component stays in focus when it is named, when one of its parts is, or when it overlaps a rectangle.
-            - "actions" (a list, optional): what happens while the step plays, each a JSON object named by "do".
-            - "hold" (a number, optional): how long the step plays before the board moves on to the next step by itself, in milliseconds from 500 to 600000; without one, the board waits for the person. It never moves on while the person has paused the board or once they press, scroll or type on it.
-              Example: { "title": "Fill", "camera": ["heart"], "hold": 3000 }
-              Example: { "title": "The valve", "camera": ["heart#valve", { "x": 600, "y": 120, "width": 200, "height": 160 }] }
+            - "camera" (a list, optional): what the state is about, which the camera frames; without one, the whole board. Each entry is a component id, such as "heart", a part of a component, such as "heart#2" or "heart#valve", or a rectangle of the board in board units, such as { "x": 100, "y": 80, "width": 300, "height": 200 }, with a width and height above 0. The camera fits them all together, with a small margin, and fades back the components outside them: a component stays in focus when it is named, when one of its parts is, or when it overlaps a rectangle.
+            - "actions" (a list, optional): what happens when the state is entered, each a JSON object named by "do".
+            - "hold" (a number, optional): how long the state plays before the board moves on to the next state by itself, in milliseconds from 500 to 600000; without one, the board waits for the person. It never moves on while the person has paused the board or once they press, scroll or type on it.
+              Example: { "id": "fill", "title": "Fill", "camera": ["heart"], "hold": 3000 }
+              Example: { "id": "valve", "title": "The valve", "camera": ["heart#valve", { "x": 600, "y": 120, "width": 200, "height": 160 }] }
 
             ## Every step action
 
             A step action is a JSON object named by "do", with these fields besides its own:
-            - "keep" (true or false, optional): with true, the effects the action applies stay on in every later step, until a later action applies the same effect to the same component; that later action replaces it, and without keep of its own it ends with its step. Jumping straight to a step shows the same kept effects as playing up to it. Only an action that applies effects can be kept: one that shows a view, such as a popup, shows during its own step alone, and keep on it fails checking, so repeat it in each step that should show it.
+            - "id" (text, optional): its id, unique on the board, such as "q", so the board can say which action an event came from.
+            - "keep" (true or false, optional): with true, the effects the action applies stay on in every later state, until a later action applies the same effect to the same component; that later action replaces it, and without keep of its own it ends with its state. Jumping straight to a state shows the same kept effects as playing up to it. Only an action that applies effects can be kept: one that shows a view, such as a popup, shows during its own state alone, and keep on it fails checking, so repeat it in each state that should show it.
               Example: { "do": "highlight", "components": ["cache"], "keep": true }
-            - "after" (a number, optional): how long the step plays before the action starts, in milliseconds from 0 to 10000; without one, it starts with the step. Its effects and its view appear only then, so a step can play its actions one after another. Effects kept from earlier steps are on from the start of the step.
+            - "after" (a number, optional): how long the state plays before the action starts, in milliseconds from 0 to 10000; without one, it starts with the state. Its effects and its view appear only then, so a state can play its actions one after another. Effects kept from earlier states are on from the start of the state.
               Example: { "do": "highlight", "components": ["database"], "after": 800 }
             - "side" (text, optional): for an action that shows a view beside a component, such as a popup, which side of that component the view goes on: "left", "right", "above", "below", or "auto"; without one, the side its type uses, said under it below. A view to the left or right lines up with the component's top, and one above or below with its left edge. "auto" picks the side where the most free room is left once the view is in, so the view covers as little of the board as it can; use it when you don't know what is around the component. Several views on the same side of the same component stack. Side on an action without a view, or with its view at a place on the board, fails checking.
               Example: { "do": "popup", "at": "cache", "text": "Hits stay in memory", "side": "auto" }
@@ -125,7 +127,7 @@ public sealed class BoardGuide(ComponentCatalog components, StepActionCatalog st
             ## Checking
 
             Every board is checked before anyone sees it: ids are unique, every id a piece points at is on the board, and each
-            piece follows its own rules. Each problem comes back at its path, such as steps[1].actions[0].components[0],
+            piece follows its own rules. Each problem comes back at its path, such as states[1].actions[0].components[0],
             written as a fix.
             """);
 

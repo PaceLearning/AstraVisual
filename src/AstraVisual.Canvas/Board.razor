@@ -12,14 +12,16 @@
 @* Draws a board that was checked: its title above it, a canvas underneath with each component's outline, and each
    component's view in a box at its place and size on top. A component registered as a line is drawn between its
    anchors instead, with its view, if it has one, as a label in the middle. Components whose type has no view and isn't a
-   line are left out. With a Step, the camera frames that step's components, the rest fade back, each view gets the
-   effects that step applies to it, and each of the step's actions that has a view shows beside what it is anchored on.
-   A person can pan the board with the wheel or by dragging and zoom it with Ctrl+wheel; that only changes the view, never
-   the spec, and goes away when the step changes. With Fill, the board takes the height its container gives it instead
-   of the height its width allows, and sits in the middle of it. Effects kept by earlier steps are on from the start of a
-   step, each action starts once the step has played for its after, and a step with a hold moves on by itself unless
-   the board is paused or touched first. The effects the board carries out itself, Hidden, MoveTo and the line effects,
-   are applied here and in the canvas script. *@
+   line are left out. With a State, named by its id or its path, the camera frames that state's components, or its
+   nearest parent's, the rest fade back, each view gets the effects the state applies to it, and each action playing in
+   the state, its parents' and its own, that has a view shows beside what it is anchored on. States play in their
+   default order, as a jump reaches them; handlers are not heard yet. A person can pan the board with the wheel or by
+   dragging and zoom it with Ctrl+wheel; that only changes the view, never the spec, and goes away when the state
+   changes. With Fill, the board takes the height its container gives it instead of the height its width allows, and
+   sits in the middle of it. Effects kept by earlier states are on from the start of a state, each action starts once
+   the state has played for its after, and a state with a hold moves on to the following state by itself unless the
+   board is paused or touched first. The effects the board carries out itself, Hidden, MoveTo and the line effects, are
+   applied here and in the canvas script. *@
 <figure class="@(Fill ? "av-figure av-filling" : "av-figure")">
     @if (Spec.Title is not null)
     {
@@ -79,12 +81,14 @@
     private int pastes;
     // The zoom the script last showed, so a new Zoom from the app is only sent when it differs.
     private double shownZoom = 1;
-    // The step whose clock is running, how far into it the clock has reached in milliseconds, counted in the afters of
-    // its actions, and the timers that move the clock on, cancelled when the step changes.
-    private int? playing = -1;
+    // Whether a state was ever played, the state whose clock is running, how far into it the clock has reached in
+    // milliseconds, counted in the afters of its actions, and the timers that move the clock on, cancelled when the state
+    // changes.
+    private bool played;
+    private string? playing;
     private int elapsed;
     private CancellationTokenSource? timeline;
-    // Whether the step's hold may still move the board on, which pressing, scrolling or typing on the board takes away,
+    // Whether the state's hold may still move the board on, which pressing, scrolling or typing on the board takes away,
     // and the timer that does it. While it may, the board listens for those, and otherwise it doesn't, so a wheel turn
     // doesn't draw the board again.
     private bool holding;
@@ -93,12 +97,14 @@
     private IReadOnlyDictionary<string, object> interactions = new Dictionary<string, object>();
     [Parameter, EditorRequired]
     public BoardSpec Spec { get; set; } = default!;
+    // The name of the state shown, its id or, without one, its path such as "states[2]", or null to show the whole board.
     [Parameter]
-    public int? Step { get; set; }
-    // Raised with the next step when a step's hold runs out, so an app can write @bind-Step.
+    public string? State { get; set; }
+    // Raised with the following state in the default order when a state's hold runs out, so an app can write
+    // @bind-State.
     [Parameter]
-    public EventCallback<int?> StepChanged { get; set; }
-    // Whether the person paused the board, so a step's hold doesn't move it on. Once unpaused, the hold starts again.
+    public EventCallback<string?> StateChanged { get; set; }
+    // Whether the person paused the board, so a state's hold doesn't move it on. Once unpaused, the hold starts again.
     [Parameter]
     public bool Paused { get; set; }
     // What the pointer does; without a tool the board can only be looked at.
@@ -115,7 +121,7 @@
     // Raised with the new board once a person finishes changing it, so an app can write @bind-Spec.
     [Parameter]
     public EventCallback<BoardSpec> SpecChanged { get; set; }
-    // The ids of the selected components, so an app can write @bind-Selection and build steps from them.
+    // The ids of the selected components, so an app can write @bind-Selection and build states from them.
     [Parameter]
     public IReadOnlyList<string> Selection { get; set; } = [];
     [Parameter]
@@ -124,8 +130,8 @@
     // its width allows.
     [Parameter]
     public bool Fill { get; set; }
-    // How far a person zoomed in, as a factor of where the step's camera puts the board, so an app can write @bind-Zoom
-    // and zoom from its own buttons. It goes back to 1 when the step changes.
+    // How far a person zoomed in, as a factor of where the state's camera puts the board, so an app can write @bind-Zoom
+    // and zoom from its own buttons. It goes back to 1 when the state changes.
     [Parameter]
     public double Zoom { get; set; } = 1;
     [Parameter]
@@ -148,16 +154,20 @@
         var areas = new Dictionary<string, Area>(StringComparer.Ordinal);
         var outlineOf = new Dictionary<string, (Outline Outline, string? Path)>(StringComparer.Ordinal);
         var placed = new Dictionary<string, Point>(StringComparer.Ordinal);
-        var step = Step is { } index && index >= 0 && index < (Spec.Steps?.Count ?? 0) ? Spec.Steps![index] : null;
-        var framedAnchors = (step?.Camera ?? []).Select(Anchor.OnComponent.Parse).ToList();
-        var cameraAreas = step?.CameraAreas ?? [];
+        var order = StateOrder.Find(Spec);
+        var position = State is null ? -1 : order.Select(each => each.Name).ToList().IndexOf(State);
+        var entry = position >= 0 ? order[position] : null;
+        var following = position >= 0 && position + 1 < order.Count ? order[position + 1].Name : null;
+        var cameraState = entry?.Framing;
+        var framedAnchors = (cameraState?.Camera ?? []).Select(Anchor.OnComponent.Parse).ToList();
+        var cameraAreas = cameraState?.CameraAreas ?? [];
         var cameraIds = framedAnchors.Select(anchor => anchor.Id).ToHashSet(StringComparer.Ordinal);
         var hasCamera = framedAnchors.Count > 0 || cameraAreas.Count > 0;
         // A component is in focus when the camera names it or a part of it, or when it overlaps a camera rectangle.
         var focused = new HashSet<string>(StringComparer.Ordinal);
         Func<string, Area, bool> inFocus = (id, area) => cameraIds.Contains(id) || cameraAreas.Any(each => each.X < area.X + area.Width && area.X < each.X + each.Width && each.Y < area.Y + area.Height && area.Y < each.Y + each.Height);
-        var actions = step?.Actions ?? [];
-        var stepped = Step != playing;
+        var actions = entry?.Actions ?? [];
+        var stepped = !played || State != playing;
         var resumed = wasPaused && !Paused;
 
         wasPaused = Paused;
@@ -166,16 +176,17 @@
         {
             var token = Restart(ref timeline);
 
-            playing = Step;
+            played = true;
+            playing = State;
             elapsed = 0;
-            holding = step?.Hold is not null && Step + 1 < Spec.Steps!.Count;
+            holding = entry?.Spec.Hold is not null && following is not null;
 
-            foreach (var after in actions.Select(action => action.After ?? 0).Where(after => after > 0).Distinct())
+            foreach (var after in actions.Select(action => action.Starts).Where(after => after > 0).Distinct())
                 _ = Reach(after, token);
         }
 
         if ((stepped || resumed) && holding && !Paused)
-            _ = Advance(step!.Hold!.Value, Restart(ref holdTimer));
+            _ = Advance(entry!.Spec.Hold!.Value, following!, Restart(ref holdTimer));
 
         if (Paused || !holding)
             holdTimer?.Cancel();
@@ -187,7 +198,7 @@
             ["onkeydown"] = EventCallback.Factory.Create<KeyboardEventArgs>(this, Interacted),
         } : new Dictionary<string, object>();
 
-        var active = Step is { } playingStep ? StepActions.FindEffects(Spec, playingStep, elapsed) : [];
+        var active = entry is not null ? StepActions.FindEffects(Spec, entry.Name, elapsed) : [];
         var effects = active.ToLookup(applied => applied.Id, applied => applied.Effect, StringComparer.Ordinal);
         var kept = active.Where(applied => applied.Kept).ToLookup(applied => applied.Id, applied => applied.Effect, StringComparer.Ordinal);
         var hidden = active.Where(applied => applied.Effect is Hidden { Hides: true }).Select(applied => applied.Id).ToHashSet(StringComparer.Ordinal);
@@ -207,7 +218,7 @@
             builder.AddComponentParameter(1, nameof(ComponentView<>.Spec), component);
             builder.AddComponentParameter(2, nameof(ComponentView<>.Effects), (IReadOnlyList<Effect>)[.. effects[component.Id]]);
             builder.AddComponentParameter(3, nameof(ComponentView<>.KeptEffects), (IReadOnlyList<Effect>)[.. kept[component.Id]]);
-            builder.AddComponentParameter(4, nameof(ComponentView<>.Step), Step);
+            builder.AddComponentParameter(4, nameof(ComponentView<>.State), State);
             builder.AddComponentParameter(5, nameof(ComponentView<>.Editing), component.Id == editingId);
             builder.AddComponentParameter(6, nameof(ComponentView<>.Changed), EventCallback.Factory.Create<ComponentSpec>(this, async changed =>
                 await Change(Spec with { Components = [.. Spec.Components.Select(each => each.Id == component.Id ? changed : each)] })));
@@ -281,7 +292,7 @@
 
             areas[component.Id] = new Area(at.X, at.Y, box.Width, box.Height);
             outlineOf[component.Id] = (outline, outlinePath);
-            // A person's drag moves the component's own place, not the place a step moves it to.
+            // A person's drag moves the component's own place, not the place a state moves it to.
             placed[component.Id] = spot;
             found.Add(new Placement(component.Id, view, style, faded ? "av-component av-faded" : "av-component"));
 
@@ -326,7 +337,7 @@ box.Height / 2, box, outlineOf[id].Outline, id, partsOf(on), outlineOf[id].Path)
                 continue;
 
             var anchored = new[] { line.From, target }.OfType<Anchor.OnComponent>().Select(anchor => anchor.Id).ToList();
-            // The line's area lets a step's camera frame it like any component.
+            // The line's area lets a state's camera frame it like any component.
             var xs = new[] { start.X, end.X }.Concat(line.Bends.Select(bend => bend.X)).ToList();
             var ys = new[] { start.Y, end.Y }.Concat(line.Bends.Select(bend => bend.Y)).ToList();
             var lineArea = new Area(xs.Min(), ys.Min(), xs.Max() - xs.Min(), ys.Max() - ys.Min());
@@ -349,27 +360,28 @@ box.Height / 2, box, outlineOf[id].Outline, id, partsOf(on), outlineOf[id].Path)
                 found.Add(new Placement(component.Id, viewOf(component, registration), labelStyle, faded ? "av-component av-label av-faded" : "av-component av-label"));
         }
 
-        // Each of the step's actions that has a view gets a box beside the component it is anchored on, after any earlier
-        // one on the same side of the same component, or at its place, and the camera widens to include it. A view whose
-        // after hasn't come yet keeps its place and its share of the camera, so nothing moves when it appears. A view on a
-        // part starts beside the whole component, and the canvas script moves it beside the part once it measures it.
+        // Each action playing in the state that has a view gets a box beside the component it is anchored on, after any
+        // earlier one on the same side of the same component, or at its place, and the camera widens to include it. A view
+        // whose after hasn't come yet keeps its place and its share of the camera, so nothing moves when it appears. A view
+        // on a part starts beside the whole component, and the canvas script moves it beside the part once it measures it.
         var filled = new Dictionary<(string Id, Side Side), double>();
         var shown = new List<Area>();
-        // Auto sides are worked out from the board as this step shows it, measured only when some view asks for one.
-        var layout = actions.Any(action => (action.ViewSide ?? StepActions.Find(action)?.DefaultSide) == Side.Auto) ? Geometry.Measure(Spec, active) : null;
+        // Auto sides are worked out from the board as this state shows it, measured only when some view asks for one.
+        var layout = actions.Any(playing => (playing.Action.ViewSide ?? StepActions.Find(playing.Action)?.DefaultSide) == Side.Auto) ? Geometry.Measure(Spec, active) : null;
 
         Func<StepActionSpec, StepActionRegistration, RenderFragment> actionViewOf = (action, registration) => builder =>
         {
             builder.OpenComponent(0, registration.View!);
             builder.AddComponentParameter(1, nameof(StepActionView<>.Spec), action);
-            builder.AddComponentParameter(2, nameof(StepActionView<>.Step), Step ?? 0);
+            builder.AddComponentParameter(2, nameof(StepActionView<>.State), entry?.Name ?? "");
             builder.CloseComponent();
         };
 
         for (var j = 0; j < actions.Count; j++)
         {
-            var registration = StepActions.Find(actions[j]);
-            var place = registration?.FindPlace(actions[j]);
+            var action = actions[j].Action;
+            var registration = StepActions.Find(action);
+            var place = registration?.FindPlace(action);
             var on = place?.At as Anchor.OnComponent;
             var id = on?.Id;
             var parts = on is null ? null : partsOf(on);
@@ -379,7 +391,7 @@ box.Height / 2, box, outlineOf[id].Outline, id, partsOf(on), outlineOf[id].Path)
             if (registration?.View is null || registration.DefaultSize is not { } box || place is null || (target is null && point is null))
                 continue;
 
-            var asked = actions[j].ViewSide ?? place.Side;
+            var asked = action.ViewSide ?? place.Side;
             var side = asked == Side.Auto && target is not null && layout is not null ? Geometry.FindSide(layout, new Box(target.X, target.Y, target.Width, target.Height), box, place.Side, id, [.. shown.Select(each => new Box(each.X, each.Y, each.Width, each.Height))]) : asked;
             var key = (on?.Written ?? "", side);
             var before = filled.GetValueOrDefault(key);
@@ -402,10 +414,10 @@ box.Height / 2, box, outlineOf[id].Outline, id, partsOf(on), outlineOf[id].Path)
             filled[key] = before + (side is Side.Right or Side.Left ? box.Height : box.Width) + ActionGap;
             shown.Add(new Area(x, y, box.Width, box.Height));
 
-            if ((actions[j].After ?? 0) > elapsed)
+            if (actions[j].Starts > elapsed)
                 continue;
 
-            found.Add(new Placement($"steps[{Step}].actions[{j}]", actionViewOf(actions[j], registration), actionStyle, "av-component av-action", id, point is null ? side.ToString() : null, parts is null ? null : JsonSerializer.Serialize(parts, CanvasJson.Default.IReadOnlyListString)));
+            found.Add(new Placement(actions[j].Path, actionViewOf(action, registration), actionStyle, "av-component av-action", id, point is null ? side.ToString() : null, parts is null ? null : JsonSerializer.Serialize(parts, CanvasJson.Default.IReadOnlyListString)));
         }
 
         var canvas = Spec.Canvas ?? new Size(right + Margin, bottom + Margin);
@@ -426,7 +438,7 @@ framed.Max(placed => placed.Y + placed.Height) - top) : null;
         shapes = JsonSerializer.Serialize(outlines, CanvasJson.Default.IReadOnlyListShape);
         lines = JsonSerializer.Serialize(drawn, CanvasJson.Default.IReadOnlyListLineShape);
         strokes = JsonSerializer.Serialize(painted, CanvasJson.Default.IReadOnlyListStrokeShape);
-        stepView = JsonSerializer.Serialize(new StepView(area, framing ? [.. focused] : null, emphasized, [.. moves.Keys.Where(areas.ContainsKey)], Step, cameraParts),
+        stepView = JsonSerializer.Serialize(new StepView(area, framing ? [.. focused] : null, emphasized, [.. moves.Keys.Where(areas.ContainsKey)], State, cameraParts),
 CanvasJson.Default.StepView);
         placements = [.. strokeBoxes, .. found];
         placedAt = placed;
@@ -474,7 +486,7 @@ CanvasJson.Default.StepView);
         await module.InvokeVoidAsync("zoomTo", ink, Zoom);
     }
 
-    // Called by the canvas script when a person zooms with the wheel, or the step change takes their zoom away.
+    // Called by the canvas script when a person zooms with the wheel, or the state change takes their zoom away.
     [JSInvokable]
     public async Task Zoomed(double zoom)
     {
@@ -649,7 +661,7 @@ CanvasJson.Default.StepView);
     }
 
     // Called by the canvas script when a person presses Delete or Backspace with something selected. Lines anchored on
-    // what is deleted go with it, and steps forget it.
+    // what is deleted go with it, and states and handlers forget it.
     [JSInvokable]
     public async Task Delete()
     {
@@ -784,8 +796,8 @@ CanvasJson.Default.StepView);
         await SpecChanged.InvokeAsync(changed);
     }
 
-    // Called when the person presses, scrolls or types on the board while a step's hold could still move it on, which
-    // takes the hold away for the rest of the step.
+    // Called when the person presses, scrolls or types on the board while a state's hold could still move it on, which
+    // takes the hold away for the rest of the state.
     private void Interacted()
     {
         holding = false;
@@ -803,7 +815,7 @@ CanvasJson.Default.StepView);
         return timer.Token;
     }
 
-    // Waits until the step has played for after milliseconds, then starts the actions waiting for it.
+    // Waits until the state has played for after milliseconds, then starts the actions waiting for it.
     private async Task Reach(int after, CancellationToken token)
     {
         try
@@ -826,8 +838,9 @@ CanvasJson.Default.StepView);
         });
     }
 
-    // Waits out a step's hold, then asks the app for the next step, unless the board was paused or touched meanwhile.
-    private async Task Advance(int hold, CancellationToken token)
+    // Waits out a state's hold, then asks the app for the following state, unless the board was paused or touched
+    // meanwhile.
+    private async Task Advance(int hold, string following, CancellationToken token)
     {
         try
         {
@@ -840,12 +853,12 @@ CanvasJson.Default.StepView);
 
         await InvokeAsync(async () =>
         {
-            if (token.IsCancellationRequested || Paused || !holding || playing is not { } current)
+            if (token.IsCancellationRequested || Paused || !holding)
                 return;
 
             holding = false;
             interactions = new Dictionary<string, object>();
-            await StepChanged.InvokeAsync(current + 1);
+            await StateChanged.InvokeAsync(following);
         });
     }
 

@@ -78,18 +78,18 @@ interface StepView {
   focus: string[] | null;
   emphasized: string[];
   moved: string[];
-  index: number | null;
+  state: string | null;
   parts: CameraPart[];
 }
 
-// Components sliding to the place a step moves them to, or back: how far each still has to go when the slide starts, in
+// Components sliding to the place a state moves them to, or back: how far each still has to go when the slide starts, in
 // board units, and when it started.
 interface Tween {
   deltas: Map<string, [number, number]>;
   start: number;
 }
 
-// Line ends sliding to the anchor a step retargets them to, or back: where each end showed when the slide started, in
+// Line ends sliding to the anchor a state retargets them to, or back: where each end showed when the slide started, in
 // board units, and when it started.
 interface Retween {
   ends: Map<string, [number, number]>;
@@ -169,7 +169,7 @@ interface Painting {
   flowFrame: number;
   // How many canvas pixels the last paint gave each board unit, which the flow canvas matches.
   density: number;
-  // The person's own pan, in screen pixels, and zoom, as a factor, on top of where the step's camera puts the board.
+  // The person's own pan, in screen pixels, and zoom, as a factor, on top of where the state's camera puts the board.
   view: { x: number; y: number; zoom: number };
   // The paint waiting for a person to stop zooming.
   sharpen: number;
@@ -197,7 +197,7 @@ const lineGap = 8;
 // The space between a step action's view and the component it shows beside, and between views on the same side.
 const actionGap = 16;
 
-// How long a component takes to slide to the place a step moves it to, the same as the camera's own move.
+// How long a component takes to slide to the place a state moves it to, the same as the camera's own move.
 const tweenTime = 500;
 
 // The space between the dots of a flowing line and their size, in board units.
@@ -235,7 +235,7 @@ export function draw(
   const painting = paintings.get(canvas) ?? start(frame, canvas);
   const step = JSON.parse(view) as StepView;
   const zoomed = painting.view.zoom !== 1;
-  const stepped = step.index !== painting.step.index;
+  const stepped = step.state !== painting.step.state;
   // Where each component shows right now, part way through a slide or not, which a new slide starts from.
   const now = performance.now();
   const togo = tweenLeft(painting.tween, now);
@@ -255,7 +255,7 @@ export function draw(
     delete element.dataset.resizedFrom;
   }
 
-  // A component a step moves, or stops moving, slides from where it showed to where the board now places it, and a drag
+  // A component a state moves, or stops moving, slides from where it showed to where the board now places it, and a drag
   // or an edit that moves anything else jumps. A slide under way carries on while nothing it moves was placed anew.
   const places = new Map([...frame.querySelectorAll<HTMLElement>(".av-component[data-id]:not(.av-label):not(.av-action)")].map((element) => [element.dataset.id ?? "", [element.offsetLeft, element.offsetTop] as [number, number]]));
   const replaced = [...sliding].some((id) => painting.places.get(id)?.join() !== places.get(id)?.join());
@@ -270,7 +270,7 @@ export function draw(
   painting.places = places;
   painting.tween = tween;
 
-  // A line whose end a step retargets, or stops retargeting, slides that end from where it showed to its new anchor. A
+  // A line whose end a state retargets, or stops retargeting, slides that end from where it showed to its new anchor. A
   // drag or an edit that moves the end of any other line jumps.
   const lines = JSON.parse(linesJson) as LineShape[];
   const endKey = (end: LineEnd): string => end.id ?? `${end.x},${end.y}`;
@@ -291,7 +291,7 @@ export function draw(
     strokes: JSON.parse(strokesJson) as StrokeShape[],
     step,
     scale: 0,
-    // Another step moves the camera there, and takes away the person's own pan and zoom.
+    // Another state moves the camera there, and takes away the person's own pan and zoom.
     view: stepped ? { x: 0, y: 0, zoom: 1 } : painting.view,
     tool,
     selection,
@@ -342,7 +342,7 @@ function start(frame: HTMLElement, canvas: HTMLCanvasElement): Painting {
     shapes: [],
     lines: [],
     strokes: [],
-    step: { area: null, focus: null, emphasized: [], moved: [], index: null, parts: [] },
+    step: { area: null, focus: null, emphasized: [], moved: [], state: null, parts: [] },
     scale: 0,
     placed: false,
     tool: null,

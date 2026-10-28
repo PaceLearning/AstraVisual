@@ -4,8 +4,8 @@ namespace AstraVisual;
 
 /// <summary>
 /// Finds what looks wrong on a board that passes every check: boxes on top of each other, something past the canvas,
-/// a line running through a box or with its label on one, and steps without a title or a camera. Each warning names the
-/// components or step it is about and is written as a fix. It measures the board with <see cref="BoardGeometry"/>, the
+/// a line running through a box or with its label on one, and states without a title or a camera. Each warning names the
+/// components or state it is about and is written as a fix. It measures the board with <see cref="BoardGeometry"/>, the
 /// way the board draws it, and reads each piece through the registration it was read with.
 /// </summary>
 /// <remarks>
@@ -22,14 +22,15 @@ public sealed class BoardLinter(BoardGeometry geometry, ComponentCatalog compone
     /// The warnings for <paramref name="board"/>, or none when nothing looks wrong. Two boxes that overlap, even one wholly
     /// on top of the other, give a warning with a free place to move the later one to. So does a component that reaches
     /// past the board's own canvas, a line whose path runs through a box that isn't one of its ends, a line label on a
-    /// box, a step without a title, and, on a board with more than one step, a step without a camera whose actions are
-    /// about components. A step that shows nothing new is fine.
+    /// box, and, among the states the board stops at in its default order, a state without a title and, on a board with
+    /// more than one of them, a state without a camera of its own or from a parent whose actions are about components. A
+    /// state is named by its id, or by its path when it has none. A state that shows nothing new is fine.
     /// </summary>
     public IReadOnlyList<string> Lint(BoardSpec board)
     {
         var layout = _geometry.Measure(board);
         var boxes = layout.Components.Where(each => each.Kind == PlacedKind.Box).ToList();
-        var steps = board.Steps ?? [];
+        var states = StateOrder.Find(board);
         var ends = board.Components.Select(component => (component.Id, Line: _components.Find(component)?.FindLine(component)))
             .Where(each => each.Line is not null)
             .DistinctBy(each => each.Id)
@@ -101,15 +102,16 @@ public sealed class BoardLinter(BoardGeometry geometry, ComponentCatalog compone
             return under.Count == 0 ? null : $"The label of line '{line.Id}' sits on {names(under)}. Give '{line.Id}' a via that puts its label in a clear place, or move {names(under)} away from it.";
         }).OfType<string>();
 
-        var untitled = steps.Select((step, i) => step.Title is null ? $"Step {i} has no title. Give it one, so the presentation outline can name it." : null).OfType<string>();
+        var untitled = states.Select(state => state.Spec.Title is null ? $"State '{state.Name}' has no title. Give it one, so the presentation outline can name it." : null).OfType<string>();
 
-        // A step without a camera shows the whole board, which is what an overview wants, so it only looks wrong while its
-        // actions are about some components.
-        IEnumerable<string> uncamera = steps.Count < 2 ? [] : steps.Select((step, i) =>
+        // A state without a camera, of its own or from a parent, shows the whole board, which is what an overview wants,
+        // so it only looks wrong while its actions are about some components.
+        IEnumerable<string> uncamera = states.Count < 2 ? [] : states.Select(state =>
         {
-            var about = (step.Actions ?? []).SelectMany(action => _stepActions.FindReferences(action, "")).Select(reference => reference.Id).Distinct(StringComparer.Ordinal).ToList();
+            var framing = state.Framing;
+            var about = state.Actions.SelectMany(playing => _stepActions.FindReferences(playing.Action, "")).Select(reference => reference.Id).Distinct(StringComparer.Ordinal).ToList();
 
-            return step.Camera is { Count: > 0 } || step.CameraAreas is { Count: > 0 } || about.Count == 0 ? null : $"Step {i} has no camera, so it shows the whole board while its actions are about {names(about)}. Give it a camera, such as [{string.Join(", ", about.Select(id => $"\"{id}\""))}].";
+            return framing.Camera is { Count: > 0 } || framing.CameraAreas is { Count: > 0 } || about.Count == 0 ? null : $"State '{state.Name}' has no camera, so it shows the whole board while its actions are about {names(about)}. Give it a camera, such as [{string.Join(", ", about.Select(id => $"\"{id}\""))}].";
         }).OfType<string>();
 
         return [.. overlaps, .. outside, .. through, .. labels, .. untitled, .. uncamera];

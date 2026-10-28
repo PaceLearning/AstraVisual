@@ -2,7 +2,7 @@ namespace AstraVisual;
 
 /// <summary>
 /// Deletes components from a board along with everything that only made sense with them: lines anchored on them, and
-/// step actions left pointing at nothing. Steps themselves always stay.
+/// step actions and handlers left pointing at nothing. States themselves always stay.
 /// </summary>
 /// <remarks>Builds the deleter from the catalogs that know which fields of each piece hold component ids.</remarks>
 public sealed class BoardDeleter(ComponentCatalog componentsCatalog, StepActionCatalog stepActionsCatalog)
@@ -10,8 +10,10 @@ public sealed class BoardDeleter(ComponentCatalog componentsCatalog, StepActionC
     /// <summary>
     /// A copy of <paramref name="board"/> without the components in <paramref name="ids"/>. A component or step action
     /// that points at a deleted component loses that id, or is deleted too when it can't do without it, such as an
-    /// arrow from it; and each step's camera loses the deleted ids and the parts of deleted components, framing the
-    /// whole board once neither ids nor rectangles are left. The board given is left as it is.
+    /// arrow from it, whether the action is a state's or a handler's; a handler whose <c>from</c> is a deleted component
+    /// or one of its parts is deleted; and each state's camera, at every depth, loses the deleted ids and the parts of
+    /// deleted components, framing the whole board once neither ids nor rectangles are left. The board given is left as
+    /// it is.
     /// </summary>
     public BoardSpec Delete(BoardSpec board, IEnumerable<string> ids)
     {
@@ -35,17 +37,26 @@ public sealed class BoardDeleter(ComponentCatalog componentsCatalog, StepActionC
         }
         while (deleted.Count > count);
 
-        IReadOnlyList<StepSpec>? steps = board.Steps?.Select(step =>
+        Func<IReadOnlyList<StepActionSpec>?, IReadOnlyList<StepActionSpec>?> without = actions => actions?
+            .Select(action => stepActionsCatalog.Find(action) is { } registration ? registration.Without(action, deleted) : action)
+            .OfType<StepActionSpec>()
+            .ToList();
+        // A handler listening to a deleted component, or a part of one, can never hear anything, so it goes too.
+        Func<IReadOnlyList<HandlerSpec>?, IReadOnlyList<HandlerSpec>?> heard = handlers => handlers?
+            .Where(handler => handler.From is not { } from || !deleted.Contains(Anchor.OnComponent.Parse(from).Id))
+            .Select(handler => handler with { Do = without(handler.Do) })
+            .ToList();
+
+        IReadOnlyList<StateSpec>? Kept(IReadOnlyList<StateSpec>? states)
         {
-            IReadOnlyList<string>? camera = step.Camera?.Where(id => !deleted.Contains(Anchor.OnComponent.Parse(id).Id)).ToList();
-            IReadOnlyList<StepActionSpec>? actions = step.Actions?
-                .Select(action => stepActionsCatalog.Find(action) is { } registration ? registration.Without(action, deleted) : action)
-                .OfType<StepActionSpec>()
-                .ToList();
+            return states?.Select(state =>
+            {
+                IReadOnlyList<string>? camera = state.Camera?.Where(id => !deleted.Contains(Anchor.OnComponent.Parse(id).Id)).ToList();
 
-            return step with { Camera = camera is { Count: > 0 } ? camera : null, Actions = actions };
-        }).ToList();
+                return state with { Camera = camera is { Count: > 0 } ? camera : null, Actions = without(state.Actions), On = heard(state.On), States = Kept(state.States) };
+            }).ToList();
+        }
 
-        return board with { Components = components, Steps = steps };
+        return board with { Components = components, States = Kept(board.States), On = heard(board.On) };
     }
 }

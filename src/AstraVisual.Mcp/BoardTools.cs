@@ -29,9 +29,9 @@ public sealed class BoardTools(IBoardStore store, BoardGuide guide, BoardChecker
         when you need its whole JSON. Before you add a box, use find_space for a free place of its size, near the
         component it belongs with, and give it that place as its at, so it doesn't land on top of anything. For a small
         change, use the tools that change a piece at a time: add_components, update_component, remove_components, and
-        add_step, update_step, remove_step and move_step; they keep everything else on the board as it is, including what
-        a person drew meanwhile. To rewrite the whole board, change its JSON, check_board until it has no problems, then
-        set_board. Keep the ids of things you don't mean to change, so lines and steps that point at them still work.
+        add_state, update_state, remove_state and move_state; they keep everything else on the board as it is, including
+        what a person drew meanwhile. To rewrite the whole board, change its JSON, check_board until it has no problems,
+        then set_board. Keep the ids of things you don't mean to change, so lines and states that point at them still work.
         Every change is checked first, and nothing is saved while a problem is left. When you are done, use lint_board
         for what passes the checks but looks wrong, such as boxes on top of each other or a line through a box, and fix
         each warning it gives.
@@ -78,7 +78,7 @@ public sealed class BoardTools(IBoardStore store, BoardGuide guide, BoardChecker
     }
 
     /// <summary>A short outline of one board.</summary>
-    [McpServerTool(Name = "get_outline", ReadOnly = true), Description("Gives back a short outline of a board, much smaller than its JSON: its title and canvas, each component's id, type, place and size and its own text, and each step's title, camera and actions. Read this first to see what is on a board and where; use get_board when you need the whole JSON.")]
+    [McpServerTool(Name = "get_outline", ReadOnly = true), Description("Gives back a short outline of a board, much smaller than its JSON: its title and canvas, each component's id, type, place and size and its own text, and each state's id, title, camera and actions, with the states inside it indented under it. Read this first to see what is on a board and where; use get_board when you need the whole JSON.")]
     public async Task<string> GetOutline([Description("The board's id, from list_boards.")] string id, CancellationToken cancellation)
     {
         var board = await _store.GetAsync(id, cancellation);
@@ -126,7 +126,7 @@ public sealed class BoardTools(IBoardStore store, BoardGuide guide, BoardChecker
     }
 
     /// <summary>What looks wrong on a board that passes the checks.</summary>
-    [McpServerTool(Name = "lint_board", ReadOnly = true), Description("Warns about what looks wrong on a saved board although it passes the checks: two boxes that overlap, a component past the canvas, a line that runs through a box it doesn't join, a line label sitting on a box, a step without a title, and a step without a camera while its actions are about some components. Each warning names the components or step and is written as a fix. Use it after changing a board.")]
+    [McpServerTool(Name = "lint_board", ReadOnly = true), Description("Warns about what looks wrong on a saved board although it passes the checks: two boxes that overlap, a component past the canvas, a line that runs through a box it doesn't join, a line label sitting on a box, a state without a title, and a state without a camera while its actions are about some components. Each warning names the components or state and is written as a fix. Use it after changing a board.")]
     public async Task<string> LintBoard([Description("The board's id, from list_boards.")] string id, CancellationToken cancellation)
     {
         var board = await _store.GetAsync(id, cancellation);
@@ -167,7 +167,7 @@ public sealed class BoardTools(IBoardStore store, BoardGuide guide, BoardChecker
         if (!await _store.SaveAsync(id, read, cancellation))
             return $"Nothing was saved: board '{id}' can't be kept here. Use list_boards to find the ids.";
 
-        return $"Saved board '{id}' with {read.Components.Count} components and {read.Steps?.Count ?? 0} steps.";
+        return $"Saved board '{id}' with {read.Components.Count} components and {StateOrder.Find(read).Count} states to play.";
     }
 
     /// <summary>Starts a new, empty board.</summary>
@@ -213,7 +213,7 @@ public sealed class BoardTools(IBoardStore store, BoardGuide guide, BoardChecker
     }
 
     /// <summary>Changes some fields of one component.</summary>
-    [McpServerTool(Name = "update_component"), Description("Changes some fields of one component, leaving the rest as they are. A field given null is taken away. A component's id can't change, since lines and steps point at it.")]
+    [McpServerTool(Name = "update_component"), Description("Changes some fields of one component, leaving the rest as they are. A field given null is taken away. A component's id can't change, since lines and states point at it.")]
     public async Task<string> UpdateComponent([Description("The board's id, from list_boards.")] string id, [Description("The id of the component to change.")] string component, [Description("The fields to change, as a JSON object, such as { \"label\": \"Redis\", \"colour\": \"red\" }.")] JsonElement fields, CancellationToken cancellation)
     {
         return await Edit(id, json =>
@@ -240,7 +240,7 @@ public sealed class BoardTools(IBoardStore store, BoardGuide guide, BoardChecker
     }
 
     /// <summary>Removes components, with whatever only made sense with them.</summary>
-    [McpServerTool(Name = "remove_components", Destructive = true), Description("Removes components from a board, the way a person's Delete key does: lines anchored on them go too, and steps stop pointing at them.")]
+    [McpServerTool(Name = "remove_components", Destructive = true), Description("Removes components from a board, the way a person's Delete key does: lines anchored on them go too, and states and handlers stop pointing at them.")]
     public async Task<string> RemoveComponents([Description("The board's id, from list_boards.")] string id, [Description("The ids of the components to remove.")] string[] components, CancellationToken cancellation)
     {
         var board = await _store.GetAsync(id, cancellation);
@@ -265,35 +265,35 @@ public sealed class BoardTools(IBoardStore store, BoardGuide guide, BoardChecker
         return $"Removed {string.Join(", ", components)}, and with them {string.Join(", ", also)}.";
     }
 
-    /// <summary>Adds a step to a board.</summary>
-    [McpServerTool(Name = "add_step"), Description("Adds a step to a board, at the end or at a position, counting from 0.")]
-    public async Task<string> AddStep([Description("The board's id, from list_boards.")] string id, [Description("The step, as a JSON object as the guide describes it.")] JsonElement step, [Description("Where the step goes, counting from 0, or null for after the last one.")] int? position, CancellationToken cancellation)
+    /// <summary>Adds a state to the board's own list of states.</summary>
+    [McpServerTool(Name = "add_state"), Description("Adds a state to the board's own list of states, at the end or at a position, counting from 0.")]
+    public async Task<string> AddState([Description("The board's id, from list_boards.")] string id, [Description("The state, as a JSON object as the guide describes it.")] JsonElement state, [Description("Where the state goes in the board's own list, counting from 0, or null for after the last one.")] int? position, CancellationToken cancellation)
     {
         return await Edit(id, json =>
         {
-            var steps = json["steps"] as JsonArray ?? [];
-            var at = position ?? steps.Count;
+            var states = json["states"] as JsonArray ?? [];
+            var at = position ?? states.Count;
 
-            if (at < 0 || at > steps.Count)
-                return $"A step can go at 0 to {steps.Count}, not {at}.";
+            if (at < 0 || at > states.Count)
+                return $"A state can go at 0 to {states.Count}, not {at}.";
 
-            json["steps"] = steps;
-            steps.Insert(at, JsonNode.Parse(step.GetRawText()));
+            json["states"] = states;
+            states.Insert(at, JsonNode.Parse(state.GetRawText()));
 
-            return $"Added step {at}.";
+            return $"Added state {at}.";
         }, cancellation);
     }
 
-    /// <summary>Changes some fields of one step.</summary>
-    [McpServerTool(Name = "update_step"), Description("Changes some fields of one step, such as its title, camera or actions, leaving the rest as they are. A field given null is taken away.")]
-    public async Task<string> UpdateStep([Description("The board's id, from list_boards.")] string id, [Description("The step to change, counting from 0.")] int step, [Description("The fields to change, as a JSON object, such as { \"title\": \"On a miss\" }.")] JsonElement fields, CancellationToken cancellation)
+    /// <summary>Changes some fields of one state in the board's own list.</summary>
+    [McpServerTool(Name = "update_state"), Description("Changes some fields of one state in the board's own list, such as its title, camera, actions or the states inside it, leaving the rest as they are. A field given null is taken away.")]
+    public async Task<string> UpdateState([Description("The board's id, from list_boards.")] string id, [Description("The state to change, by its position in the board's own list, counting from 0.")] int state, [Description("The fields to change, as a JSON object, such as { \"title\": \"On a miss\" }.")] JsonElement fields, CancellationToken cancellation)
     {
         return await Edit(id, json =>
         {
-            var steps = json["steps"] as JsonArray ?? [];
+            var states = json["states"] as JsonArray ?? [];
 
-            if (step < 0 || step >= steps.Count || steps[step] is not JsonObject found)
-                return $"There is no step {step}. The board has {steps.Count} steps, counted from 0.";
+            if (state < 0 || state >= states.Count || states[state] is not JsonObject found)
+                return $"There is no state {state}. The board's own list has {states.Count} states, counted from 0.";
 
             if (fields.ValueKind != JsonValueKind.Object)
                 return "The fields to change need to be a JSON object.";
@@ -304,47 +304,47 @@ public sealed class BoardTools(IBoardStore store, BoardGuide guide, BoardChecker
             foreach (var field in fields.EnumerateObject().Where(field => field.Value.ValueKind == JsonValueKind.Null))
                 found.Remove(field.Name);
 
-            return $"Changed step {step}.";
+            return $"Changed state {state}.";
         }, cancellation);
     }
 
-    /// <summary>Removes one step.</summary>
-    [McpServerTool(Name = "remove_step", Destructive = true), Description("Removes one step from a board; the components stay.")]
-    public async Task<string> RemoveStep([Description("The board's id, from list_boards.")] string id, [Description("The step to remove, counting from 0.")] int step, CancellationToken cancellation)
+    /// <summary>Removes one state from the board's own list.</summary>
+    [McpServerTool(Name = "remove_state", Destructive = true), Description("Removes one state from the board's own list, with the states inside it; the components stay.")]
+    public async Task<string> RemoveState([Description("The board's id, from list_boards.")] string id, [Description("The state to remove, by its position in the board's own list, counting from 0.")] int state, CancellationToken cancellation)
     {
         return await Edit(id, json =>
         {
-            var steps = json["steps"] as JsonArray ?? [];
+            var states = json["states"] as JsonArray ?? [];
 
-            if (step < 0 || step >= steps.Count)
-                return $"There is no step {step}. The board has {steps.Count} steps, counted from 0.";
+            if (state < 0 || state >= states.Count)
+                return $"There is no state {state}. The board's own list has {states.Count} states, counted from 0.";
 
-            steps.RemoveAt(step);
+            states.RemoveAt(state);
 
-            return $"Removed step {step}.";
+            return $"Removed state {state}.";
         }, cancellation);
     }
 
-    /// <summary>Moves one step to another position.</summary>
-    [McpServerTool(Name = "move_step"), Description("Moves one step to another position in the board's order, counting from 0.")]
-    public async Task<string> MoveStep([Description("The board's id, from list_boards.")] string id, [Description("The step to move, counting from 0.")] int step, [Description("Where it goes, counting from 0.")] int to, CancellationToken cancellation)
+    /// <summary>Moves one state to another position in the board's own list.</summary>
+    [McpServerTool(Name = "move_state"), Description("Moves one state to another position in the board's own list, counting from 0, which is the order Next plays them in.")]
+    public async Task<string> MoveState([Description("The board's id, from list_boards.")] string id, [Description("The state to move, by its position in the board's own list, counting from 0.")] int state, [Description("Where it goes, counting from 0.")] int to, CancellationToken cancellation)
     {
         return await Edit(id, json =>
         {
-            var steps = json["steps"] as JsonArray ?? [];
+            var states = json["states"] as JsonArray ?? [];
 
-            if (step < 0 || step >= steps.Count)
-                return $"There is no step {step}. The board has {steps.Count} steps, counted from 0.";
+            if (state < 0 || state >= states.Count)
+                return $"There is no state {state}. The board's own list has {states.Count} states, counted from 0.";
 
-            if (to < 0 || to >= steps.Count)
-                return $"A step can move to 0 to {steps.Count - 1}, not {to}.";
+            if (to < 0 || to >= states.Count)
+                return $"A state can move to 0 to {states.Count - 1}, not {to}.";
 
-            var moving = steps[step];
+            var moving = states[state];
 
-            steps.RemoveAt(step);
-            steps.Insert(to, moving);
+            states.RemoveAt(state);
+            states.Insert(to, moving);
 
-            return $"Moved step {step} to {to}.";
+            return $"Moved state {state} to {to}.";
         }, cancellation);
     }
 

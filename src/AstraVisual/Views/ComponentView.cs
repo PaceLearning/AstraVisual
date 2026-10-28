@@ -13,20 +13,23 @@ public abstract class ComponentView<TSpec> : ComponentBase where TSpec : Compone
     [Parameter, EditorRequired]
     public TSpec Spec { get; set; } = default!;
 
-    /// <summary>The effects on this component in the step that is playing; empty when no step is, or none touch it.</summary>
+    /// <summary>The effects on this component in the state that is playing; empty when no state is, or none touch it.</summary>
     [Parameter]
     public IReadOnlyList<Effect> Effects { get; set; } = [];
 
     /// <summary>
-    /// The effects in <see cref="Effects"/> that were kept from an earlier step by an action with <c>"keep"</c>. When the
-    /// step changes, a kept effect that was already on stays as it is instead of starting again.
+    /// The effects in <see cref="Effects"/> that were kept from an earlier state by an action with <c>"keep"</c>. When
+    /// the state changes, a kept effect that was already on stays as it is instead of starting again.
     /// </summary>
     [Parameter]
     public IReadOnlyList<Effect> KeptEffects { get; set; } = [];
 
-    /// <summary>The step that is playing, or null when the board shows all of itself.</summary>
+    /// <summary>
+    /// The name of the state that is playing, its id or, without one, its path such as <c>states[2]</c>, or null when
+    /// the board shows all of itself.
+    /// </summary>
     [Parameter]
-    public int? Step { get; set; }
+    public string? State { get; set; }
 
     /// <summary>
     /// Whether a person is editing this component, after double-clicking it with the select tool. A view that can be
@@ -59,13 +62,13 @@ public abstract class ComponentView<TSpec> : ComponentBase where TSpec : Compone
         return EditingDone.InvokeAsync();
     }
 
-    /// <summary>Whether <typeparamref name="TEffect"/> is on this component in the step that is playing.</summary>
+    /// <summary>Whether <typeparamref name="TEffect"/> is on this component in the state that is playing.</summary>
     protected bool IsEffectActive<TEffect>() where TEffect : Effect
     {
         return Effects.OfType<TEffect>().Any();
     }
 
-    /// <summary>The <typeparamref name="TEffect"/> on this component in the step that is playing, or null.</summary>
+    /// <summary>The <typeparamref name="TEffect"/> on this component in the state that is playing, or null.</summary>
     protected TEffect? ActiveEffect<TEffect>() where TEffect : Effect
     {
         return Effects.OfType<TEffect>().FirstOrDefault();
@@ -73,18 +76,18 @@ public abstract class ComponentView<TSpec> : ComponentBase where TSpec : Compone
 
     /// <summary>
     /// Sets the parameters, then calls <see cref="IReactsToEffect{TEffect}.OnEffect"/> for each effect that just
-    /// started: those that weren't on before, and when the step changed, every effect the new step applies itself, since
-    /// each step plays its own effects afresh. A kept effect carried over from an earlier step, equal by value to one that
-    /// was on, doesn't start again.
+    /// started: those that weren't on before, and when the state changed, every effect the new state applies itself,
+    /// since each state plays its own effects afresh. A kept effect carried over from an earlier state, equal by value to
+    /// one that was on, doesn't start again.
     /// </summary>
     public override Task SetParametersAsync(ParameterView parameters)
     {
         var before = Effects;
-        var stepBefore = Step;
+        var stateBefore = State;
 
         parameters.SetParameterProperties(this);
 
-        foreach (var effect in Effects.Where(effect => !before.Contains(effect) || (Step != stepBefore && !KeptEffects.Contains(effect))))
+        foreach (var effect in Effects.Where(effect => !before.Contains(effect) || (State != stateBefore && !KeptEffects.Contains(effect))))
             EffectCatalog.Find(effect)?.Start(effect, this);
 
         return base.SetParametersAsync(ParameterView.Empty);

@@ -32,6 +32,20 @@ public abstract record ComponentRegistration
     public Outline Outline { get; init; } = Outline.Rectangle;
 
     /// <summary>
+    /// The events the component's view raises, such as an app's answered event from a quiz, so the guide can list them
+    /// under the component and the board check can refuse a handler that listens to the component for an event it never
+    /// raises.
+    /// </summary>
+    public IReadOnlyList<Type> Raises { get; init; } = [];
+
+    /// <summary>
+    /// Whether the component's view tells the board when an effect it plays has finished, such as when a shake's animation
+    /// ends, so the board raises <see cref="Done"/> for the action that applied it then; without it, the board raises
+    /// <see cref="Done"/> as soon as the action starts, so a chain of actions never hangs.
+    /// </summary>
+    public bool ReportsDone { get; init; }
+
+    /// <summary>
     /// The SVG path the board sketches as <paramref name="spec"/>'s outline when its type's outline is
     /// <see cref="Outline.Path"/>, in a square 100 units wide and 100 tall stretched to the component's size, or null when
     /// it has none.

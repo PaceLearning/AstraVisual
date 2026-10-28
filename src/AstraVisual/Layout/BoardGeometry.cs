@@ -33,13 +33,13 @@ public sealed class BoardGeometry(ComponentCatalog components)
 
     /// <summary>
     /// Where each component of <paramref name="board"/> sits while <paramref name="effects"/> are on, such as the
-    /// effects <see cref="StepActionCatalog.FindEffects(BoardSpec, int, int)"/> finds for a step, and how big the
+    /// effects <see cref="StepActionCatalog.FindEffects(BoardSpec, string, int)"/> finds for a state, and how big the
     /// canvas is. It measures the way <see cref="Measure(BoardSpec)"/> does, except that a component under <see
     /// cref="Hidden"/> is left out, and so is a line anchored on one, a box or stroke under <see cref="MoveTo"/> sits
     /// with its top left at the place it moves to, with the lines anchored on it following, and a line under <see
     /// cref="Retarget"/> ends at its new anchor. A hidden box still takes its turn in the row the board lays out, and a
     /// canvas the board doesn't give fits every box and stroke at its own place, hidden or not, and at the place it
-    /// moves to, so the board keeps its size from step to step.
+    /// moves to, so the board keeps its size from state to state.
     /// </summary>
     public BoardLayout Measure(BoardSpec board, IReadOnlyList<AppliedEffect> effects)
     {
@@ -185,7 +185,7 @@ public sealed class BoardGeometry(ComponentCatalog components)
     /// view and lined up the way the board places it, and measures from the anchor's edge to the nearest box, stroke,
     /// line label or point of a line in that strip, or to the canvas edge, then takes away the view's own width or
     /// height. The component <paramref name="anchorId"/> doesn't count against itself, and <paramref name="views"/>,
-    /// such as views already placed in the same step, count like components. On a tie it keeps
+    /// such as views already placed in the same state, count like components. On a tie it keeps
     /// <paramref name="preferred"/>, then right, below, left and above, in that order.
     /// </summary>
     public Side FindSide(BoardLayout layout, Box anchor, Size size, Side preferred = Side.Right, string? anchorId = null, IReadOnlyList<Box>? views = null)

@@ -1,7 +1,7 @@
 namespace AstraVisual;
 
 /// <summary>
-/// A whole board: the components drawn on it and the steps that play them like the slides of a presentation.
+/// A whole board: the components drawn on it, the states it can be in and the handlers it listens with in every state.
 /// </summary>
 public sealed record BoardSpec
 {
@@ -11,6 +11,11 @@ public sealed record BoardSpec
     public Size? Canvas { get; init; }
     /// <summary>Everything drawn on the board.</summary>
     public required IReadOnlyList<ComponentSpec> Components { get; init; }
-    /// <summary>The steps of the board, played in order; without any, the board is a drawing with nothing to present.</summary>
-    public IReadOnlyList<StepSpec>? Steps { get; init; }
+    /// <summary>
+    /// The states of the board, which Next plays in order unless a handler goes elsewhere; without any, the board is a
+    /// drawing with nothing to present.
+    /// </summary>
+    public IReadOnlyList<StateSpec>? States { get; init; }
+    /// <summary>The handlers heard in every state, after those of the current state and its parents.</summary>
+    public IReadOnlyList<HandlerSpec>? On { get; init; }
 }

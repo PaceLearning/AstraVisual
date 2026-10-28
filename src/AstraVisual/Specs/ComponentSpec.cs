@@ -6,7 +6,7 @@ namespace AstraVisual;
 /// </summary>
 public abstract record ComponentSpec
 {
-    /// <summary>The component's id, unique on its board, which steps use to point at it.</summary>
+    /// <summary>The component's id, unique on its board, which states and step actions use to point at it.</summary>
     public required string Id { get; init; }
     /// <summary>Where the component's top left corner sits on the board.</summary>
     public Point? At { get; init; }

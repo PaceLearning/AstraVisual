@@ -3,11 +3,11 @@ using System.Text.Json;
 namespace AstraVisual;
 
 /// <summary>
-/// Reads a board and checks it in one call: reading first, then each component's and step action's own rules, then
-/// the board's rules, with every problem in one list.
+/// Reads a board and checks it in one call: reading first, then each component's, step action's and handler match's own
+/// rules, then the board's rules, with every problem in one list.
 /// </summary>
 /// <remarks>Builds the checker from the reader, the board rules and the catalogs that hold each piece's rules.</remarks>
-public sealed class BoardChecker(BoardReader reader, BoardValidator validator, ComponentCatalog componentsCatalog, StepActionCatalog stepActionsCatalog)
+public sealed class BoardChecker(BoardReader reader, BoardValidator validator, ComponentCatalog componentsCatalog, StepActionCatalog stepActionsCatalog, EventCatalog eventsCatalog)
 {
 
     /// <summary>
@@ -26,13 +26,12 @@ public sealed class BoardChecker(BoardReader reader, BoardValidator validator, C
         for (var i = 0; i < board.Components.Count; i++)
             problems.AddRange(componentsCatalog.Validate(board.Components[i], $"components[{i}]"));
 
-        for (var i = 0; i < (board.Steps?.Count ?? 0); i++)
-        {
-            var actions = board.Steps![i].Actions ?? [];
+        foreach (var (action, path) in StateTree.Actions(board))
+            problems.AddRange(stepActionsCatalog.Validate(action, path));
 
-            for (var j = 0; j < actions.Count; j++)
-                problems.AddRange(stepActionsCatalog.Validate(actions[j], $"steps[{i}].actions[{j}]"));
-        }
+        // A match is checked by the registration of its event, which knows the match's own rules.
+        foreach (var (handler, path) in StateTree.Handlers(board).Where(each => each.Handler.Match is not null))
+            problems.AddRange(eventsCatalog.Find(handler.Event)?.ValidateMatch(handler.Match!, JsonPaths.Property(path, "match")) ?? []);
 
         problems.AddRange(validator.Validate(board).Errors.Select(failure => new Problem(JsonPaths.Validation("", failure.PropertyName), failure.ErrorMessage)));
 

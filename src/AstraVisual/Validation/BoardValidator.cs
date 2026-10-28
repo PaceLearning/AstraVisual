@@ -5,14 +5,15 @@ namespace AstraVisual;
 
 /// <summary>
 /// Checks a board that was read fine against the rules the core knows on its own: component ids are unique, cameras and
-/// the fields an app marked as references point at components on the board, every effect a step applies is registered
+/// the fields an app marked as references point at components on the board, every effect an action applies is registered
 /// and lands on a component that reacts to it, on any component when the board carries it out, or on any line when the
 /// canvas carries it out on lines, nothing moves a line, a line's flow has a speed the canvas can play and its retarget
 /// points at an anchor it can reach, a part anchor such as <c>"cell#nucleus"</c> names a part its component has when
 /// the component's type says which parts it has, an effect passes its own check against the component it lands on, a
-/// camera rectangle has a size, a canvas has a size, and a step's hold and its actions' after and keep are ones the
-/// board can play, and an action's side is on one whose view is anchored on a component. Failures are at the same paths
-/// as reading problems, such as <c>components[4].id</c>.
+/// camera rectangle has a size, a canvas has a size, and a state's hold and every action's after and keep are ones the
+/// board can play, and an action's side is on one whose view is anchored on a component. It looks at the states at every
+/// depth and at the actions of every handler as well as each state's own. Failures are at the same paths as reading
+/// problems, such as <c>components[4].id</c>.
 /// </summary>
 public sealed class BoardValidator : AbstractValidator<BoardSpec>
 {
@@ -48,29 +49,24 @@ public sealed class BoardValidator : AbstractValidator<BoardSpec>
     }
 
     /// <summary>
-    /// Adds a failure for each step whose hold is outside 500 to 600000 milliseconds, each action whose after is outside 0
-    /// to 10000 milliseconds, and each kept action that shows a view, since a view shows during its own step alone.
+    /// Adds a failure for each state, at any depth, whose hold is outside 500 to 600000 milliseconds, each action, a
+    /// state's or a handler's, whose after is outside 0 to 10000 milliseconds, and each kept action that shows a view,
+    /// since a view shows during its own state alone.
     /// </summary>
     private void CheckTimeline(BoardSpec board, ValidationContext<BoardSpec> context)
     {
-        for (var i = 0; i < (board.Steps?.Count ?? 0); i++)
+        foreach (var (state, path, _) in StateTree.States(board).Where(each => each.State.Hold is { } hold && (hold < 500 || hold > 600000)))
+            context.AddFailure(new ValidationFailure($"{path}.hold", $"A state's hold is how long it plays before the board moves on, in milliseconds from 500 to 600000, not {state.Hold}. Give one in that range, or leave it out to wait for the person."));
+
+        foreach (var (action, path) in StateTree.Actions(board))
         {
-            var step = board.Steps![i];
-            var actions = step.Actions ?? [];
+            var registration = _stepActions.Find(action);
 
-            if (step.Hold is { } hold && (hold < 500 || hold > 600000))
-                context.AddFailure(new ValidationFailure($"steps[{i}].hold", $"A step's hold is how long it plays before the board moves on, in milliseconds from 500 to 600000, not {hold}. Give one in that range, or leave it out to wait for the person."));
+            if (action.After is { } after && (after < 0 || after > 10000))
+                context.AddFailure(new ValidationFailure($"{path}.after", $"An action's after is how long after it is started it begins, in milliseconds from 0 to 10000, not {after}. Give one in that range, or leave it out to begin at once."));
 
-            for (var j = 0; j < actions.Count; j++)
-            {
-                var registration = _stepActions.Find(actions[j]);
-
-                if (actions[j].After is { } after && (after < 0 || after > 10000))
-                    context.AddFailure(new ValidationFailure($"steps[{i}].actions[{j}].after", $"An action's after is how long its step plays before it starts, in milliseconds from 0 to 10000, not {after}. Give one in that range, or leave it out to start with the step."));
-
-                if (actions[j].Keep == true && registration?.View is not null)
-                    context.AddFailure(new ValidationFailure($"steps[{i}].actions[{j}].keep", $"A {registration.Name} shows a view, which only shows during its own step, so it can't be kept. Take keep away, and repeat the {registration.Name} in each step that should show it."));
-            }
+            if (action.Keep == true && registration?.View is not null)
+                context.AddFailure(new ValidationFailure($"{path}.keep", $"A {registration.Name} shows a view, which only shows during its own state, so it can't be kept. Take keep away, and repeat the {registration.Name} in each state that should show it."));
         }
     }
 
@@ -80,24 +76,19 @@ public sealed class BoardValidator : AbstractValidator<BoardSpec>
     /// </summary>
     private void CheckSides(BoardSpec board, ValidationContext<BoardSpec> context)
     {
-        for (var i = 0; i < (board.Steps?.Count ?? 0); i++)
+        foreach (var (action, path) in StateTree.Actions(board))
         {
-            var actions = board.Steps![i].Actions ?? [];
+            var registration = _stepActions.Find(action);
+            var place = registration?.FindPlace(action);
 
-            for (var j = 0; j < actions.Count; j++)
-            {
-                var registration = _stepActions.Find(actions[j]);
-                var place = registration?.FindPlace(actions[j]);
+            if (action.ViewSide is null || registration is null)
+                continue;
 
-                if (actions[j].ViewSide is null || registration is null)
-                    continue;
+            if (registration.View is null || place is null)
+                context.AddFailure(new ValidationFailure($"{path}.side", $"A {registration.Name} shows no view beside a component, so it has no side. Take side away."));
 
-                if (registration.View is null || place is null)
-                    context.AddFailure(new ValidationFailure($"steps[{i}].actions[{j}].side", $"A {registration.Name} shows no view beside a component, so it has no side. Take side away."));
-
-                if (place?.At is Anchor.AtPoint)
-                    context.AddFailure(new ValidationFailure($"steps[{i}].actions[{j}].side", $"This {registration.Name} is placed at a point on the board, where its view sits with its top left corner on the point, so side does nothing. Anchor it on a component, or take side away."));
-            }
+            if (place?.At is Anchor.AtPoint)
+                context.AddFailure(new ValidationFailure($"{path}.side", $"This {registration.Name} is placed at a point on the board, where its view sits with its top left corner on the point, so side does nothing. Anchor it on a component, or take side away."));
         }
     }
 
@@ -105,7 +96,7 @@ public sealed class BoardValidator : AbstractValidator<BoardSpec>
     /// Adds a failure for each repeated component id or one with a <c>#</c>, which marks a part, for each camera id or
     /// reference in a component or step action that is not on the board, for each part anchor to a part its component
     /// doesn't have, for each camera rectangle without a width and height above 0, for each effect that fails its own
-    /// check against the component it lands on, for each effect a step applies that isn't registered or lands on a
+    /// check against the component it lands on, for each effect an action applies that isn't registered or lands on a
     /// component that doesn't react to it, for each <see cref="MoveTo"/> on a line, which has no place of its own to
     /// move, for each <see cref="Flowing"/> whose speed is outside 10 to 1000, and for each <see cref="Retarget"/> to a
     /// component that isn't on the board, to the line itself, or to the component the line starts on.
@@ -164,84 +155,83 @@ public sealed class BoardValidator : AbstractValidator<BoardSpec>
             }
         }
 
-        for (var i = 0; i < (board.Steps?.Count ?? 0); i++)
+        foreach (var (state, path, _) in StateTree.States(board))
         {
-            var camera = board.Steps![i].Camera ?? [];
-            var areas = board.Steps[i].CameraAreas ?? [];
-            var actions = board.Steps[i].Actions ?? [];
+            var camera = state.Camera ?? [];
+            var areas = state.CameraAreas ?? [];
 
             for (var j = 0; j < camera.Count; j++)
             {
                 var framed = Anchor.OnComponent.Parse(camera[j]);
 
                 if (!components.ContainsKey(framed.Id))
-                    context.AddFailure(new ValidationFailure($"steps[{i}].camera[{j}]", $"There is no component '{framed.Id}' on the board."));
+                    context.AddFailure(new ValidationFailure($"{path}.camera[{j}]", $"There is no component '{framed.Id}' on the board."));
 
                 if (partProblem(framed.Id, framed.Part) is { } problem)
-                    context.AddFailure(new ValidationFailure($"steps[{i}].camera[{j}]", problem));
+                    context.AddFailure(new ValidationFailure($"{path}.camera[{j}]", problem));
             }
 
             // Rectangles come after the ids, the way the board writes the camera back. Reading already refuses one read
             // from JSON at its own place, so this only catches a board built in code.
             foreach (var (area, j) in areas.Select((area, j) => (area, j)).Where(each => !(each.area.Width > 0 && each.area.Height > 0)))
-                context.AddFailure(new ValidationFailure($"steps[{i}].camera[{camera.Count + j}]", $"A camera rectangle needs a width and a height above 0, in board units, not {area.Width} by {area.Height}."));
+                context.AddFailure(new ValidationFailure($"{path}.camera[{camera.Count + j}]", $"A camera rectangle needs a width and a height above 0, in board units, not {area.Width} by {area.Height}."));
+        }
 
-            for (var j = 0; j < actions.Count; j++)
+        foreach (var (action, path) in StateTree.Actions(board))
+        {
+            var references = _stepActions.FindReferences(action, path);
+            var referenced = references.Select(reference => reference.Path).ToHashSet(StringComparer.Ordinal);
+
+            foreach (var reference in references)
             {
-                var references = _stepActions.FindReferences(actions[j], $"steps[{i}].actions[{j}]");
-                var referenced = references.Select(reference => reference.Path).ToHashSet(StringComparer.Ordinal);
+                if (!components.ContainsKey(reference.Id))
+                    context.AddFailure(new ValidationFailure(reference.Path, $"There is no component '{reference.Id}' on the board."));
 
-                foreach (var reference in references)
-                {
-                    if (!components.ContainsKey(reference.Id))
-                        context.AddFailure(new ValidationFailure(reference.Path, $"There is no component '{reference.Id}' on the board."));
+                if (partProblem(reference.Id, reference.Part) is { } problem)
+                    context.AddFailure(new ValidationFailure(reference.Path, problem));
+            }
 
-                    if (partProblem(reference.Id, reference.Part) is { } problem)
-                        context.AddFailure(new ValidationFailure(reference.Path, problem));
-                }
+            foreach (var applied in _stepActions.FindEffects(action, path))
+            {
+                var effect = _effects.Find(applied.Effect);
+                var name = applied.Effect.GetType().Name;
+                var found = components.TryGetValue(applied.Id, out var component);
+                var registration = found ? _components.Find(component!) : null;
+                var line = found ? registration?.FindLine(component!) : null;
+                var supported = effect?.ByBoard == true || (effect?.OnLines == true && registration?.IsLine == true) || (registration?.View is { } view && effect?.IsSupportedBy(view) == true);
+                var supporting = effect is null ? [] : _components.Supporting(effect).Select(supporter => supporter.Name).ToList();
+                var others = supporting.Count > 0 ? $"Components that can: {string.Join(", ", supporting)}." : "No component can yet.";
 
-                foreach (var applied in _stepActions.FindEffects(actions[j], $"steps[{i}].actions[{j}]"))
-                {
-                    var effect = _effects.Find(applied.Effect);
-                    var name = applied.Effect.GetType().Name;
-                    var found = components.TryGetValue(applied.Id, out var component);
-                    var registration = found ? _components.Find(component!) : null;
-                    var line = found ? registration?.FindLine(component!) : null;
-                    var supported = effect?.ByBoard == true || (effect?.OnLines == true && registration?.IsLine == true) || (registration?.View is { } view && effect?.IsSupportedBy(view) == true);
-                    var supporting = effect is null ? [] : _components.Supporting(effect).Select(supporter => supporter.Name).ToList();
-                    var others = supporting.Count > 0 ? $"Components that can: {string.Join(", ", supporting)}." : "No component can yet.";
+                // A missing id the action also marked as a reference was already reported above.
+                if (!found && !referenced.Contains(applied.Path))
+                    context.AddFailure(new ValidationFailure(applied.Path, $"There is no component '{applied.Id}' on the board."));
 
-                    // A missing id the action also marked as a reference was already reported above.
-                    if (!found && !referenced.Contains(applied.Path))
-                        context.AddFailure(new ValidationFailure(applied.Path, $"There is no component '{applied.Id}' on the board."));
+                if (found && effect is null)
+                    context.AddFailure(new ValidationFailure(applied.Path, $"{name} isn't a registered effect. Register it with AddEffect<{name}>()."));
 
-                    if (found && effect is null)
-                        context.AddFailure(new ValidationFailure(applied.Path, $"{name} isn't a registered effect. Register it with AddEffect<{name}>()."));
+                if (found && effect is not null && !supported)
+                    context.AddFailure(new ValidationFailure(applied.Path, $"A {registration?.Name ?? "component"} can't react to {name}. {others}"));
 
-                    if (found && effect is not null && !supported)
-                        context.AddFailure(new ValidationFailure(applied.Path, $"A {registration?.Name ?? "component"} can't react to {name}. {others}"));
+                if (found && supported && registration is not null && effect!.Check(applied.Effect, new EffectTarget(component!, registration.Name, registration.FindParts(component!))) is { } refused)
+                    context.AddFailure(new ValidationFailure(applied.Path, refused));
 
-                    if (found && supported && registration is not null && effect!.Check(applied.Effect, new EffectTarget(component!, registration.Name, registration.FindParts(component!))) is { } refused)
-                        context.AddFailure(new ValidationFailure(applied.Path, refused));
+                if (applied.Effect is Retarget { To: Anchor.OnComponent { Id: var aimed, Part: var aimedPart } } && partProblem(aimed, aimedPart) is { } partRefused)
+                    context.AddFailure(new ValidationFailure(applied.Path, partRefused));
 
-                    if (applied.Effect is Retarget { To: Anchor.OnComponent { Id: var aimed, Part: var aimedPart } } && partProblem(aimed, aimedPart) is { } partRefused)
-                        context.AddFailure(new ValidationFailure(applied.Path, partRefused));
+                if (applied.Effect is MoveTo && line is not null)
+                    context.AddFailure(new ValidationFailure(applied.Path, $"'{applied.Id}' is a {registration!.Name}, which runs between its ends and has no place of its own, so it can't be moved. Move the components it is anchored on instead."));
 
-                    if (applied.Effect is MoveTo && line is not null)
-                        context.AddFailure(new ValidationFailure(applied.Path, $"'{applied.Id}' is a {registration!.Name}, which runs between its ends and has no place of its own, so it can't be moved. Move the components it is anchored on instead."));
+                if (applied.Effect is Flowing { Speed: var speed } && (double.IsNaN(speed) || speed < Flowing.LeastSpeed || speed > Flowing.MostSpeed))
+                    context.AddFailure(new ValidationFailure(applied.Path, $"A flow's speed is how fast its dots travel along '{applied.Id}', in board units per second from {Flowing.LeastSpeed} to {Flowing.MostSpeed}, not {speed}. Give one in that range, or leave it out for {Flowing.DefaultSpeed}."));
 
-                    if (applied.Effect is Flowing { Speed: var speed } && (double.IsNaN(speed) || speed < Flowing.LeastSpeed || speed > Flowing.MostSpeed))
-                        context.AddFailure(new ValidationFailure(applied.Path, $"A flow's speed is how fast its dots travel along '{applied.Id}', in board units per second from {Flowing.LeastSpeed} to {Flowing.MostSpeed}, not {speed}. Give one in that range, or leave it out for {Flowing.DefaultSpeed}."));
+                if (applied.Effect is Retarget { To: Anchor.OnComponent { Id: var target } } && !components.ContainsKey(target))
+                    context.AddFailure(new ValidationFailure(applied.Path, $"'{applied.Id}' is retargeted to '{target}', but there is no component '{target}' on the board. Retarget it to a component on the board or to a place."));
 
-                    if (applied.Effect is Retarget { To: Anchor.OnComponent { Id: var target } } && !components.ContainsKey(target))
-                        context.AddFailure(new ValidationFailure(applied.Path, $"'{applied.Id}' is retargeted to '{target}', but there is no component '{target}' on the board. Retarget it to a component on the board or to a place."));
+                if (applied.Effect is Retarget { To: Anchor.OnComponent { Id: var itself } } && itself == applied.Id)
+                    context.AddFailure(new ValidationFailure(applied.Path, $"'{applied.Id}' is retargeted to itself, and a line can't end on itself. Retarget it to another component or to a place."));
 
-                    if (applied.Effect is Retarget { To: Anchor.OnComponent { Id: var itself } } && itself == applied.Id)
-                        context.AddFailure(new ValidationFailure(applied.Path, $"'{applied.Id}' is retargeted to itself, and a line can't end on itself. Retarget it to another component or to a place."));
-
-                    if (applied.Effect is Retarget { To: Anchor.OnComponent { Id: var start, Part: var startPart } } && line?.From is Anchor.OnComponent { Id: var own, Part: var ownPart } && start == own && startPart == ownPart)
-                        context.AddFailure(new ValidationFailure(applied.Path, $"'{applied.Id}' starts on '{own}', so retargeting its end to '{own}' too leaves no line to draw. Retarget it to another component or to a place."));
-                }
+                if (applied.Effect is Retarget { To: Anchor.OnComponent { Id: var start, Part: var startPart } } && line?.From is Anchor.OnComponent { Id: var own, Part: var ownPart } && start == own && startPart == ownPart)
+                    context.AddFailure(new ValidationFailure(applied.Path, $"'{applied.Id}' starts on '{own}', so retargeting its end to '{own}' too leaves no line to draw. Retarget it to another component or to a place."));
             }
         }
     }

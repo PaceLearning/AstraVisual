@@ -6,7 +6,8 @@ namespace AstraVisual;
 
 /// <summary>
 /// Writes a short outline of a board for the AI, much smaller than its JSON: the title and canvas, one line for each
-/// component saying what it is, where it is and its own text, and one line for each step saying what it frames and does.
+/// component saying what it is, where it is and its own text, and one line for each state, at every depth and indented
+/// under its parent, saying what it frames and does.
 /// It reads each piece through the registration it was read with, so it knows every app's pieces without naming any.
 /// </summary>
 /// <remarks>
@@ -25,8 +26,9 @@ public sealed class BoardOutline(BoardGeometry geometry, ComponentCatalog compon
     /// <summary>
     /// The outline of <paramref name="board"/>. A component is placed at its <c>at</c> and sized by its size or its type's
     /// default size, a box without <c>at</c> where the board lays it out, a line between its ends, and a stroke by the box
-    /// around its points. Text fields are cut to about 40 characters, and a component or step action whose type isn't
-    /// registered is left out.
+    /// around its points. A state is named by its id, or by its path when it has none, and says whether it waits and how
+    /// many handlers and child states it has. Text fields are cut to about 40 characters, and a component or step action
+    /// whose type isn't registered is left out.
     /// </summary>
     public string Write(BoardSpec board)
     {
@@ -39,11 +41,12 @@ public sealed class BoardOutline(BoardGeometry geometry, ComponentCatalog compon
         };
         var title = board.Title is null ? "An untitled board" : $"\"{board.Title}\"";
         var canvas = board.Canvas is { } size ? $"on a {number(size.Width)}x{number(size.Height)} canvas" : "on an open canvas";
-        var steps = board.Steps ?? [];
+        var states = StateTree.States(board);
+        var listening = board.On is { Count: > 0 } on ? $", and {on.Count} board {(on.Count == 1 ? "handler" : "handlers")} heard in every state" : "";
         var outline = new StringBuilder();
         var layout = _geometry.Measure(board);
 
-        outline.AppendLine($"{title} {canvas}, with {board.Components.Count} components and {steps.Count} steps.");
+        outline.AppendLine($"{title} {canvas}, with {board.Components.Count} components and {states.Count} states{listening}.");
         outline.AppendLine();
         outline.AppendLine(board.Components.Count == 0 ? "No components." : "Components:");
 
@@ -76,15 +79,15 @@ public sealed class BoardOutline(BoardGeometry geometry, ComponentCatalog compon
         }
 
         outline.AppendLine();
-        outline.AppendLine(steps.Count == 0 ? "No steps." : "Steps:");
+        outline.AppendLine(states.Count == 0 ? "No states." : "States:");
 
-        for (var i = 0; i < steps.Count; i++)
+        foreach (var (state, path, depth) in states)
         {
-            var step = steps[i];
-            IReadOnlyList<string> framed = [.. step.Camera ?? [], .. (step.CameraAreas ?? []).Select(area => $"{number(area.X)},{number(area.Y)} {number(area.Width)}x{number(area.Height)}")];
-            var camera = framed.Count > 0 ? $"camera [{string.Join(", ", framed)}]" : "camera on the whole board";
-            var notes = step.Notes is null ? "" : $", notes {Cut(step.Notes)}";
-            var actions = (step.Actions ?? []).Select(action => (Action: action, Registration: _stepActions.Find(action)))
+            var parent = state.States is { Count: > 0 };
+            IReadOnlyList<string> framed = [.. state.Camera ?? [], .. (state.CameraAreas ?? []).Select(area => $"{number(area.X)},{number(area.Y)} {number(area.Width)}x{number(area.Height)}")];
+            var camera = framed.Count > 0 ? $"camera [{string.Join(", ", framed)}]" : parent || depth > 1 ? "no camera of its own" : "camera on the whole board";
+            var notes = state.Notes is null ? "" : $", notes {Cut(state.Notes)}";
+            var actions = (state.Actions ?? []).Select(action => (Action: action, Registration: _stepActions.Find(action)))
                 .Select(each => (each.Action, each.Registration, Json: each.Registration?.Write(each.Action)))
                 .Where(each => each.Registration is not null && each.Json is not null)
                 .Select(each =>
@@ -98,9 +101,12 @@ public sealed class BoardOutline(BoardGeometry geometry, ComponentCatalog compon
                 })
                 .ToList();
             var does = actions.Count == 0 ? "" : $": {string.Join("; ", actions)}";
-            var hold = step.Hold is { } milliseconds ? $", hold {milliseconds}ms" : "";
+            var hold = state.Hold is { } milliseconds ? $", hold {milliseconds}ms" : "";
+            var wait = state.Wait == true ? ", waits" : "";
+            var handlers = state.On is { Count: > 0 } heard ? $", {heard.Count} {(heard.Count == 1 ? "handler" : "handlers")}" : "";
+            var inside = parent ? $", holding {state.States!.Count} {(state.States.Count == 1 ? "state" : "states")}" : "";
 
-            outline.AppendLine($"- {i} {(step.Title is null ? "untitled" : Cut(step.Title))}, {camera}{notes}{hold}{does}");
+            outline.AppendLine($"{new string(' ', (depth - 1) * 2)}- {state.Id ?? path} {(state.Title is null ? "untitled" : Cut(state.Title))}, {camera}{notes}{hold}{wait}{handlers}{inside}{does}");
         }
 
         return outline.ToString();

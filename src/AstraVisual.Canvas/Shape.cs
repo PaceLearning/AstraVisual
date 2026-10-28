@@ -20,21 +20,21 @@ internal sealed record Shape(string Id, double X, double Y, double Width, double
 internal sealed record Area(double X, double Y, double Width, double Height);
 
 /// <summary>
-/// What the current step looks like on the canvas, sent to the browser as JSON.
+/// What the current state looks like on the canvas, sent to the browser as JSON.
 /// </summary>
-/// <param name="Area">The area around the step's camera components, rectangles and action views, or null when there is
+/// <param name="Area">The area around the state's camera components, rectangles and action views, or null when there is
 /// none, so the canvas shows the whole board unless it has parts to frame.</param>
 /// <param name="Focus">The ids of the components in focus, or null when every component is.</param>
-/// <param name="Emphasized">The ids of the components the step emphasizes, whose outlines stand out.</param>
+/// <param name="Emphasized">The ids of the components the state emphasizes, whose outlines stand out.</param>
 /// <param name="Moved">The ids of the components a MoveTo effect moves, which the canvas slides from where they were
 /// drawn before to their new place, and back when the effect ends.</param>
-/// <param name="Index">The step shown, or null for none, so the canvas knows when the step changes and drops a person's
-/// own pan and zoom.</param>
+/// <param name="State">The name of the state shown, or null for none, so the canvas knows when the state changes and
+/// drops a person's own pan and zoom.</param>
 /// <param name="Parts">The parts of components the camera frames as well as Area, which the canvas measures in the
 /// component's view.</param>
-internal sealed record StepView(Area? Area, IReadOnlyList<string>? Focus, IReadOnlyList<string> Emphasized, IReadOnlyList<string> Moved, int? Index, IReadOnlyList<CameraPart> Parts);
+internal sealed record StepView(Area? Area, IReadOnlyList<string>? Focus, IReadOnlyList<string> Emphasized, IReadOnlyList<string> Moved, string? State, IReadOnlyList<CameraPart> Parts);
 
-/// <summary>A part of a component a step's camera frames.</summary>
+/// <summary>A part of a component a state's camera frames.</summary>
 /// <param name="Id">The component's id.</param>
 /// <param name="Parts">The data-part values that mark the part in the component's view: its position and its name, as
 /// far as they are known.</param>
