@@ -35,6 +35,21 @@ public static class StatePath
     }
 
     /// <summary>
+    /// Where <paramref name="path"/> leaves the board, as a player shows it: the last state's place in the default order
+    /// with its title and notes, or index 0 and the board's title for an empty path, and whether the state waits.
+    /// <paramref name="ended"/> is the board's own flag, since a handler's go of end may wait out its after before it
+    /// stops the board, so the path alone can't tell.
+    /// </summary>
+    public static BoardPosition Where(BoardSpec board, IReadOnlyList<Visit> path, bool ended)
+    {
+        var order = StateOrder.Find(board);
+        var current = path.Count == 0 ? null : StateOrder.Find(board, path[^1].State);
+        var at = current is null ? -1 : order.ToList().FindIndex(each => each.Name == current.Name);
+
+        return new BoardPosition(at + 1, order.Count, current is null ? board.Title : current.Spec.Title, current?.Spec.Notes, ended, current?.Spec.Wait == true);
+    }
+
+    /// <summary>
     /// The path after a handler's <paramref name="go"/> from the end of <paramref name="path"/>: a state id or name
     /// enters that state, or the first state inside it when it has children; <c>"next"</c> enters the following state
     /// in the default order; <c>"back"</c> drops the last state and its events. Null when the board doesn't move:

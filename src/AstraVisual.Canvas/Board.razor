@@ -97,6 +97,7 @@
     // tell a state entered again by.
     private IReadOnlyList<Visit> path = [];
     private string? given;
+    private BoardSpec? shown;
     private int visits;
     // Counts every move, so a move still raising events can tell when one of them moved the board again.
     private int moved;
@@ -134,6 +135,10 @@
     // same name.
     [Parameter]
     public EventCallback<string?> StateChanged { get; set; }
+    // Raised with where the board is each time that changes: it moved, a handler's go of end stopped it, or the app gave
+    // it a board, so a player can draw its buttons and panel without knowing the board's rules.
+    [Parameter]
+    public EventCallback<BoardPosition> Positioned { get; set; }
     // Raised with every event raised on the board, the built in ones included, after the board has run its handlers, so
     // an app can log answers or save progress.
     [Parameter]
@@ -198,11 +203,17 @@
         var jumped = State != given && State != (path.Count == 0 ? null : path[^1].State);
         var jump = jumped ? StatePath.Jump(Spec, State) : [];
         var landed = jump.Count == 0 ? null : jump[^1].State;
+        // A new board, the first included, changes how many states there are, so the player is told where the board is.
+        var changed = !ReferenceEquals(Spec, shown);
 
         given = State;
+        shown = Spec;
 
         if (jumped)
             await Enter(jump, announce: landed != State, jumped: true);
+
+        if (!jumped && changed)
+            await Positioned.InvokeAsync(StatePath.Where(Spec, path, ended));
 
         await base.SetParametersAsync(ParameterView.Empty);
     }
@@ -888,8 +899,9 @@ CanvasJson.Default.StepView);
     public async Task Next()
     {
         var current = path.Count == 0 ? null : StateOrder.Find(Spec, path[^1].State);
+        var where = StatePath.Where(Spec, path, ended);
 
-        if (ended || current?.Spec.Wait == true)
+        if (where.Ended || where.Waiting)
             return;
 
         var first = current is null ? StateOrder.Find(Spec).FirstOrDefault() : null;
@@ -1026,6 +1038,7 @@ CanvasJson.Default.StepView);
             holding = false;
             interactions = new Dictionary<string, object>();
             holdTimer?.Cancel();
+            await Positioned.InvokeAsync(StatePath.Where(Spec, path, ended));
             return;
         }
 
@@ -1083,6 +1096,9 @@ CanvasJson.Default.StepView);
 
         if (moves == moved && announce)
             await StateChanged.InvokeAsync(entry?.Name);
+
+        if (moves == moved)
+            await Positioned.InvokeAsync(StatePath.Where(Spec, path, ended));
     }
 
     // Raises done for each action in the state playing that starts at reached milliseconds, has an id and doesn't report

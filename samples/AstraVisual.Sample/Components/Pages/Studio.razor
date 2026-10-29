@@ -19,14 +19,12 @@
     @if (board is not null)
     {
         var order = StateOrder.Find(board);
-        var at = state is null ? -1 : order.Select(ordered => ordered.Name).ToList().IndexOf(state);
-        // A state that waits holds Next until the reader clicks or answers, so its button is off too.
-        var waits = at >= 0 && order[at].Spec.Wait == true;
-        // The last state has nowhere to go on to, unless a handler for next there goes somewhere.
-        var last = order.Count == 0 || (at == order.Count - 1 && !StatePath.Heard(board, state!).Any(heard => heard.Handler.Event == "next" && heard.Handler.Go is not null));
+        // The board holds Next while a state waits or after a go of end, and says so in its position. Greying Next on the
+        // last state as well, unless a handler for next there goes somewhere, is this page's own choice.
+        var last = position.Index == position.Count && (state is null || !StatePath.Heard(board, state).Any(heard => heard.Handler.Event == "next" && heard.Handler.Go is not null));
 
         <div class="stage">
-            <Board @ref="view" @bind-Spec="board" @bind-Spec:after="Save" @bind-State="state" @bind-State:after="() => Live.Play(state, this)" @bind-Selection="selected" @bind-Tool="tool" @bind-Zoom="zoom" Raised="Raised" Shortcuts="shortcuts" Fill />
+            <Board @ref="view" @bind-Spec="board" @bind-Spec:after="Save" @bind-State="state" @bind-State:after="() => Live.Play(state, this)" Positioned="where => position = where" @bind-Selection="selected" @bind-Tool="tool" @bind-Zoom="zoom" Raised="Raised" Shortcuts="shortcuts" Fill />
         </div>
 
         <header class="brand panel">
@@ -85,17 +83,17 @@
         </nav>
 
         <nav class="states panel" aria-label="States">
-            <button class="tool" title="Previous state" aria-label="Previous state" disabled="@(state is null)" @onclick="() => view!.Back()">
+            <button class="tool" title="Previous state" aria-label="Previous state" disabled="@(position.Index == 0)" @onclick="() => view!.Back()">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg>
             </button>
             <span class="where">
-                @if (at >= 0)
+                @if (position.Index > 0)
                 {
-                    <small>@(at + 1) of @order.Count, @(view?.Path.Count ?? 0) visited</small>
+                    <small>@position.Index of @position.Count, @(view?.Path.Count ?? 0) visited</small>
                 }
-                @if (state is null)
+                @if (position.Index == 0)
                 {
-                    <small>@order.Count states</small>
+                    <small>@position.Count states</small>
                 }
                 @* Picking a state jumps there: the board shows the lesson as written up to it, with no answers replayed. *@
                 <select aria-label="Jump to a state" value="@(state ?? "")" @onchange="Jump">
@@ -106,7 +104,7 @@
                     }
                 </select>
             </span>
-            <button class="tool" title="Next state" aria-label="Next state" disabled="@(last || waits)" @onclick="() => view!.Next()">
+            <button class="tool" title="Next state" aria-label="Next state" disabled="@(last || position.Ended || position.Waiting)" @onclick="() => view!.Next()">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
             </button>
         </nav>
@@ -131,6 +129,7 @@
     private BoardTool? tool = BoardTool.Select;
     private IReadOnlyList<string> selected = [];
     private string? state;
+    private BoardPosition position = BoardPosition.Start;
     private double zoom = 1;
     private Board? view;
 

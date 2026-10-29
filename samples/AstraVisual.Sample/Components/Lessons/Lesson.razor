@@ -16,14 +16,12 @@
 <div class="lesson">
     @if (board is not null)
     {
-        var at = state is null ? -1 : order.Select(ordered => ordered.Name).ToList().IndexOf(state);
-        // A state that waits holds Next until the reader clicks or answers, so its button is off too.
-        var waits = at >= 0 && order[at].Spec.Wait == true;
-        // The last state has nowhere to go on to, unless a handler for next there goes somewhere.
-        var last = order.Count == 0 || (at == order.Count - 1 && !StatePath.Heard(board, state!).Any(heard => heard.Handler.Event == "next" && heard.Handler.Go is not null));
+        // The board holds Next while a state waits or after a go of end, and says so in its position. Greying Next on the
+        // last state as well, unless a handler for next there goes somewhere, is this page's own choice.
+        var last = position.Index == position.Count && (state is null || !StatePath.Heard(board, state).Any(heard => heard.Handler.Event == "next" && heard.Handler.Go is not null));
 
         <div class="stage">
-            <Board @ref="view" Spec="board" @bind-State="state" Fill />
+            <Board @ref="view" Spec="board" @bind-State="state" Positioned="where => position = where" Fill />
         </div>
 
         <header class="brand panel">
@@ -33,24 +31,24 @@
         </header>
 
         <nav class="teacher panel" aria-label="States">
-            <button class="arrow" title="Previous state (left arrow)" aria-label="Previous state" disabled="@(state is null)" @onclick="Previous">
+            <button class="arrow" title="Previous state (left arrow)" aria-label="Previous state" disabled="@(position.Index == 0)" @onclick="Previous">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg>
             </button>
             <div class="where">
-                @if (at >= 0)
+                @if (position.Index > 0)
                 {
-                    <small>@(at + 1) of @order.Count</small>
-                    <strong>@order[at].Spec.Title</strong>
-                    <p class="notes">@order[at].Spec.Notes</p>
+                    <small>@position.Index of @position.Count</small>
+                    <strong>@position.Title</strong>
+                    <p class="notes">@position.Notes</p>
                 }
-                @if (state is null)
+                @if (position.Index == 0)
                 {
-                    <small>@order.Count states</small>
+                    <small>@position.Count states</small>
                     <strong>@board.Title</strong>
                     <p class="notes">This is the whole board. Press Next, or the right arrow key, to start the lesson.</p>
                 }
             </div>
-            <button class="arrow" title="Next state (right arrow)" aria-label="Next state" disabled="@(last || waits)" @onclick="Next">
+            <button class="arrow" title="Next state (right arrow)" aria-label="Next state" disabled="@(last || position.Ended || position.Waiting)" @onclick="Next">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
             </button>
         </nav>
@@ -88,10 +86,10 @@
     private IReadOnlyList<Problem> problems = [];
     private IReadOnlyList<string> warnings = [];
     private bool linting;
-    // The states in the order Next plays them, the name of the one shown, or null for the whole board, which the board
-    // keeps up to date as it moves, and the board itself, whose Next and Back the buttons press.
-    private IReadOnlyList<OrderedState> order = [];
+    // The name of the state shown, or null for the whole board, where the board says it is, both kept up to date as it
+    // moves, and the board itself, whose Next and Back the buttons press.
     private string? state;
+    private BoardPosition position = BoardPosition.Start;
     private Board? view;
     private IJSObjectReference? module;
     private IJSObjectReference? keys;
@@ -117,9 +115,8 @@
         // lesson with ?lint on the address; a learner never sees it, since a frame around things is a warning too.
         warnings = board is null ? [] : Linter.Lint(board);
         linting = new Uri(Navigation.Uri).Query.Contains("lint", StringComparison.OrdinalIgnoreCase);
-        order = board is null ? [] : StateOrder.Find(board);
         // The lesson opens on its first state rather than the whole board.
-        state = order.Count > 0 ? order[0].Name : null;
+        state = board is null ? null : StateOrder.Find(board).FirstOrDefault()?.Name;
     }
 
     // The arrow keys are watched on the document, so they work wherever the focus is.
