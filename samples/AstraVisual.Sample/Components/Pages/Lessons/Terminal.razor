@@ -1,0 +1,202 @@
+@page "/lessons/terminal"
+
+<Lesson Json="@Json" Subject="Programming" />
+
+@code {
+    // The PACE lesson visual "What happens when you type a command, and when you click", from the lesson "The Terminal",
+    // rebuilt as a board. PACE drew it with seven cards and seven arrows and sent a message along an arrow on each step;
+    // here each send lights the arrow and the card it reaches, writes the message under that card, and the PATH card
+    // gets a mark for pending, found and failed. The first state asks which way the reader wants to see, and each way is
+    // its own branch: clicking a folder and a file, or typing commands. The last state of a branch sends Next back to the
+    // question, so the reader can see the other way or stop. The board says it is drawable, so the lesson page offers its
+    // pen and note. The columns are wider apart than PACE's so a popup to the right of a card doesn't land on the next
+    // one.
+    private const string Json = """
+        {
+          "title": "What happens when you type a command, and when you click",
+          "canvas": { "width": 2440, "height": 620 },
+          "drawable": true,
+          "components": [
+            { "type": "card", "id": "you", "at": { "x": 40, "y": 190 }, "label": "You", "detail": "Clicking or typing", "colour": "pink" },
+            { "type": "card", "id": "explorer", "at": { "x": 520, "y": 40 }, "label": "File Explorer", "detail": "You click", "colour": "blue" },
+            { "type": "card", "id": "terminal", "at": { "x": 520, "y": 340 }, "label": "Terminal", "detail": "You type, PowerShell reads it", "colour": "blue" },
+            { "type": "card", "id": "filetypes", "at": { "x": 1000, "y": 40 }, "label": "Which app opens what", "detail": "Windows' list: .py opens with py", "colour": "violet" },
+            { "type": "card", "id": "path", "at": { "x": 1000, "y": 340 }, "label": "PATH", "detail": "The list of folders to search", "colour": "violet" },
+            { "type": "card", "id": "py", "at": { "x": 1480, "y": 190 }, "label": "py", "detail": "The program that runs Python", "colour": "green" },
+            { "type": "card", "id": "file", "at": { "x": 1960, "y": 190 }, "label": "test.py", "detail": "print(\"hello world\")", "colour": "orange" },
+
+            { "type": "arrow", "id": "click", "from": "you", "to": "explorer" },
+            { "type": "arrow", "id": "typed", "from": "you", "to": "terminal" },
+            { "type": "arrow", "id": "whoOpens", "from": "explorer", "to": "filetypes" },
+            { "type": "arrow", "id": "openWith", "from": "filetypes", "to": "py" },
+            { "type": "arrow", "id": "whereIs", "from": "terminal", "to": "path" },
+            { "type": "arrow", "id": "found", "from": "path", "to": "py" },
+            { "type": "arrow", "id": "read", "from": "py", "to": "file" }
+          ],
+          "states": [
+            {
+              "id": "two-ways",
+              "title": "Two ways in",
+              "notes": "There are two ways to tell the computer what to do: click in File Explorer, or type in the terminal. They look nothing alike, and underneath both end up doing the same jobs. Pick the one you want to see; at the end of it, Next brings you back here for the other.",
+              "camera": ["you", "explorer", "terminal"],
+              "wait": true,
+              "actions": [
+                { "do": "highlight", "components": ["you"] },
+                { "do": "choose", "id": "which", "at": "you", "text": "What do you want to see, clicking on a folder or using the terminal?",
+                  "options": ["Clicking on a folder", "Using the terminal"] }
+              ],
+              "on": [
+                { "event": "answered", "from": "which", "match": { "is": "Clicking on a folder" }, "go": "clicking" },
+                { "event": "answered", "from": "which", "match": { "is": "Using the terminal" }, "go": "typing" }
+              ]
+            },
+
+            {
+              "id": "clicking",
+              "title": "Clicking a folder",
+              "notes": "You double click the Expedition folder. File Explorer opens it and shows what is inside. That is the whole job: go into a folder.",
+              "camera": ["you", "explorer"],
+              "actions": [
+                { "do": "highlight", "components": ["click", "explorer"] },
+                { "do": "caption", "at": "explorer", "text": "double click Expedition" },
+                { "do": "popup", "at": "explorer", "text": "Clicking: File Explorer opens the folder and shows what is inside." }
+              ]
+            },
+            {
+              "id": "click-file",
+              "title": "Double click test.py",
+              "notes": "Inside is test.py, a file with one line of Python in it. Double click it. Clicking a file is a command too, and Windows cannot read Python itself, so it has to find a program that can.",
+              "camera": ["you", "explorer"],
+              "actions": [
+                { "do": "highlight", "components": ["click", "explorer"] },
+                { "do": "caption", "at": "explorer", "text": "double click test.py" },
+                { "do": "popup", "at": "explorer", "text": "Clicking a file is a command too: Windows can't read Python, so it has to find a program for it." }
+              ]
+            },
+            {
+              "id": "who-opens",
+              "title": "Who opens .py?",
+              "notes": "Windows keeps a list of which program opens which extension. This is why the extension matters: .py says open it with py. Without the extension, Windows has nothing to look up.",
+              "camera": ["explorer", "filetypes"],
+              "actions": [
+                { "do": "highlight", "components": ["whoOpens", "filetypes"] },
+                { "do": "caption", "at": "filetypes", "text": "who opens .py?" },
+                { "do": "popup", "at": "filetypes", "text": "Windows keeps a list of which program opens which extension: .py says open it with py." }
+              ]
+            },
+            {
+              "id": "shortcut",
+              "title": "A click is a shortcut",
+              "notes": "So Windows runs py test.py for you, which is a command, the same one you could have typed in the terminal. Clicking a file is a shortcut for a command, nothing more. Press Next to go back and see the terminal do it by hand.",
+              "camera": ["filetypes", "py", "file"],
+              "actions": [
+                { "do": "highlight", "components": ["openWith", "py", "read", "file"] },
+                { "do": "caption", "at": "py", "text": "py test.py" },
+                { "do": "popup", "at": "py", "text": "Windows runs py test.py for you, the same command you could have typed. A click is a shortcut." }
+              ],
+              "on": [
+                { "event": "next", "go": "two-ways" }
+              ]
+            },
+
+            {
+              "id": "typing",
+              "title": "Typing a command",
+              "notes": "You type cd Expedition. The terminal hands it to PowerShell, and the terminal now stands in the Expedition folder, which it tells you by ending the prompt in Expedition>. That is the same job a double click on the folder does.",
+              "camera": ["you", "terminal"],
+              "actions": [
+                { "do": "highlight", "components": ["typed", "terminal"] },
+                { "do": "caption", "at": "terminal", "text": "cd Expedition" },
+                { "do": "popup", "at": "terminal", "text": "Typing: the terminal now stands in Expedition, and the prompt ends in Expedition>." }
+              ]
+            },
+            {
+              "id": "run",
+              "title": "A command that runs a program",
+              "notes": "Now a command that runs a program: py test.py. PowerShell splits it at the space. The first word, py, is the program. The rest, test.py, is what gets handed to that program.",
+              "camera": ["you", "terminal"],
+              "actions": [
+                { "do": "highlight", "components": ["typed", "terminal"] },
+                { "do": "caption", "at": "terminal", "text": "py test.py" },
+                { "do": "popup", "at": "terminal", "text": "PowerShell splits it at the space: py is the program, test.py is what gets handed to it." }
+              ]
+            },
+            {
+              "id": "where-is-py",
+              "title": "Where is py?",
+              "notes": "PowerShell does not know where py lives. It asks the PATH, a list of folders, and checks each one in order for a program called py.",
+              "camera": ["terminal", "path"],
+              "actions": [
+                { "do": "highlight", "components": ["whereIs", "path"] },
+                { "do": "caption", "at": "path", "text": "where is py?" },
+                { "do": "mark", "components": ["path"], "kind": "question" },
+                { "do": "popup", "at": "path", "text": "PowerShell checks each folder on the PATH, in order, for a program called py." }
+              ]
+            },
+            {
+              "id": "found-it",
+              "title": "Found it",
+              "notes": "One of the PATH folders has py in it. PowerShell starts py and hands it test.py, the rest of what you typed.",
+              "camera": ["path", "py"],
+              "actions": [
+                { "do": "highlight", "components": ["found", "py"] },
+                { "do": "colour", "components": ["path"], "colour": "green" },
+                { "do": "mark", "components": ["path"], "kind": "check" },
+                { "do": "caption", "at": "py", "text": "found it" },
+                { "do": "popup", "at": "py", "text": "One PATH folder has py in it. PowerShell starts py and hands it test.py." }
+              ]
+            },
+            {
+              "id": "reads",
+              "title": "py reads the file",
+              "notes": "py opens test.py, reads the text in it as Python, and follows it from the top. The name of the file does not matter to py; what is inside does.",
+              "camera": ["py", "file"],
+              "actions": [
+                { "do": "highlight", "components": ["read", "file"] },
+                { "do": "caption", "at": "file", "text": "read" },
+                { "do": "popup", "at": "file", "text": "py opens test.py, reads the text as Python, and follows it from the top." }
+              ]
+            },
+            {
+              "id": "prints",
+              "title": "hello world comes back",
+              "notes": "What the program prints travels back the way the command came, to the window you typed in. The terminal shows hello world.",
+              "camera": ["terminal", "path", "py"],
+              "actions": [
+                { "do": "highlight", "components": ["py", "found", "whereIs", "terminal"] },
+                { "do": "colour", "components": ["found", "whereIs"], "colour": "green" },
+                { "do": "caption", "at": "terminal", "text": "hello world" },
+                { "do": "popup", "at": "terminal", "text": "What the program prints comes back to the window you typed in: hello world." }
+              ]
+            },
+            {
+              "id": "banana",
+              "title": "Now the failure",
+              "notes": "Type banana. PowerShell splits it the same way as before: the program is called banana, and nothing gets handed to it. So far nothing is wrong.",
+              "camera": ["you", "terminal"],
+              "actions": [
+                { "do": "highlight", "components": ["typed", "terminal"] },
+                { "do": "caption", "at": "terminal", "text": "banana" },
+                { "do": "popup", "at": "terminal", "text": "PowerShell splits it the same way: the program is called banana, and nothing is handed to it." }
+              ]
+            },
+            {
+              "id": "not-recognized",
+              "title": "Not recognized",
+              "notes": "PowerShell asks the PATH for banana and no folder on it has a program by that name. It gives up with the message you will see many times: The term 'banana' is not recognized. Press Next to go back and see what a click does instead.",
+              "camera": ["terminal", "path"],
+              "actions": [
+                { "do": "highlight", "components": ["whereIs", "path"] },
+                { "do": "caption", "at": "path", "text": "where is banana?" },
+                { "do": "colour", "components": ["path"], "colour": "red" },
+                { "do": "mark", "components": ["path"], "kind": "cross" },
+                { "do": "popup", "at": "path", "text": "No PATH folder has banana. PowerShell gives up: The term 'banana' is not recognized." }
+              ],
+              "on": [
+                { "event": "next", "go": "two-ways" }
+              ]
+            }
+          ]
+        }
+        """;
+}

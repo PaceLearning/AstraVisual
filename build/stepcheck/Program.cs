@@ -26,7 +26,7 @@ if (args.Length == 3 && args[0] == "--dump")
 }
 
 // The lesson pages to play, by class name, or every lesson page when none is given.
-var pages = args.Length > 0 ? args : ["Chemistry", "Biology", "Programming", "Chemistry2", "Biology2", "Programming2", "Api", "WeatherApi", "Events"];
+var pages = args.Length > 0 ? args : ["Chemistry", "Biology", "Programming", "Chemistry2", "Biology2", "Programming2", "Api", "WeatherApi", "Events", "Terminal"];
 
 // The pages whose states wait for the reader, played by what a reader does: clicks, answers, and the animations that
 // a browser would end. Each move names where the board should land and, where it matters, how many visits the path has.
@@ -61,6 +61,21 @@ var scripts = new Dictionary<string, IReadOnlyList<Move>>
         new("answering Write a 2 in front of H2O", (_, renderer) => renderer.Fire("onclick", new MouseEventArgs(), "Write a 2 in front of H2O"), "hydrogen", 1200, 8),
         .. new[] { "recount", "balanced", "meaning", "heat", "spark", "flame" }.Select((state, at) => new Move($"Next to {state}", (view, _) => view.Next(), state, 400, at + 9)),
         .. new[] { "spark", "heat", "meaning", "balanced", "recount", "hydrogen", "try", "try", "count", "formula", "share", "wants", "burns" }.Select((state, at) => new Move($"Back to {state}", (view, _) => view.Back(), state, 100, 13 - at)),
+        new("Back to the whole board", (view, _) => view.Back(), null, 100, 0),
+    ],
+    ["Terminal"] =
+    [
+        new("Next to two-ways", (view, _) => view.Next(), "two-ways", 400, 1),
+        new("Next while two-ways waits", (view, _) => view.Next(), "two-ways", 100, 1),
+        new("answering Clicking on a folder", (_, renderer) => renderer.Fire("onclick", new MouseEventArgs(), "Clicking on a folder"), "clicking", 600, 2),
+        .. new[] { "click-file", "who-opens", "shortcut" }.Select((state, at) => new Move($"Next to {state}", (view, _) => view.Next(), state, 400, at + 3)),
+        // The end of the folder branch sends Next back to the question instead of on into the terminal branch.
+        new("Next from shortcut back to two-ways", (view, _) => view.Next(), "two-ways", 400, 6),
+        new("answering Using the terminal", (_, renderer) => renderer.Fire("onclick", new MouseEventArgs(), "Using the terminal"), "typing", 600, 7),
+        .. new[] { "run", "where-is-py", "found-it", "reads", "prints", "banana", "not-recognized" }.Select((state, at) => new Move($"Next to {state}", (view, _) => view.Next(), state, 400, at + 8)),
+        new("Next from not-recognized back to two-ways", (view, _) => view.Next(), "two-ways", 400, 15),
+        new("Next while two-ways waits again", (view, _) => view.Next(), "two-ways", 100, 15),
+        .. new[] { "not-recognized", "banana", "prints", "reads", "found-it", "where-is-py", "run", "typing", "two-ways", "shortcut", "who-opens", "click-file", "clicking", "two-ways" }.Select((state, at) => new Move($"Back to {state}", (view, _) => view.Back(), state, 100, 14 - at)),
         new("Back to the whole board", (view, _) => view.Back(), null, 100, 0),
     ],
 };
