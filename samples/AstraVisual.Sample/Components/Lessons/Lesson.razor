@@ -12,12 +12,13 @@
 
 @* One lesson as a page: the player fills the window and everything else floats over it. The player draws the Previous
    and Next buttons with the state's notes between them; the left and right arrow keys press the same moves through the
-   player. *@
+   player. A board that says it is drawable gets a pen and a sticky note, and what the reader draws stays on the page
+   until it is reloaded. *@
 <div class="lesson">
     @if (board is not null)
     {
         <div class="stage">
-            <Player @ref="player" Spec="board" SpecChanged="drawn => board = drawn" @bind-State="state" Fill />
+            <Player @ref="player" Spec="board" SpecChanged="drawn => board = drawn" @bind-State="state" Tools="tools" Fill />
         </div>
 
         <header class="brand panel">
@@ -63,6 +64,12 @@
     // whose Next and Back the arrow keys press.
     private string? state;
     private Player? player;
+    // What a reader may draw with on a board that says it is drawable: a pen and a sticky note, as the Studio makes them.
+    private static readonly IReadOnlyList<PlayerTool> tools =
+    [
+        new("Pen", BoardTool.Draw((id, points) => new StrokeSpec { Id = id, Points = points })),
+        new("Note", BoardTool.Create((id, at, size) => new NoteSpec { Id = id, At = at, Size = size, Text = "" }, edit: true)),
+    ];
     private IJSObjectReference? module;
     private IJSObjectReference? keys;
     private DotNetObjectReference<Lesson>? self;

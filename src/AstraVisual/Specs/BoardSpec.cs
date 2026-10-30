@@ -9,6 +9,11 @@ public sealed record BoardSpec
     public string? Title { get; init; }
     /// <summary>How big the board is, in board units; without one, an open board that grows as things are drawn on it.</summary>
     public Size? Canvas { get; init; }
+    /// <summary>
+    /// Whether a reader may draw on the board, with the tools the app gives them; without it, the board can only be
+    /// looked at. What the tools are, and what becomes of the drawing, is the app's.
+    /// </summary>
+    public bool? Drawable { get; init; }
     /// <summary>Everything drawn on the board.</summary>
     public required IReadOnlyList<ComponentSpec> Components { get; init; }
     /// <summary>

@@ -36,6 +36,7 @@ public sealed class BoardGuide(ComponentCatalog components, StepActionCatalog st
 
             - "title" (text, optional): the board's title.
             - "canvas" (a size, optional): how big the board is, in board units; without one, it grows to fit what is on it.
+            - "drawable" (true or false, optional): whether a reader may draw on the board with the tools the app gives them, such as a pen or a sticky note; without it, the board can only be looked at.
             - "components" (a list, required): everything drawn on the board.
             - "states" (a list, optional): the states the board can be in, which it plays one after another when the person presses Next, like slides, unless a handler goes elsewhere.
             - "on" (a list, optional): handlers heard in every state, after those of the current state and its parents; see States and events.

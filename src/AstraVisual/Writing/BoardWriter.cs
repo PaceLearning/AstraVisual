@@ -42,6 +42,9 @@ public sealed class BoardWriter(ComponentCatalog components, StepActionCatalog s
             writer.WriteEndObject();
         }
 
+        if (board.Drawable is { } drawable)
+            writer.WriteBoolean("drawable", drawable);
+
         writer.WriteStartArray("components");
 
         foreach (var component in board.Components)

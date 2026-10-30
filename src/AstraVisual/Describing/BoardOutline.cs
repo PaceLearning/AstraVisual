@@ -45,12 +45,13 @@ public sealed class BoardOutline(BoardGeometry geometry, ComponentCatalog compon
         };
         var title = board.Title is null ? "An untitled board" : $"\"{board.Title}\"";
         var canvas = board.Canvas is { } size ? $"on a {number(size.Width)}x{number(size.Height)} canvas" : "on an open canvas";
+        var drawable = board.Drawable == true ? " readers may draw on" : "";
         var states = StateTree.States(board);
         var listening = board.On is { Count: > 0 } on ? $", and {on.Count} board {(on.Count == 1 ? "handler" : "handlers")} heard in every state" : "";
         var outline = new StringBuilder();
         var layout = _geometry.Measure(board);
 
-        outline.AppendLine($"{title} {canvas}, with {board.Components.Count} components and {states.Count} states{listening}.");
+        outline.AppendLine($"{title} {canvas}{drawable}, with {board.Components.Count} components and {states.Count} states{listening}.");
         outline.AppendLine();
         outline.AppendLine(board.Components.Count == 0 ? "No components." : "Components:");
 

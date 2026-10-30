@@ -30,6 +30,12 @@ public sealed class BoardReader(ComponentCatalog components, StateReader states)
         if (hasTitle && titleJson.ValueKind is not (JsonValueKind.Null or JsonValueKind.String))
             problems.Add(new Problem("title", "A board's title must be text."));
 
+        var hasDrawable = json.TryGetProperty("drawable", out var drawableJson);
+        bool? drawable = drawableJson.ValueKind switch { JsonValueKind.True => true, JsonValueKind.False => false, _ => null };
+
+        if (hasDrawable && drawableJson.ValueKind is not (JsonValueKind.Null or JsonValueKind.True or JsonValueKind.False))
+            problems.Add(new Problem("drawable", "A board's drawable must be true or false."));
+
         var hasCanvas = json.TryGetProperty("canvas", out var canvasJson);
         var isSize = canvasJson.ValueKind == JsonValueKind.Object;
         var hasWidth = JsonValues.TryNumber(canvasJson, "width", out var width);
@@ -120,6 +126,6 @@ public sealed class BoardReader(ComponentCatalog components, StateReader states)
         if (problems.Count > 0)
             return ReadResult<BoardSpec>.Fail(problems);
 
-        return new BoardSpec { Title = title, Canvas = canvas, Components = components, States = states, On = on };
+        return new BoardSpec { Title = title, Canvas = canvas, Drawable = drawable, Components = components, States = states, On = on };
     }
 }
