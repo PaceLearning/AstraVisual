@@ -12,10 +12,10 @@
     font-family: var(--av-sans);
 }
 
-/* The board fills the whole window under the panels, leaving the bottom to the teacher's panel. */
+/* The player fills the whole window under the panels; it leaves the bottom to its own nav. */
 .stage {
     position: absolute;
-    inset: 0 0 150px 0;
+    inset: 0;
 }
 
 /* The title shows in the header instead. */
@@ -67,81 +67,6 @@
     color: var(--av-muted);
     font-family: var(--av-hand);
     font-size: 18px;
-}
-
-/* The teacher's panel: the state's title and notes between the two arrows, wide enough to read as a paragraph. */
-.teacher {
-    left: 50%;
-    bottom: 16px;
-    transform: translateX(-50%);
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    width: min(920px, calc(100% - 32px));
-    min-height: 118px;
-    padding: 12px 10px;
-}
-
-.arrow {
-    flex: none;
-    display: grid;
-    place-items: center;
-    width: 40px;
-    height: 40px;
-    padding: 0;
-    border: none;
-    border-radius: 8px;
-    background: transparent;
-    color: var(--av-fg);
-    cursor: pointer;
-}
-
-.arrow svg {
-    width: 22px;
-    height: 22px;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 1.8;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-}
-
-.arrow:hover:not(:disabled) {
-    background: var(--av-accent-soft);
-    color: var(--av-accent);
-}
-
-.arrow:disabled {
-    color: var(--av-ink-soft);
-    cursor: default;
-}
-
-.where {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    min-width: 0;
-    padding: 0 8px;
-}
-
-.where small {
-    color: var(--av-muted);
-    font-size: 11px;
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-}
-
-.where strong {
-    font-family: var(--av-hand);
-    font-size: 20px;
-    font-weight: normal;
-}
-
-.notes {
-    margin: 2px 0 0;
-    font-size: 16px;
-    line-height: 1.5;
 }
 
 /* What the checker found, in the middle of the window, since there is no board to show. */

@@ -10,18 +10,14 @@
 
 <PageTitle>@(board?.Title ?? Subject)</PageTitle>
 
-@* One lesson as a page: the board fills the window and can only be looked at, and everything else floats over it. The
-   state's notes are what the teacher says, so they sit in a wide panel under the board in a readable size, between the
-   Previous and Next buttons; the left and right arrow keys press those buttons too. *@
+@* One lesson as a page: the player fills the window and everything else floats over it. The player draws the Previous
+   and Next buttons with the state's notes between them; the left and right arrow keys press the same moves through the
+   player. *@
 <div class="lesson">
     @if (board is not null)
     {
-        // The board holds Next while a state waits or after a go of end, and says so in its position. Greying Next on the
-        // last state as well, unless a handler for next there goes somewhere, is this page's own choice.
-        var last = position.Index == position.Count && (state is null || !StatePath.Heard(board, state).Any(heard => heard.Handler.Event == "next" && heard.Handler.Go is not null));
-
         <div class="stage">
-            <Board @ref="view" Spec="board" @bind-State="state" Positioned="where => position = where" Fill />
+            <Player @ref="player" Spec="board" SpecChanged="drawn => board = drawn" @bind-State="state" Fill />
         </div>
 
         <header class="brand panel">
@@ -29,29 +25,6 @@
             <strong>@Subject</strong>
             <span class="title">@board.Title</span>
         </header>
-
-        <nav class="teacher panel" aria-label="States">
-            <button class="arrow" title="Previous state (left arrow)" aria-label="Previous state" disabled="@(position.Index == 0)" @onclick="Previous">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg>
-            </button>
-            <div class="where">
-                @if (position.Index > 0)
-                {
-                    <small>@position.Index of @position.Count</small>
-                    <strong>@position.Title</strong>
-                    <p class="notes">@position.Notes</p>
-                }
-                @if (position.Index == 0)
-                {
-                    <small>@position.Count states</small>
-                    <strong>@board.Title</strong>
-                    <p class="notes">This is the whole board. Press Next, or the right arrow key, to start the lesson.</p>
-                }
-            </div>
-            <button class="arrow" title="Next state (right arrow)" aria-label="Next state" disabled="@(last || position.Ended || position.Waiting)" @onclick="Next">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
-            </button>
-        </nav>
     }
 
     @if (warnings.Count > 0 && linting)
@@ -86,11 +59,10 @@
     private IReadOnlyList<Problem> problems = [];
     private IReadOnlyList<string> warnings = [];
     private bool linting;
-    // The name of the state shown, or null for the whole board, where the board says it is, both kept up to date as it
-    // moves, and the board itself, whose Next and Back the buttons press.
+    // The name of the state shown, or null for the whole board, kept up to date as the board moves, and the player,
+    // whose Next and Back the arrow keys press.
     private string? state;
-    private BoardPosition position = BoardPosition.Start;
-    private Board? view;
+    private Player? player;
     private IJSObjectReference? module;
     private IJSObjectReference? keys;
     private DotNetObjectReference<Lesson>? self;
@@ -131,29 +103,29 @@
     }
 
     /// <summary>
-    /// Presses the board's Next, which goes on to the next state unless a handler goes elsewhere; called by the Next
-    /// button and the right arrow key.
+    /// Presses the player's Next, which goes on to the next state unless a handler goes elsewhere; called by the right
+    /// arrow key.
     /// </summary>
     [JSInvokable]
     public async Task Next()
     {
-        if (view is null)
+        if (player is null)
             return;
 
-        await view.Next();
+        await player.Next();
     }
 
     /// <summary>
-    /// Presses the board's Back, which returns to the state before on the path, or to the whole board; called by the
-    /// Previous button and the left arrow key.
+    /// Presses the player's Back, which returns to the state before on the path, or to the whole board; called by the
+    /// left arrow key.
     /// </summary>
     [JSInvokable]
     public async Task Previous()
     {
-        if (view is null)
+        if (player is null)
             return;
 
-        await view.Back();
+        await player.Back();
     }
 
     /// <inheritdoc/>

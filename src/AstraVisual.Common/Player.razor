@@ -1,0 +1,149 @@
+@namespace AstraVisual.Common
+
+@* Plays a board the way a lesson is read: the board on top, and under it a nav with Previous, where the board is, and
+   Next. The middle shows the state's place in the order, its title and its notes, which are what the teacher says, or
+   how many states there are, the board's title and a hint while the whole board shows. The board draws no buttons on
+   purpose; the player does, and holds Next where the board says it is held. An app that wants keys, or buttons of its
+   own, calls Next and Back here. The player does no keyboard handling and no JavaScript of its own. When the board says
+   it is drawable and the app gave the player tools, a toolbar above the board offers them, with Look to put the tool
+   down; what a reader draws comes back through SpecChanged, so the app decides whether to keep it. *@
+<div class="@(Fill ? "player filling" : "player")">
+    @{
+        // The board holds Next while a state waits or after a go of end, and says so in its position. Greying Next on the
+        // last state as well, unless a handler for next there goes somewhere, is the player's own choice.
+        var last = position.Index == position.Count && (State is null || !StatePath.Heard(Spec, State).Any(heard => heard.Handler.Event == "next" && heard.Handler.Go is not null));
+        var drawing = Spec.Drawable == true && Tools.Count > 0;
+    }
+
+    @if (drawing)
+    {
+        <div class="tools" role="toolbar" aria-label="Drawing tools">
+            <button class="@(tool is null ? "tool on" : "tool")" @onclick="() => tool = null">Look</button>
+            @foreach (var offered in Tools)
+            {
+                var picked = offered;
+                <button class="@(tool == picked.Tool ? "tool on" : "tool")" @onclick="() => tool = picked.Tool">@picked.Name</button>
+            }
+        </div>
+    }
+
+    <div class="view">
+        <Board @ref="view" Spec="Spec" SpecChanged="SpecChanged" State="State" StateChanged="StateChanged" Positioned="async where => { position = where; await Positioned.InvokeAsync(where); }" Raised="Raised" Paused="Paused" Fill="Fill" Tool="drawing ? tool : null" ToolChanged="changed => tool = changed" />
+    </div>
+
+    <nav class="nav" aria-label="States">
+        <button class="arrow" title="Previous state" aria-label="Previous state" disabled="@(position.Index == 0)" @onclick="Back">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg>
+        </button>
+        <div class="where">
+            @if (position.Index > 0)
+            {
+                <small>@position.Index of @position.Count</small>
+                <strong>@position.Title</strong>
+                <p class="notes">@position.Notes</p>
+            }
+            @if (position.Index == 0)
+            {
+                <small>@position.Count states</small>
+                <strong>@Spec.Title</strong>
+                <p class="notes">This is the whole board. Press Next to start the lesson.</p>
+            }
+        </div>
+        <button class="arrow" title="Next state" aria-label="Next state" disabled="@(last || position.Ended || position.Waiting)" @onclick="Next">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
+        </button>
+    </nav>
+</div>
+
+@code {
+    private BoardPosition position = BoardPosition.Start;
+    private Board? view;
+    private BoardTool? tool;
+
+    /// <summary>The board to play, checked before it is handed over.</summary>
+    [Parameter, EditorRequired]
+    public BoardSpec Spec { get; set; } = default!;
+
+    /// <summary>
+    /// Raised with the new board once a reader finishes drawing on it, so an app can write <c>@bind-Spec</c> and keep
+    /// the drawing, or leave it unbound and let it go.
+    /// </summary>
+    [Parameter]
+    public EventCallback<BoardSpec> SpecChanged { get; set; }
+
+    /// <summary>
+    /// The tools a reader may draw with, offered only on a board whose <see cref="BoardSpec.Drawable"/> is true; without
+    /// any, every board can only be looked at.
+    /// </summary>
+    [Parameter]
+    public IReadOnlyList<PlayerTool> Tools { get; set; } = [];
+
+    /// <summary>
+    /// The name of the state shown, its id or, without one, its path such as <c>states[2]</c>, or null for the whole
+    /// board. A name the app hands over is a jump: the board shows the lesson as written up to it, with no events.
+    /// </summary>
+    [Parameter]
+    public string? State { get; set; }
+
+    /// <summary>
+    /// Raised with the name of the state entered, or null for the whole board, each time the board moves: on Next,
+    /// Back, a hold or a handler's go, so an app can write <c>@bind-State</c>.
+    /// </summary>
+    [Parameter]
+    public EventCallback<string?> StateChanged { get; set; }
+
+    /// <summary>
+    /// Raised with where the board is each time that changes, for an app that wants the position as well as the state.
+    /// The player keeps it too, as <see cref="Position"/>.
+    /// </summary>
+    [Parameter]
+    public EventCallback<BoardPosition> Positioned { get; set; }
+
+    /// <summary>
+    /// Raised with every event raised on the board, the built in ones included, after the board has run its handlers, so
+    /// an app can log answers or save progress.
+    /// </summary>
+    [Parameter]
+    public EventCallback<BoardEvent> Raised { get; set; }
+
+    /// <summary>Whether the person paused the board, so a state's hold doesn't move it on.</summary>
+    [Parameter]
+    public bool Paused { get; set; }
+
+    /// <summary>
+    /// Whether the player fills its container's height, with the board taking what the nav leaves, instead of the board
+    /// taking the height its width allows.
+    /// </summary>
+    [Parameter]
+    public bool Fill { get; set; }
+
+    /// <summary>
+    /// Where the board is: the state playing, its place in the default order, and whether Next is held; the start
+    /// position until the board has said.
+    /// </summary>
+    public BoardPosition Position => position;
+
+    /// <summary>
+    /// Presses the board's Next, which goes on to the next state unless a handler goes elsewhere; the Next button
+    /// presses it, and an app's keys or buttons can too.
+    /// </summary>
+    public async Task Next()
+    {
+        if (view is null)
+            return;
+
+        await view.Next();
+    }
+
+    /// <summary>
+    /// Presses the board's Back, which returns to the state before on the path, or to the whole board; the Previous
+    /// button presses it, and an app's keys or buttons can too.
+    /// </summary>
+    public async Task Back()
+    {
+        if (view is null)
+            return;
+
+        await view.Back();
+    }
+}
