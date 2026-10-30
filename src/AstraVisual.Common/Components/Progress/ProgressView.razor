@@ -1,0 +1,27 @@
+@namespace AstraVisual.Common
+@using System.Globalization
+@inherits EffectsView<ProgressSpec>
+@implements IReactsToEffect<FillTo>
+
+@* The label, the bar filled in the progress bar's colour, and the percentage; the board draws no outline. While a state
+   fills it, the bar slides to that value instead. *@
+<Fx Effects="Effects" Run="Run" At="Spec.At" Finished="Done">
+    <div class="progress @(Emphasized ? "emphasized" : "")" style="--bar: var(--av-palette-@(Tint)); --bar-fill: var(--av-palette-@(Tint)-fill);">
+        <div class="above">
+            @if (Spec.Label is not null)
+            {
+                <span class="label">@Spec.Label</span>
+            }
+            <span class="percent">@Math.Round(Shown).ToString(CultureInfo.InvariantCulture)%</span>
+        </div>
+        <div class="track">
+            <div class="fill" style="width: @Shown.ToString(CultureInfo.InvariantCulture)%;"></div>
+        </div>
+    </div>
+</Fx>
+
+@code {
+    private double Shown => Math.Clamp(ActiveEffect<FillTo>()?.Value ?? Spec.Value, 0, 100);
+
+    private string Tint => Spec.Colour is null or Palette.Ink ? "blue" : Spec.Colour.Value.ToString().ToLowerInvariant();
+}

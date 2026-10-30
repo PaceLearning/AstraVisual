@@ -1,0 +1,71 @@
+@namespace AstraVisual.Common
+@using System.Globalization
+@using Microsoft.AspNetCore.Components.Web
+@inherits EffectsView<CounterSpec>
+@implements IReactsToEffect<CountTo>
+@implements IDisposable
+
+@* The number, big and in the counter's colour, with its unit and label; the board sketches the box. While a state
+   counts it, the number on its way shows instead. Double-clicking edits the number. *@
+<Fx Effects="Effects" Run="Run" At="Spec.At" Finished="Done">
+    <div class="counter @(Emphasized ? "emphasized" : "")" style="@(Spec.Colour is { } colour ? $"--number: var(--av-palette-{colour.ToString().ToLowerInvariant()});" : "")">
+        <div class="figure">
+            @if (Editing)
+            {
+                <input class="typing" @ref="Input" @bind="Draft" @bind:event="oninput" @onkeydown="KeyDown" @onblur="Keep" maxlength="16" />
+            }
+            @if (!Editing)
+            {
+                <span class="number">@Shown(tween.Value ?? Spec.Value)</span>
+            }
+            @if (Spec.Unit is not null)
+            {
+                <span class="unit">@Spec.Unit</span>
+            }
+        </div>
+        @if (Spec.Label is not null)
+        {
+            <span class="label">@Spec.Label</span>
+        }
+    </div>
+</Fx>
+
+@code {
+    private readonly Tween tween;
+
+    public CounterView()
+    {
+        tween = new Tween(() => InvokeAsync(StateHasChanged));
+    }
+
+    // A whole number shows without decimals, and any other with one.
+    private static string Shown(double value)
+    {
+        return Math.Abs(value - Math.Round(value)) < 0.05 ? Math.Round(value).ToString("N0", CultureInfo.InvariantCulture) : value.ToString("N1", CultureInfo.InvariantCulture);
+    }
+
+    protected override string? Written => Spec.Value.ToString(CultureInfo.InvariantCulture);
+
+    protected override CounterSpec Rewritten(string? text)
+    {
+        return double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var value) ? Spec with { Value = value } : Spec;
+    }
+
+    public void OnEffect(CountTo effect)
+    {
+        tween.Start(tween.Value ?? Spec.Value, effect.Value);
+    }
+
+    protected override void OnParametersSet()
+    {
+        base.OnParametersSet();
+
+        if (!IsEffectActive<CountTo>())
+            tween.Stop();
+    }
+
+    public void Dispose()
+    {
+        tween.Stop();
+    }
+}

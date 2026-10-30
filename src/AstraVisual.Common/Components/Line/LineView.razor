@@ -1,0 +1,25 @@
+@namespace AstraVisual.Common
+@using Microsoft.AspNetCore.Components.Web
+@inherits EditableView<LineSpec>
+@implements IReactsToEffect<Emphasize>
+
+@* The line's label, sitting on the line; the board draws the line itself. Double-clicking edits the label, and an
+   empty box takes it away. *@
+@if (Editing)
+{
+    <input class="label typing" @ref="Input" @bind="Draft" @bind:event="oninput" @onkeydown="KeyDown" @onblur="Keep" maxlength="30" />
+}
+@if (!Editing && Spec.Label is not null)
+{
+    <span class="label @(IsEffectActive<Emphasize>() ? "emphasized" : "")">@Spec.Label</span>
+}
+
+@code {
+    protected override string? Written => Spec.Label;
+    protected override bool Optional => true;
+
+    protected override LineSpec Rewritten(string? text)
+    {
+        return Spec with { Label = text };
+    }
+}

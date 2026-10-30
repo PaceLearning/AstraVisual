@@ -1,0 +1,91 @@
+@namespace AstraVisual.Common
+@using Microsoft.AspNetCore.Components.Web
+@inherits ComponentView<NoteSpec>
+
+@* The whole note, filled with its colour's fill, since the board draws no outline for it. While the note is edited, its
+   text is a text box filling the note: Enter starts a new line, Ctrl+Enter or clicking elsewhere keeps what was typed,
+   and Escape leaves it. Its close button folds it down to a tab showing its first words, which opens it again. *@
+@if (Spec.Closed)
+{
+    <button class="tab" style="background: var(--av-palette-@(Fill)-fill)" title="Open the note" @onclick="Open">@Spec.Text</button>
+}
+@if (!Spec.Closed)
+{
+    <div class="note" style="background: var(--av-palette-@(Fill)-fill)">
+        <button class="close" title="Close the note" aria-label="Close the note" @onclick="Close">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+        </button>
+        @if (Editing)
+        {
+            <textarea class="text typing" @ref="input" @bind="draft" @bind:event="oninput" @onkeydown="KeyDown" @onblur="Keep" maxlength="200"></textarea>
+        }
+        @if (!Editing)
+        {
+            <p class="text">@Spec.Text</p>
+        }
+    </div>
+}
+
+@code {
+    private ElementReference input;
+    private string draft = "";
+    private bool wasEditing;
+    private bool finished;
+
+    // A note without a colour, or in ink, is the usual yellow.
+    private string Fill => Spec.Colour is null or Palette.Ink ? "yellow" : Spec.Colour.Value.ToString().ToLowerInvariant();
+
+    protected override void OnParametersSet()
+    {
+        if (Editing && !wasEditing)
+        {
+            draft = Spec.Text;
+            finished = false;
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        var started = Editing && !wasEditing;
+        wasEditing = Editing;
+
+        if (started)
+            await input.FocusAsync();
+    }
+
+    private async Task KeyDown(KeyboardEventArgs key)
+    {
+        if (key.Key == "Enter" && (key.CtrlKey || key.MetaKey))
+            await Keep();
+
+        if (key.Key == "Escape")
+            await Leave();
+    }
+
+    private async Task Keep()
+    {
+        if (finished)
+            return;
+
+        finished = true;
+        await Change(Spec with { Text = draft.Trim() });
+        await FinishEditing();
+    }
+
+    // Closing keeps the note's size to open back to, and makes its box the tab's, so arrows meet the tab.
+    private async Task Close()
+    {
+        await Change(Spec with { Closed = true, OpenSize = Spec.Size ?? NoteSpec.DefaultSize, Size = NoteSpec.TabSize });
+    }
+
+    private async Task Open()
+    {
+        await Change(Spec with { Closed = false, Size = Spec.OpenSize, OpenSize = null });
+    }
+
+    private async Task Leave()
+    {
+        finished = true;
+        await FinishEditing();
+    }
+}

@@ -1,0 +1,104 @@
+@namespace AstraVisual.Common
+@using System.Globalization
+
+@* Wraps a view's words with the looks the shared effects give them: a pulse, a shake, popping in, a glow in a colour,
+   a badge on the corner, hiding, and sliding along a path to another place. The slide is on the outer box and the rest on an inner one, so a component can pulse while it moves. The key changes each time an effect that happens once starts, so the box is made again and its animation
+   runs again. When an animation that plays once ends, the effect it played is handed to Finished, so the view can tell
+   the board the effect is done. *@
+<div @key="Run" class="fx @(glow is not null ? "glow" : "") @(Emphasized ? "emphasized" : "") @(IsHidden ? "hidden" : "") @(path is not null ? "moving" : "")" style="@(glow is null ? "" : $"--fx-glow: var(--av-palette-{glow});") --fx-radius: @Radius; @path" @onanimationend="Ended">
+    @* The looks that animate the box itself sit on an inner box, so they can play while the outer one slides along a path. *@
+    <div class="look @(Pulsing ? "pulse" : "") @(Shaking ? "shake" : "") @(Appearing ? "appear" : "")">
+        @ChildContent
+    </div>
+    @if (mark is { } kind)
+    {
+        <span class="mark @kind.ToString().ToLowerInvariant()" aria-hidden="true">
+            <svg viewBox="0 0 24 24">
+                @switch (kind)
+                {
+                    case MarkKind.Check:
+                        <path d="M5 12.5l4.5 4.5L19 7" />
+                        break;
+                    case MarkKind.Cross:
+                        <path d="M6.5 6.5l11 11M17.5 6.5l-11 11" />
+                        break;
+                    case MarkKind.Question:
+                        <path d="M9 9.5a3 3 0 1 1 4.6 2.5c-1.1.7-1.6 1.3-1.6 2.5M12 18h.01" />
+                        break;
+                    case MarkKind.Star:
+                        <path d="M12 3.5l2.6 5.6 6.1.7-4.5 4.2 1.2 6L12 17l-5.4 3 1.2-6-4.5-4.2 6.1-.7z" />
+                        break;
+                    case MarkKind.Warning:
+                        <path d="M12 4.5L3 19.5h18zM12 10v4M12 16.5h.01" />
+                        break;
+                }
+            </svg>
+        </span>
+    }
+</div>
+
+@code {
+    private string? glow;
+    private MarkKind? mark;
+    private string? path;
+
+    [Parameter, EditorRequired]
+    public IReadOnlyList<Effect> Effects { get; set; } = [];
+
+    // Changes each time an effect that happens once starts, so its animation runs again.
+    [Parameter]
+    public int Run { get; set; }
+
+    // Where the component's box sits, which a move is measured from; without one, the move starts where the box is.
+    [Parameter]
+    public Point? At { get; set; }
+
+    // The corners of the glow and the badge's place, such as 50% for a round component.
+    [Parameter]
+    public string Radius { get; set; } = "12px";
+
+    // Takes each effect whose animation has ended; a view hands it its Done.
+    [Parameter]
+    public EventCallback<Effect> Finished { get; set; }
+
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+    private bool Emphasized => Effects.OfType<Emphasize>().Any();
+    private bool Pulsing => Effects.OfType<Pulse>().Any();
+    private bool Shaking => Effects.OfType<Shake>().Any();
+    private bool Appearing => Effects.OfType<Appear>().Any();
+    private bool IsHidden => Effects.OfType<Hidden>().Any();
+
+    protected override void OnParametersSet()
+    {
+        glow = Effects.OfType<Glow>().FirstOrDefault()?.Colour.ToString().ToLowerInvariant();
+        mark = Effects.OfType<Mark>().FirstOrDefault()?.Kind;
+        path = Effects.OfType<MoveTo>().FirstOrDefault() is { } move ? PathOf(move) : null;
+    }
+
+    // The animations that play once are named after their effects in the stylesheet, so the name of the one that ended
+    // finds the effect; the ones that repeat never end, and a move that repeats is left out the same way.
+    private Task Ended(AnimationEventArgs ended)
+    {
+        Effect? finished = ended.AnimationName switch
+        {
+            "shake" => Effects.OfType<Shake>().FirstOrDefault(),
+            "appear" => Effects.OfType<Appear>().FirstOrDefault(),
+            "pop" => Effects.OfType<Mark>().FirstOrDefault(),
+            "travel" => Effects.OfType<MoveTo>().FirstOrDefault(move => !move.Repeat),
+            _ => null,
+        };
+
+        return finished is null ? Task.CompletedTask : Finished.InvokeAsync(finished);
+    }
+
+    // The path the box slides along, measured from its own place, as a CSS motion path with how long and how often.
+    private string PathOf(MoveTo move)
+    {
+        var origin = At ?? new Point(0, 0);
+        var points = string.Join(" ", move.Via.Append(move.To).Select(point => string.Create(CultureInfo.InvariantCulture, $"L {point.X - origin.X} {point.Y - origin.Y}")));
+
+        return string.Create(CultureInfo.InvariantCulture, $"offset-path: path('M 0 0 {points}'); animation-duration: {move.Seconds}s; animation-iteration-count: {(move.Repeat ? "infinite" : "1")};");
+    }
+}

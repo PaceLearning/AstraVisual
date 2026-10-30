@@ -1,0 +1,37 @@
+@namespace AstraVisual.Common
+@inherits EffectsView<TableSpec>
+@implements IReactsToEffect<Pick>
+
+@* The header and the rows; the board sketches the box. Picked rows are tinted. *@
+<Fx Effects="Effects" Run="Run" At="Spec.At" Finished="Done">
+    <div class="table @(Emphasized ? "emphasized" : "")">
+        <table class="grid">
+            <thead>
+                <tr>
+                    @foreach (var column in Spec.Columns)
+                    {
+                        <th>@column</th>
+                    }
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var (row, i) in Spec.Rows.Select((row, i) => (row, i)))
+                {
+                    <tr class="@(Picked(i + 1) ? "picked" : "")">
+                        @foreach (var cell in row)
+                        {
+                            <td>@cell</td>
+                        }
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</Fx>
+
+@code {
+    private bool Picked(int row)
+    {
+        return ActiveEffect<Pick>()?.Positions.Contains(row) == true;
+    }
+}

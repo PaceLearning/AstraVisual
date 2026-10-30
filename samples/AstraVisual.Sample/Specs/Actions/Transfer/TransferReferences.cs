@@ -1,3 +1,5 @@
+using AstraVisual.Common;
+
 namespace AstraVisual.Sample;
 
 /// <summary>

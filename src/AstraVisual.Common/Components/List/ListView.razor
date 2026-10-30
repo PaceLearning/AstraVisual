@@ -1,0 +1,52 @@
+@namespace AstraVisual.Common
+@using Microsoft.AspNetCore.Components.Web
+@inherits EffectsView<ListSpec>
+@implements IReactsToEffect<Pick>
+
+@* The title and the points; the board sketches the box. Picked points are tinted. Double-clicking edits the points, one
+   per line. *@
+<Fx Effects="Effects" Run="Run" At="Spec.At" Finished="Done">
+    <div class="list @(Emphasized ? "emphasized" : "")">
+        @if (Spec.Title is not null)
+        {
+            <strong class="title">@Spec.Title</strong>
+        }
+        @if (Editing)
+        {
+            <textarea class="typing" @ref="Input" @bind="Draft" @bind:event="oninput" @onkeydown="KeyDown" @onblur="Keep"></textarea>
+        }
+        @if (!Editing && Spec.Numbered)
+        {
+            <ol class="items">
+                @foreach (var (item, i) in Spec.Items.Select((item, i) => (item, i)))
+                {
+                    <li class="item @(Picked(i + 1) ? "picked" : "")">@item</li>
+                }
+            </ol>
+        }
+        @if (!Editing && !Spec.Numbered)
+        {
+            <ul class="items">
+                @foreach (var (item, i) in Spec.Items.Select((item, i) => (item, i)))
+                {
+                    <li class="item @(Picked(i + 1) ? "picked" : "")">@item</li>
+                }
+            </ul>
+        }
+    </div>
+</Fx>
+
+@code {
+    private bool Picked(int position)
+    {
+        return ActiveEffect<Pick>()?.Positions.Contains(position) == true;
+    }
+
+    protected override string? Written => string.Join("\n", Spec.Items);
+    protected override bool Multiline => true;
+
+    protected override ListSpec Rewritten(string? text)
+    {
+        return Spec with { Items = [.. (text ?? "").Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)] };
+    }
+}

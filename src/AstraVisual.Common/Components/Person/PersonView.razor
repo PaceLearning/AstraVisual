@@ -1,0 +1,34 @@
+@namespace AstraVisual.Common
+@using Microsoft.AspNetCore.Components.Web
+@inherits EffectsView<PersonSpec>
+
+@* A stick figure drawn in the person's colour, with the name and role under it; the board draws no outline. *@
+<Fx Effects="Effects" Run="Run" At="Spec.At" Finished="Done">
+    <div class="person @(Emphasized ? "emphasized" : "")" style="@(Spec.Colour is { } colour ? $"color: var(--av-palette-{colour.ToString().ToLowerInvariant()});" : "")">
+        <svg class="figure" viewBox="0 0 60 80" aria-hidden="true">
+            <circle cx="30" cy="12" r="9" />
+            <path d="M30 21v27M30 30l-16 10M30 30l16 10M30 48l-13 28M30 48l13 28" />
+        </svg>
+        @if (Editing)
+        {
+            <input class="name typing" @ref="Input" @bind="Draft" @bind:event="oninput" @onkeydown="KeyDown" @onblur="Keep" maxlength="30" />
+        }
+        @if (!Editing)
+        {
+            <strong class="name">@Spec.Name</strong>
+        }
+        @if (Spec.Role is not null)
+        {
+            <span class="role">@Spec.Role</span>
+        }
+    </div>
+</Fx>
+
+@code {
+    protected override string? Written => Spec.Name;
+
+    protected override PersonSpec Rewritten(string? text)
+    {
+        return Spec with { Name = text ?? Spec.Name };
+    }
+}

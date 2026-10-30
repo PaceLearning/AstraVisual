@@ -1,0 +1,30 @@
+@namespace AstraVisual.Common
+@using Microsoft.AspNetCore.Components.Web
+@inherits EffectsView<CircleSpec>
+
+@* The circle's words; the board sketches the oval under them. Double-clicking edits the label. *@
+<Fx Effects="Effects" Run="Run" At="Spec.At" Finished="Done" Radius="50%">
+    <div class="circle @(Emphasized ? "emphasized" : "")">
+        @if (Editing)
+        {
+            <input class="label typing" @ref="Input" @bind="Draft" @bind:event="oninput" @onkeydown="KeyDown" @onblur="Keep" maxlength="30" />
+        }
+        @if (!Editing)
+        {
+            <strong class="label">@Spec.Label</strong>
+        }
+        @if (Spec.Detail is not null)
+        {
+            <span class="detail">@Spec.Detail</span>
+        }
+    </div>
+</Fx>
+
+@code {
+    protected override string? Written => Spec.Label;
+
+    protected override CircleSpec Rewritten(string? text)
+    {
+        return Spec with { Label = text ?? Spec.Label };
+    }
+}

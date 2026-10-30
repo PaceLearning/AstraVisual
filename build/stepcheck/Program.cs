@@ -2,6 +2,7 @@ using System.Reflection;
 using System.Text.Json;
 using AstraVisual;
 using AstraVisual.Canvas;
+using AstraVisual.Common;
 using AstraVisual.Sample;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.HtmlRendering.Infrastructure;
@@ -88,7 +89,7 @@ services.AddSingleton<IJSRuntime, NoJs>();
 
 await using var provider = services.BuildServiceProvider();
 var checker = provider.GetRequiredService<BoardChecker>();
-var assembly = typeof(CardSpec).Assembly;
+var assembly = typeof(SampleSpecs).Assembly;
 var failures = 0;
 
 foreach (var page in pages)

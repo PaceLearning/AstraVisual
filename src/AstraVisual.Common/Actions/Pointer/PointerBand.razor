@@ -1,0 +1,66 @@
+@namespace AstraVisual.Common
+@using System.Globalization
+@implements IDisposable
+
+@* The band of named pointers over an array's cells, or beside them in a column: each its name with a short arrow at
+   the middle of its cell, two on one cell stacked outward, one just outside the ends faint. A pointer that moves
+   slides, one that arrives fades in, one that leaves fades out. *@
+<div class="band @Direction.ToString().ToLowerInvariant()">
+    @foreach (var (pointer, i) in tracker.Shown.Select((pointer, i) => (pointer, i)))
+    {
+        <div @key="pointer.Name" class="pointer @(Outside(pointer) ? "outside" : "")" style="@Style(pointer, PointerTracker.Level(tracker.Shown, i))">
+            <span class="name">@pointer.Name</span>
+            <svg class="arrow" viewBox="0 0 10 10" aria-hidden="true"><path d="M5 0.5 V9 M1.5 5.5 L5 9 L8.5 5.5" /></svg>
+        </div>
+    }
+    @foreach (var (pointer, i) in tracker.Leaving.Select((pointer, i) => (pointer, i)))
+    {
+        <div @key="@("~" + pointer.Name)" class="pointer leaving @(Outside(pointer) ? "outside" : "")" style="@Style(pointer, PointerTracker.Level(tracker.Leaving, i))">
+            <span class="name">@pointer.Name</span>
+            <svg class="arrow" viewBox="0 0 10 10" aria-hidden="true"><path d="M5 0.5 V9 M1.5 5.5 L5 9 L8.5 5.5" /></svg>
+        </div>
+    }
+</div>
+
+@code {
+    private readonly PointerTracker tracker;
+
+    public PointerBand()
+    {
+        tracker = new PointerTracker(() => InvokeAsync(StateHasChanged));
+    }
+
+    [Parameter, EditorRequired]
+    public IReadOnlyList<Effect> Effects { get; set; } = [];
+
+    [Parameter, EditorRequired]
+    public int Count { get; set; }
+
+    [Parameter]
+    public Direction Direction { get; set; }
+
+    private bool Outside(PointerAt pointer)
+    {
+        return pointer.Index < 0 || pointer.Index >= Count;
+    }
+
+    // The pointer sits at the middle of its cell, the cells sharing the band's length with a 2px gap between them;
+    // one on the same cell as an earlier pointer sits further out.
+    private string Style(PointerAt pointer, int level)
+    {
+        var along = string.Create(CultureInfo.InvariantCulture, $"calc((100% - {Count - 1} * 2px) / {Count} * {pointer.Index + 0.5} + {pointer.Index} * 2px)");
+        var place = Direction == Direction.Column ? $"top: {along}; right: {level * 44}px;" : $"left: {along}; bottom: {level * 22}px;";
+
+        return $"{place} --pointer: {PointerTracker.ColourOf(pointer)};";
+    }
+
+    protected override void OnParametersSet()
+    {
+        tracker.Show(Effects);
+    }
+
+    public void Dispose()
+    {
+        tracker.Stop();
+    }
+}

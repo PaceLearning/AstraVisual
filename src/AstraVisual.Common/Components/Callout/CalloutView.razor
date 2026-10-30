@@ -1,0 +1,75 @@
+@namespace AstraVisual.Common
+@using Microsoft.AspNetCore.Components.Web
+@inherits EffectsView<CalloutSpec>
+@implements IReactsToEffect<Typewrite>
+@implements IDisposable
+
+@* The tinted box with the kind's picture and the words; the board draws no outline. *@
+<Fx Effects="Effects" Run="Run" At="Spec.At" Finished="Done">
+    <div class="callout @(Emphasized ? "emphasized" : "")" style="--kind: var(--av-palette-@(Tint)); --kind-fill: var(--av-palette-@(Tint)-fill);">
+        <svg class="picture" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="@Path" />
+        </svg>
+        @if (Editing)
+        {
+            <textarea class="typing" @ref="Input" @bind="Draft" @bind:event="oninput" @onkeydown="KeyDown" @onblur="Keep" maxlength="200"></textarea>
+        }
+        @if (!Editing)
+        {
+            <p class="words">@(typing.Shown ?? Spec.Text)</p>
+        }
+    </div>
+</Fx>
+
+@code {
+    private readonly Typing typing;
+
+    public CalloutView()
+    {
+        typing = new Typing(() => InvokeAsync(StateHasChanged));
+    }
+
+    private string Tint => Spec.Kind switch
+    {
+        CalloutKind.Tip => "green",
+        CalloutKind.Warning => "orange",
+        CalloutKind.Danger => "red",
+        CalloutKind.Question => "violet",
+        _ => "blue",
+    };
+
+    private string Path => Spec.Kind switch
+    {
+        CalloutKind.Tip => "M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.8.6 1.5 1.5 1.5 2.1h4c0-.6.7-1.5 1.5-2.1A6 6 0 0 0 12 3z",
+        CalloutKind.Warning => "M12 3L2 21h20zM12 9v5M12 17h.01",
+        CalloutKind.Danger => "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM8 8l8 8M16 8l-8 8",
+        CalloutKind.Question => "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM9.5 9.5a2.5 2.5 0 1 1 3.8 2.1c-.9.6-1.3 1.1-1.3 2.1M12 17h.01",
+        _ => "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 11v5M12 8h.01",
+    };
+
+    protected override string? Written => Spec.Text;
+    protected override bool Multiline => true;
+
+    protected override CalloutSpec Rewritten(string? text)
+    {
+        return Spec with { Text = text ?? Spec.Text };
+    }
+
+    public void OnEffect(Typewrite effect)
+    {
+        typing.Start(Spec.Text);
+    }
+
+    protected override void OnParametersSet()
+    {
+        base.OnParametersSet();
+
+        if (!IsEffectActive<Typewrite>())
+            typing.Stop();
+    }
+
+    public void Dispose()
+    {
+        typing.Stop();
+    }
+}

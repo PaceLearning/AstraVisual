@@ -1,0 +1,31 @@
+@namespace AstraVisual.Common
+@using Microsoft.AspNetCore.Components.Web
+@inherits EffectsView<CardSpec>
+
+@* The card's words; the board draws its outline, and draws it in the accent colour while the card is emphasized. The
+   shared effects, such as a pulse or a badge, come from the wrapper. Double-clicking edits the label. *@
+<Fx Effects="Effects" Run="Run" At="Spec.At" Finished="Done">
+    <div class="card @(Emphasized ? "emphasized" : "")">
+        @if (Editing)
+        {
+            <input class="label typing" @ref="Input" @bind="Draft" @bind:event="oninput" @onkeydown="KeyDown" @onblur="Keep" maxlength="30" />
+        }
+        @if (!Editing)
+        {
+            <strong class="label">@Spec.Label</strong>
+        }
+        @if (Spec.Detail is not null)
+        {
+            <span class="detail">@Spec.Detail</span>
+        }
+    </div>
+</Fx>
+
+@code {
+    protected override string? Written => Spec.Label;
+
+    protected override CardSpec Rewritten(string? text)
+    {
+        return Spec with { Label = text ?? Spec.Label };
+    }
+}

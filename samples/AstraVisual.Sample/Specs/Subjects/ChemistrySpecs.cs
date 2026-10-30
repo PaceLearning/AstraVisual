@@ -1,3 +1,4 @@
+using AstraVisual.Common;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace AstraVisual.Sample;
